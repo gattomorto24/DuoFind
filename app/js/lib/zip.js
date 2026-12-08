@@ -33,6 +33,7 @@ function parseCentral(view, bytes, count, sliceAt) {
     if (p + 46 > bytes.length || u32(view, p) !== SIG_CEN) throw new Error('Indice ZIP danneggiato');
     const flags = u16(view, p + 8);
     const method = u16(view, p + 10);
+    const crc = u32(view, p + 16);
     let csize = u32(view, p + 20);
     let usize = u32(view, p + 24);
     const nlen = u16(view, p + 28); const elen = u16(view, p + 30); const clen = u16(view, p + 32);
@@ -55,7 +56,7 @@ function parseCentral(view, bytes, count, sliceAt) {
     }
     p += 46 + nlen + elen + clen;
     const entry = {
-      name, size: usize, compressedSize: csize, method, dir: name.endsWith('/'),
+      name, size: usize, compressedSize: csize, method, crc, dir: name.endsWith('/'),
       async raw() {
         if (flags & 1) throw new Error(`File protetto da password, non leggibile (${name})`);
         const head = new DataView(await sliceAt(local, 30).arrayBuffer());

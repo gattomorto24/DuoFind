@@ -1,16 +1,21 @@
 // Aggiornamenti di DuoFind: avviso nella Home, riquadro nelle Impostazioni.
-// Il controllo lo fa il service worker (release di GitHub). Con
-// l'aggiornamento con un tasto attivo, «Installa aggiornamento» scarica la versione
-// nuova, la installa nella stessa cartella e riavvia DuoFind: i dati restano
-// perché cartella e ID dell'estensione non cambiano.
+// Il controllo lo fa il service worker (release di GitHub). «Installa
+// aggiornamento» scarica la versione nuova e la scrive nella cartella di
+// DuoFind direttamente dal browser (self-update.js), senza programmi esterni;
+// poi DuoFind si riavvia. I dati restano perché cartella e ID non cambiano.
+// La prima volta l'utente indica la cartella e dà al browser il permesso di
+// modificarla.
 
-import { esc, ICONS, guard, toast, openModal, closeModal, modalHead, fmtDateTime } from '../lib/dom.js';
+import { esc, ICONS, guard, toast, openModal, closeModal, modalHead, fmtDateTime, fmtNum } from '../lib/dom.js';
 import { state } from '../services/state.js';
 import { request, inExtension } from '../services/extension-client.js';
+import {
+  savedFolder, saveFolder, folderPermission, pickFolder, canPickFolder, checkFolder, downloadRelease, installPackage, backupFolder,
+} from '../services/self-update.js';
 
-const ACTIVATE_CMD = 'Attiva aggiornamenti con un tasto.cmd';
-const HOST_PROBLEMS = new Set(['missing', 'forbidden', 'broken']);
 let busy = false;
+const extPage = () => (/\bEdg\//.test(navigator.userAgent) ? 'edge://extensions' : 'chrome://extensions');
+const manifest = () => chrome.runtime.getManifest();
 
 /** Legge lo stato degli aggiornamenti dal service worker (solo nell'estensione). */
 export async function loadUpdateState() {
@@ -49,32 +54,28 @@ function notesHtml(u) {
 
 const dataNote = '<p class="small muted" style="margin:10px 0 0">Annunci, coppie, coda Vinted e armadio di CronoBridge restano: sono salvati nel browser e l\'estensione mantiene lo stesso indirizzo perché la cartella non cambia. Non rimuovere l\'estensione e non caricarla da un\'altra cartella.</p>';
 
-/** Spiegazione: attivare l'aggiornamento con un tasto (una volta sola) o aggiornare a mano. */
+function manualSteps(u) {
+  return `<ol class="small" style="padding-left:18px;margin:8px 0 0">
+    <li>Scarica lo zip${u.info?.assetUrl ? ` <a href="${esc(u.info.assetUrl)}" target="_blank" rel="noopener noreferrer">${esc(u.info.assetName)}</a>` : ' della release'} ed estrailo <b>sopra</b> la cartella di DuoFind, sostituendo i file.</li>
+    <li>Torna qui e premi <b>Riavvia</b>.</li></ol>`;
+}
+
+/** Come funziona l'aggiornamento (e come farlo a mano). */
 export function openUpdateHelp(problem = '') {
   const u = state.update || {};
   const m = openModal(`${modalHead(u.info?.newer ? `DuoFind ${esc(u.info.version)} è disponibile` : 'Aggiornare DuoFind')}
     <div class="modal-body">
       ${problem ? `<div class="banner warn" style="margin-bottom:12px">${ICONS.alert}<div class="grow">${esc(problem)}</div></div>` : ''}
-      <h3 style="margin:0 0 6px">Aggiornamento con un tasto (da attivare una volta)</h3>
-      <ol class="small" style="padding-left:18px;margin:0">
-        <li>Apri la cartella dove hai estratto DuoFind (quella con <code>manifest.json</code>).</li>
-        <li>Fai doppio clic su <b>${ACTIVATE_CMD}</b>. Registra per il tuo utente Windows un piccolo programma che solo DuoFind può usare, per scaricare la release da GitHub e copiarla in quella cartella.</li>
-        <li>Torna qui e premi <b>Installa aggiornamento</b>: da quel momento fa tutto da solo, riavvio compreso.</li>
-      </ol>
-      <p class="small muted" style="margin:6px 0 0">ID di questa estensione: <code>${esc(u.extensionId || '?')}</code> (lo script lo calcola dalla cartella e lo mostra: devono coincidere).</p>
-      <details class="more" style="margin-top:10px"><summary>Aggiornare a mano</summary>
-        <ol class="small" style="padding-left:18px;margin:8px 0 0">
-          <li>Doppio clic su <b>Aggiorna DuoFind.cmd</b> nella cartella di DuoFind (oppure estrai lo zip${u.info?.assetUrl ? ` <a href="${esc(u.info.assetUrl)}" target="_blank" rel="noopener noreferrer">${esc(u.info.assetName)}</a>` : ''} <b>sopra</b> la cartella, sostituendo i file).</li>
-          <li>Torna qui e premi <b>Riavvia</b>.</li>
-        </ol>
-      </details>
+      <p class="small" style="margin-top:0">Premi <b>Installa aggiornamento</b>: DuoFind scarica la versione nuova da GitHub, controlla che sia integra, la scrive nella sua cartella e si riavvia da solo. Non serve nessun programma.</p>
+      <p class="small">La prima volta ti chiede di indicare la cartella di DuoFind (quella con <code>manifest.json</code>) e il browser ti chiede il permesso di modificarla. Se il browser offre «Consenti sempre» o «a ogni visita», sceglilo: dalle volte dopo basta il tasto.</p>
+      <details class="more" style="margin-top:10px"><summary>Aggiornare a mano</summary>${manualSteps(u)}</details>
       ${dataNote}
       ${notesHtml(u)}
     </div>
     <div class="modal-foot">${u.info?.pageUrl ? `<a class="btn" href="${esc(u.info.pageUrl)}" target="_blank" rel="noopener noreferrer">${ICONS.link}Pagina della release</a>` : ''}
       <button class="btn" data-close>Chiudi</button>
       <button class="btn" id="upd-restart">${ICONS.undo}Riavvia</button>
-      <button class="btn primary" id="upd-run">${ICONS.download}Installa aggiornamento</button></div>`);
+      <button class="btn primary" id="upd-run" ${u.info?.newer ? '' : 'disabled'}>${ICONS.download}Installa aggiornamento</button></div>`);
   m.querySelector('#upd-restart').addEventListener('click', () => guard(async () => {
     await loadUpdateState();
     if (!state.update?.restartNeeded) { toast('I file nella cartella sono ancora quelli della versione in uso', 'err', 7000); return; }
@@ -91,31 +92,113 @@ async function restart() {
   setTimeout(() => location.reload(), 4000);
 }
 
-/** «Installa aggiornamento»: scarica, installa nella stessa cartella, riavvia. */
+// ---------------------------------------------------------------- Cartella di DuoFind
+
+/** Una volta sola: l'utente indica la cartella da cui il browser carica DuoFind. */
+function chooseFolder(reason = '') {
+  return new Promise((resolve) => {
+    const m = openModal(`${modalHead('Una volta sola: la cartella di DuoFind')}
+      <div class="modal-body">
+        ${reason ? `<div class="banner warn" style="margin-bottom:12px">${ICONS.alert}<div class="grow">${esc(reason)}</div></div>` : ''}
+        <p style="margin-top:0">Per aggiornarsi da solo DuoFind deve poter scrivere i file nuovi nella cartella da cui il browser lo carica.</p>
+        <ol class="small" style="padding-left:18px">
+          <li>Premi <b>Scegli la cartella</b> e seleziona la cartella dove hai estratto DuoFind (quella con <code>manifest.json</code>, <code>app</code> ed <code>extension</code>).</li>
+          <li>Il browser chiede se DuoFind può modificare i file della cartella: rispondi di sì.</li>
+        </ol>
+        <p class="small muted">Non sai qual è? Apri <code>${extPage()}</code>: sotto DuoFind la voce «Caricata da» mostra il percorso.</p>
+        <p class="small muted" style="margin-bottom:0">DuoFind scrive solo i propri file, solo in quella cartella. I tuoi dati restano nel browser.</p>
+        <div id="fold-err"></div>
+      </div>
+      <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="fold-pick">${ICONS.folder}Scegli la cartella</button></div>`, { onClose: () => resolve(null) });
+    const err = m.querySelector('#fold-err');
+    const btn = m.querySelector('#fold-pick');
+    btn.addEventListener('click', async () => {
+      err.innerHTML = '';
+      btn.disabled = true;
+      try {
+        const h = await pickFolder();
+        if (!h) return;
+        await checkFolder(h, manifest());
+        await saveFolder(h);
+        resolve(h);
+        closeModal();
+      } catch (e) {
+        err.innerHTML = `<p class="note err" style="margin-top:10px">${ICONS.alert} ${esc(e.message || String(e))}</p>`;
+      } finally { btn.disabled = false; }
+    });
+  });
+}
+
+/** La cartella con il permesso di modificarla; la chiede se serve. Va chiamata subito dopo un clic. */
+async function folderReady() {
+  let h = await savedFolder();
+  if (h) {
+    let ok = false;
+    try { ok = await folderPermission(h, true); } catch { ok = false; }
+    if (ok) return h;
+    return chooseFolder('Il browser non ha dato il permesso di modificare la cartella di DuoFind. Sceglila di nuovo e rispondi di sì alla domanda del browser.');
+  }
+  return chooseFolder();
+}
+
+// ---------------------------------------------------------------- Installazione
+
+function progressModal(to) {
+  openModal(`${modalHead(to ? `Aggiornamento a DuoFind ${esc(to)}` : 'Aggiornamento di DuoFind')}
+    <div class="modal-body"><p id="upd-step">Controllo l'ultima versione su GitHub…</p>
+      <div class="progress indet" id="upd-bar"><span></span></div>
+      <p class="small muted" style="margin:10px 0 0">Non chiudere questa pagina: ci vuole meno di un minuto. Alla fine DuoFind si riavvia e si riapre da solo; i tuoi dati restano.</p></div>`);
+  return ({ phase, done, total }) => {
+    const step = document.querySelector('#upd-step');
+    const bar = document.querySelector('#upd-bar');
+    if (step && phase) step.textContent = phase;
+    if (bar) {
+      const pct = total ? Math.min(100, Math.round((done / total) * 100)) : null;
+      bar.className = `progress${pct === null ? ' indet' : ''}`;
+      bar.firstElementChild.style.width = `${pct ?? 0}%`;
+    }
+  };
+}
+
+/** «Installa aggiornamento»: scarica, scrive nella cartella di DuoFind, riavvia. */
 export async function runUpdate() {
   if (busy) return;
+  if (!inExtension) { toast('Apri DuoFind dall\'icona dell\'estensione per aggiornarlo', 'err', 7000); return; }
   busy = true;
-  const to = state.update?.info?.newer ? state.update.info.version : '';
-  openModal(`${modalHead(to ? `Aggiornamento a DuoFind ${esc(to)}` : 'Aggiornamento di DuoFind')}
-    <div class="modal-body"><p id="upd-step">Scarico la versione nuova da GitHub e la installo nella cartella di DuoFind…</p>
-      <div class="progress indet"><span></span></div>
-      <p class="small muted" style="margin:10px 0 0">Ci vuole meno di un minuto. Alla fine DuoFind si riavvia e si riapre da solo; i tuoi dati restano.</p></div>`);
   try {
-    const r = await request('installUpdate', {});
-    if (r.restarting) {
-      const step = document.querySelector('#upd-step');
-      if (step) step.innerHTML = `<b>Fatto: DuoFind ${esc(r.to)} è installato.</b> Riavvio…`;
-      setTimeout(() => location.reload(), 5000);
-      return;
+    if (state.update?.restartNeeded) { await restart(); return; }
+    if (!canPickFolder()) { openUpdateHelp('Questo browser non permette a DuoFind di scrivere nella sua cartella: aggiorna a mano.'); return; }
+    // Prima la cartella e il permesso: il browser li chiede solo subito dopo il clic.
+    const folder = await folderReady();
+    if (!folder) return;
+    const show = progressModal(state.update?.info?.version || '');
+    state.update = await request('checkUpdate', {});
+    const u = state.update;
+    if (u.restartNeeded) { closeModal(); await restart(); return; }
+    if (!u.info?.newer) { closeModal(); toast(u.lastError || `Hai già l'ultima versione (${u.current})`, u.lastError ? 'err' : 'ok', 7000); return; }
+    show({ phase: 'Controllo la cartella di DuoFind…' });
+    try {
+      await checkFolder(folder, manifest());
+    } catch (e) {
+      closeModal();
+      await saveFolder(null);
+      const again = await chooseFolder(e.message);
+      if (!again) return;
+      busy = false;
+      return runUpdate();
     }
-    closeModal();
-    toast(r.message || 'Hai già l\'ultima versione', 'ok', 6000);
-    await loadUpdateState();
+    show({ phase: `Scarico DuoFind ${u.info.version} da GitHub…` });
+    const zip = await downloadRelease(u.info, {
+      onProgress: ({ done, total }) => show({ phase: `Scarico DuoFind ${u.info.version} da GitHub… ${total ? `${fmtNum(Math.round(done / 1024))} di ${fmtNum(Math.round(total / 1024))} KB` : ''}`, done, total }),
+    });
+    const r = await installPackage({ root: folder, zip, current: manifest(), expected: u.info.version, backupRoot: await backupFolder(), onProgress: show });
+    show({ phase: `Fatto: DuoFind ${r.to} è installato. Riavvio…`, done: 1, total: 1 });
+    await request('reloadExtension', {});
+    setTimeout(() => location.reload(), 5000);
   } catch (e) {
     closeModal();
+    toast(e.message || 'Aggiornamento non riuscito', 'err', 12000);
     await loadUpdateState();
-    if (HOST_PROBLEMS.has(state.update?.oneClick?.code)) openUpdateHelp(state.update.oneClick.message);
-    else toast(e.message || 'Aggiornamento non riuscito', 'err', 9000);
   } finally {
     busy = false;
   }
@@ -156,22 +239,23 @@ export function wireUpdateBanner(root) {
 export function updatePanelHtml() {
   if (!inExtension) return '';
   return `<section class="panel" id="upd-panel"><div class="panel-head"><div><h2>Aggiornamenti</h2>
-      <p class="muted small">Controllo le nuove versioni pubblicate come «release» su GitHub, al massimo due volte al giorno. L'aggiornamento avviene nella stessa cartella: i dati restano.</p></div></div>
+      <p class="muted small">Controllo le nuove versioni pubblicate come «release» su GitHub, al massimo due volte al giorno. L'aggiornamento avviene nella stessa cartella, dal browser, senza programmi da installare: i dati restano.</p></div></div>
       <div id="upd-body"><p class="muted small">Lettura…</p></div></section>`;
 }
 
-function oneClickLine(u) {
-  const h = u.oneClick;
-  if (!h) return '<span class="muted">Aggiornamento con un tasto: controllo…</span>';
-  if (h.ok) return `${ICONS.check} Aggiornamento con un tasto <b>attivo</b>.`;
-  if (h.code === 'missing') return `Aggiornamento con un tasto <b>non attivo</b>: <a href="#" data-upd-howto>come attivarlo</a> (una volta sola).`;
-  return `<span style="color:var(--critical-text)">${ICONS.alert}${esc(h.message)}</span> <a href="#" data-upd-howto>Aiuto</a>`;
+async function folderLine() {
+  if (!canPickFolder()) return `${ICONS.alert} Questo browser non permette a DuoFind di scrivere nella sua cartella: aggiorna a mano (vedi Aiuto).`;
+  const h = await savedFolder();
+  if (!h) return 'Cartella di DuoFind: <b>non ancora indicata</b>. Te la chiedo al primo aggiornamento (una volta sola).';
+  let ok = false;
+  try { ok = await folderPermission(h, false); } catch { ok = false; }
+  return `${ICONS.check} Cartella di DuoFind: <b>${esc(h.name)}</b>${ok ? ' · permesso di aggiornarla attivo' : ' · il browser chiederà conferma al prossimo aggiornamento'}.`;
 }
 
 export async function wireUpdatePanel(root) {
   const box = root.querySelector('#upd-body');
   if (!box) return;
-  const draw = () => {
+  const draw = async () => {
     const u = state.update;
     if (!u) { box.innerHTML = '<p class="small">Stato degli aggiornamenti non disponibile.</p>'; return; }
     let line;
@@ -179,38 +263,41 @@ export async function wireUpdatePanel(root) {
     else if (u.info?.newer) line = `<b>Disponibile la versione ${esc(u.info.version)}</b> (hai la ${esc(u.current)}).`;
     else if (u.info) line = `Hai l'ultima versione (${esc(u.current)}).`;
     else line = `Versione installata: ${esc(u.current)}.`;
+    const folder = await folderLine();
+    if (!box.isConnected) return;
     box.innerHTML = `
       <p class="small" style="margin-top:0">${line}${u.checkedAt ? ` <span class="muted">Ultimo controllo: ${esc(fmtDateTime(u.checkedAt))}.</span>` : ''}</p>
       ${u.lastError ? `<p class="small" style="color:var(--critical-text)">${ICONS.alert}${esc(u.lastError)}</p>` : ''}
-      <p class="small" id="upd-oneclick">${oneClickLine(u)}</p>
+      <p class="small" id="upd-folder">${folder}</p>
       <label class="field">Repository GitHub (proprietario/nome)
         <input type="text" id="upd-repo" value="${esc(u.repo || '')}" placeholder="es. mario/duofind" autocomplete="off" spellcheck="false">
         <span class="muted tiny">${u.repoFromFile ? 'Preso da update.json nella cartella dell\'estensione.' : 'Il repository deve essere pubblico; ogni release deve avere allegato lo zip DuoFind-estensione-&lt;versione&gt;.zip.'}</span></label>
       <div class="toolbar" style="margin:10px 0 0">
         ${u.restartNeeded ? `<button class="btn primary" id="upd-restart-now">${ICONS.undo}Riavvia</button>` : `<button class="btn ${u.info?.newer ? 'primary' : ''}" id="upd-run-now" ${u.info?.newer ? '' : 'disabled'}>${ICONS.download}Installa aggiornamento</button>`}
         <button class="btn" id="upd-check" ${u.repo ? '' : 'disabled'}>${ICONS.play}Controlla ora</button>
+        ${canPickFolder() ? `<button class="btn" id="upd-folder-pick">${ICONS.folder}Cartella di DuoFind</button>` : ''}
         <button class="btn" id="upd-save">${ICONS.check}Salva repository</button>
         <button class="btn ghost" id="upd-how">${ICONS.info}Aiuto</button>
       </div>`;
     box.querySelector('#upd-save').addEventListener('click', () => guard(async () => {
       state.update = await request('setUpdateRepo', { repo: box.querySelector('#upd-repo').value.trim() });
       toast(state.update.lastError ? `Repository salvato. ${state.update.lastError}` : 'Repository salvato', state.update.lastError ? 'err' : 'ok', 6000);
-      draw();
+      await draw();
     }));
     box.querySelector('#upd-check').addEventListener('click', () => guard(async () => {
       state.update = await request('checkUpdate', {});
       toast(state.update.lastError || (state.update.info?.newer ? `Disponibile la versione ${state.update.info.version}` : 'Hai l\'ultima versione'), state.update.lastError ? 'err' : 'ok', 6000);
-      draw();
+      await draw();
     }));
     box.querySelector('#upd-run-now')?.addEventListener('click', () => runUpdate().then(draw));
     box.querySelector('#upd-restart-now')?.addEventListener('click', () => guard(restart));
+    box.querySelector('#upd-folder-pick')?.addEventListener('click', () => guard(async () => {
+      const h = await chooseFolder();
+      if (h) toast(`Cartella di DuoFind: ${h.name}`, 'ok');
+      await draw();
+    }));
     box.querySelector('#upd-how').addEventListener('click', () => openUpdateHelp());
-    box.querySelectorAll('[data-upd-howto]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openUpdateHelp(state.update?.oneClick?.ok ? '' : state.update?.oneClick?.message || ''); }));
   };
   await loadUpdateState();
-  draw();
-  // Il programma di aggiornamento è registrato? (avvia un attimo il programma, se c'è)
-  try { await request('updaterPing', {}); } catch { /* lo stato lo dice */ }
-  await loadUpdateState();
-  if (box.isConnected) draw();
+  await draw();
 }

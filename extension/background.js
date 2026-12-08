@@ -572,7 +572,7 @@ async function openApp(hash = '') {
 // Chi può chiedere cosa.
 const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'cbQueue', 'cbQueueAdd', 'openTool', 'bgRunNow', 'bgDone', 'bgState',
-  'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'cbSyncWardrobe', 'updaterPing', 'installUpdate', 'updateSeen']);
+  'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'cbSyncWardrobe', 'updateSeen']);
 const FROM_PLATFORM_PAGE = new Set(['prefs', 'lookup', 'captureRecord', 'openApp']);
 const FROM_BRIDGE = new Set(['ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool']);
@@ -641,8 +641,6 @@ async function handle(msg, sender) {
       return { ok: true };
     }
     case 'cbSyncWardrobe': return syncWardrobe();
-    case 'updaterPing': return updaterPing();
-    case 'installUpdate': return installUpdate();
     case 'updateSeen': await chrome.storage.local.remove(JUST_UPDATED_KEY); return { ok: true };
     case 'extInfo': return { version: chrome.runtime.getManifest().version, listings: await repo.countListings(), moved: await repo.getMeta('movedFrom') };
     case 'importRecords': return importRecords(msg.store, msg.records);
@@ -862,7 +860,8 @@ async function defaultRepo() {
   } catch { return ''; }
 }
 
-// Versione dei file su disco: diversa da quella in uso dopo «Aggiorna DuoFind.cmd».
+// Versione dei file su disco: diversa da quella in uso subito dopo l'installazione
+// dei file nuovi (o se estrai a mano lo zip sopra la cartella).
 async function diskVersion() {
   try {
     const r = await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' });
@@ -872,8 +871,8 @@ async function diskVersion() {
 
 async function updateState() {
   const current = chrome.runtime.getManifest().version;
-  const [{ [UPDATE_KEY]: u = {}, [JUST_UPDATED_KEY]: just = null }, disk, fallback, { [HOST_STATE_KEY]: hostState = null }] = await Promise.all([
-    chrome.storage.local.get([UPDATE_KEY, JUST_UPDATED_KEY]), diskVersion(), defaultRepo(), chrome.storage.session.get(HOST_STATE_KEY)]);
+  const [{ [UPDATE_KEY]: u = {}, [JUST_UPDATED_KEY]: just = null }, disk, fallback] = await Promise.all([
+    chrome.storage.local.get([UPDATE_KEY, JUST_UPDATED_KEY]), diskVersion(), defaultRepo()]);
   const info = u.info && compareVersions(u.info.version, current) > 0 ? u.info : (u.info ? { ...u.info, newer: false } : null);
   return {
     current,
@@ -885,81 +884,16 @@ async function updateState() {
     lastError: u.error || null,
     info,
     extensionId: chrome.runtime.id,
-    oneClick: hostState, // ultimo controllo del programma di aggiornamento (null = non ancora controllato)
-    installing: !!installing,
     justUpdated: just && just.to === current ? just : null,
   };
 }
 
-// ---------------------------------------------------------------- Aggiornamento con un tasto
+// ---------------------------------------------------------------- Riavvio dopo l'aggiornamento
 
-// Il programma registrato da «Attiva aggiornamenti con un tasto.cmd» (host
-// nativo, vedi tools/updater/host.ps1) scarica la release e la copia nella
-// cartella dell'estensione; poi DuoFind si riavvia da solo con i file nuovi.
-const HOST = 'com.duofind.updater';
-const HOST_STATE_KEY = 'updaterHost';
+// I file nuovi li scrive la pagina di DuoFind nella cartella dell'estensione
+// (app/js/services/self-update.js, con il permesso dato dall'utente); qui si
+// riavvia DuoFind, che poi si riapre da solo.
 const JUST_UPDATED_KEY = 'duofindJustUpdated';
-let installing = null;
-
-function nativeMessage(msg, timeoutMs) {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('Il programma di aggiornamento non ha risposto')), timeoutMs);
-    try {
-      chrome.runtime.sendNativeMessage(HOST, msg, (r) => {
-        clearTimeout(t);
-        const err = chrome.runtime.lastError;
-        if (err) reject(new Error(err.message || 'Programma di aggiornamento non raggiungibile'));
-        else resolve(r || {});
-      });
-    } catch (e) { clearTimeout(t); reject(e); }
-  });
-}
-
-// Messaggi del browser → spiegazione per l'utente.
-function hostProblem(message) {
-  const m = String(message || '');
-  if (/not found/i.test(m)) return { code: 'missing', message: 'Aggiornamento con un tasto non attivo: fai doppio clic una volta su «Attiva aggiornamenti con un tasto.cmd» nella cartella di DuoFind.' };
-  if (/forbidden/i.test(m)) return { code: 'forbidden', message: `Il programma di aggiornamento è attivo per un'altra estensione. Avvia di nuovo «Attiva aggiornamenti con un tasto.cmd» con -ExtensionId ${chrome.runtime.id}.` };
-  if (/exited|failed to start/i.test(m)) return { code: 'broken', message: 'Il programma di aggiornamento non si avvia: avvia di nuovo «Attiva aggiornamenti con un tasto.cmd».' };
-  return { code: 'error', message: m };
-}
-
-async function updaterPing() {
-  let state;
-  try {
-    const r = await nativeMessage({ action: 'ping' }, 30000);
-    state = r.ok ? { ok: true, dir: String(r.dir || ''), diskVersion: String(r.diskVersion || ''), hostVersion: r.hostVersion || 0 } : { ok: false, ...hostProblem(r.message) };
-  } catch (e) {
-    state = { ok: false, ...hostProblem(e.message) };
-  }
-  state.at = new Date().toISOString();
-  await chrome.storage.session.set({ [HOST_STATE_KEY]: state });
-  return state;
-}
-
-async function installUpdate() {
-  if (installing) return installing;
-  installing = keepAlive(async () => {
-    const before = await updateState();
-    // File nuovi già nella cartella (per esempio dallo script a mano): basta riavviare.
-    if (before.restartNeeded) return restartAfterUpdate(before.current, before.disk);
-    if (!before.repo) throw new Error('Indica prima il repository GitHub (Impostazioni > Aggiornamenti)');
-    let r;
-    try {
-      r = await nativeMessage({ action: 'update', repo: before.repo }, 11 * 60 * 1000);
-    } catch (e) {
-      const p = hostProblem(e.message);
-      await chrome.storage.session.set({ [HOST_STATE_KEY]: { ok: false, ...p, at: new Date().toISOString() } });
-      throw Object.assign(new Error(p.message), { code: p.code });
-    }
-    await chrome.storage.session.set({ [HOST_STATE_KEY]: { ok: true, diskVersion: String(r.diskVersion || ''), at: new Date().toISOString() } });
-    if (!r.ok) throw new Error(String(r.message || 'Aggiornamento non riuscito').replace(/^ERRORE:\s*/, ''));
-    const disk = await diskVersion();
-    if (compareVersions(disk, before.current) > 0) return restartAfterUpdate(before.current, disk, r.backup);
-    return { ok: true, updated: false, message: r.message || 'Hai già l\'ultima versione' };
-  }).finally(() => { installing = null; });
-  return installing;
-}
 
 async function restartAfterUpdate(from, to, backup = '') {
   await chrome.storage.local.set({ [JUST_UPDATED_KEY]: { from, to, at: new Date().toISOString(), backup } });

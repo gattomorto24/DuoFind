@@ -65,16 +65,8 @@ try {
   if (Test-Path $readme) {
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $readme, 'LEGGIMI.txt', [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
   }
-  # Aggiornamento nella stessa cartella (dati conservati): doppio clic su "Aggiorna DuoFind.cmd".
-  # Aggiornamento con un tasto: "Attiva aggiornamenti con un tasto.cmd" registra updater/host.ps1.
-  foreach ($pair in @(@('aggiorna-estensione.ps1', 'aggiorna.ps1'), @('Aggiorna DuoFind.cmd', 'Aggiorna DuoFind.cmd'),
-      @('attiva-aggiornamenti.ps1', 'attiva-aggiornamenti.ps1'), @('Attiva aggiornamenti con un tasto.cmd', 'Attiva aggiornamenti con un tasto.cmd'),
-      @('updater\host.ps1', 'updater/host.ps1'), @('updater\host.cmd', 'updater/host.cmd'))) {
-    $p = Join-Path $PSScriptRoot $pair[0]
-    if (-not (Test-Path $p)) { throw "Manca tools\$($pair[0])" }
-    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $p, $pair[1], [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
-  }
+  # Niente programmi o script: DuoFind si aggiorna dal browser (app/js/services/self-update.js).
 } finally { $zip.Dispose(); $fs.Dispose() }
 
 $size = (Get-Item $zipPath).Length
-Write-Host ("DuoFind {0}: {1} file, {2:N0} KB -> {3}" -f $version, ($files.Count + 7), ($size / 1KB), $zipPath)
+Write-Host ("DuoFind {0}: {1} file, {2:N0} KB -> {3}" -f $version, ($files.Count + 1), ($size / 1KB), $zipPath)

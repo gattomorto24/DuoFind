@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 1.6.1
+
+- **«Installa aggiornamento» fa tutto da solo, senza programmi esterni.** DuoFind scarica la versione nuova da GitHub, controlla dimensione, impronta SHA-256 e ogni file, la scrive nella sua cartella e si riavvia. I dati restano.
+- La prima volta ti chiede di scegliere la cartella di DuoFind e il browser chiede il permesso di modificarla (scegli «Consenti sempre», se c'è). DuoFind controlla che sia proprio la cartella da cui è caricato.
+- Prima di scrivere tiene nel browser una copia dei file che cambia (le ultime due) e, se qualcosa va storto, rimette quelli di prima.
+- Tolti dal pacchetto «Attiva aggiornamenti con un tasto.cmd», «Aggiorna DuoFind.cmd» e il programma di aggiornamento; DuoFind non chiede più il permesso «nativeMessaging». Se li avevi nella cartella, li cancella al primo aggiornamento. Se avevi attivato il vecchio aggiornamento, la cartella `%LOCALAPPDATA%\DuoFind\updater` non serve più e puoi cancellarla.
+- Per passare da una versione precedente alla 1.6.1 serve l'ultima volta il metodo a mano: estrai lo zip nella stessa cartella e premi «Riavvia».
+
 ## 1.6.0
 
 - **Da cancellare su Vinted**: nuova voce subito sotto Home, con un riquadro rosso in cima alla Home, il numero sull'icona dell'estensione e nel suo riquadro. Elenca gli annunci ancora online su Vinted che su eBay non sono più in vendita (venduti, terminati, rimossi, esauriti) o che su eBay non ci sono mai stati.

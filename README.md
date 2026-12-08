@@ -11,18 +11,19 @@ Tutto resta sul tuo computer: nessun account, nessun server, nessuna password. D
 1. Scarica `DuoFind-estensione-<versione>.zip` dall'ultima [release](../../releases/latest).
 2. Estrailo in una cartella che non sposterai più, per esempio `Documenti\DuoFind-estensione`.
 3. Apri `chrome://extensions` (o `edge://extensions`), attiva **Modalità sviluppatore** e premi **Carica estensione non pacchettizzata**, scegliendo la cartella estratta.
-4. Nella cartella, fai doppio clic una volta su **Attiva aggiornamenti con un tasto.cmd**.
 
 Le istruzioni complete sono in `LEGGIMI.txt`, dentro lo zip (sorgente: [`tools/LEGGIMI-estensione.txt`](tools/LEGGIMI-estensione.txt)).
 
 ## Aggiornamenti
 
-DuoFind controlla due volte al giorno l'ultima release di questo repository. Quando ce n'è una nuova, la Home mostra **Installa &lt;versione&gt;**: DuoFind scarica lo zip della release, controlla che sia DuoFind, salva una copia dei file vecchi, copia i file nuovi **nella stessa cartella** e si riavvia da solo.
+DuoFind controlla due volte al giorno l'ultima release di questo repository. Quando ce n'è una nuova, la Home mostra **Installa &lt;versione&gt;**. DuoFind fa tutto dal browser, senza programmi esterni ([`app/js/services/self-update.js`](app/js/services/self-update.js)):
 
-Le estensioni «non pacchettizzate» non possono riscrivere i propri file. Per questo, la prima volta, `Attiva aggiornamenti con un tasto.cmd` registra per il tuo utente Windows un piccolo programma ([`tools/updater/host.ps1`](tools/updater/host.ps1)) come *host nativo* di Chrome ed Edge:
+1. scarica lo zip della release e ne controlla dimensione e impronta SHA-256;
+2. controlla che sia DuoFind e che ogni file sia integro;
+3. tiene una copia dei file che cambia;
+4. scrive i file nuovi **nella stessa cartella** e si riavvia da solo. Se qualcosa va storto, rimette i file di prima.
 
-- solo l'estensione DuoFind caricata da quella cartella può usarlo;
-- accetta solo due richieste: «che versione c'è nella cartella» e «aggiorna».
+Le estensioni «non pacchettizzate» non possono riscrivere da sole i propri file. Per questo, la prima volta, DuoFind chiede di indicare la sua cartella (File System Access API) e il browser chiede il permesso di modificarla. DuoFind verifica che sia proprio la cartella da cui il browser lo carica e non scrive altrove.
 
 I dati non si perdono, perché il browser li lega all'ID dell'estensione e l'ID di un'estensione non pacchettizzata dipende dalla cartella, che non cambia.
 

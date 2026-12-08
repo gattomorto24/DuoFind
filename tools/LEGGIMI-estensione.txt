@@ -30,20 +30,18 @@ AGGIORNAMENTI (senza perdere i dati)
 DuoFind controlla da solo, due volte al giorno, se su GitHub c'è una
 versione nuova (Impostazioni > Aggiornamenti). Quando c'è, la Home lo dice.
 
-Aggiornamento con un tasto (consigliato):
-1. Una volta sola: nella cartella di DuoFind fai doppio clic su
-   "Attiva aggiornamenti con un tasto.cmd". Registra per il tuo utente
-   Windows un piccolo programma (in %LOCALAPPDATA%\DuoFind\updater) che solo
-   DuoFind può usare. Non servono permessi di amministratore.
-2. Da quel momento, quando c'è una versione nuova premi "Installa aggiornamento":
-   DuoFind la scarica da GitHub, controlla che sia davvero DuoFind, salva
-   una copia dei file vecchi in %LOCALAPPDATA%\DuoFind\backup, copia i file
-   nuovi in questa cartella e si riavvia da solo.
-Per disattivarlo: powershell -ExecutionPolicy Bypass -File attiva-aggiornamenti.ps1 -Remove
+Premi "Installa aggiornamento": DuoFind scarica la versione nuova da
+GitHub, controlla che sia integra e che sia davvero DuoFind, la scrive in
+questa cartella e si riavvia da solo. Non serve nessun programma.
+- La prima volta ti chiede di scegliere questa cartella (quella con
+  manifest.json) e il browser chiede il permesso di modificarla: rispondi
+  di sì. Se il browser offre "Consenti sempre" o "a ogni visita",
+  sceglilo: dalle volte dopo basta il tasto.
+- Prima di scrivere, DuoFind tiene nel browser una copia dei file che
+  cambia; se qualcosa va storto rimette quelli di prima.
 
 A mano:
-1. Doppio clic su "Aggiorna DuoFind.cmd" (oppure estrai lo zip nuovo NELLA
-   STESSA CARTELLA, sostituendo i file).
+1. Estrai lo zip nuovo NELLA STESSA CARTELLA, sostituendo i file.
 2. In DuoFind premi "Riavvia" (oppure "Ricarica" nella pagina delle estensioni).
 
 I dati (annunci, coppie, coda Vinted, armadio di CronoBridge) sono nel
@@ -147,4 +145,4 @@ PERMESSI DELL'ESTENSIONE
 - alarms + offscreen: il giro automatico ogni 10 minuti senza schede aperte.
 - sidePanel: il pannello laterale di CronoBridge.
 - downloads: i file ZIP che crea CronoBridge ("Ottieni informazioni").
-- nativeMessaging: l'aggiornamento con un tasto (solo dopo averlo attivato).
+- github.com e i suoi siti dei download: scaricare le versioni nuove di DuoFind.

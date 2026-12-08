@@ -2,10 +2,9 @@
 //
 // Si legge solo la pagina pubblica dell'ultima release del repository
 // indicato (api.github.com/repos/<proprietario>/<nome>/releases/latest):
-// nessun dato dell'utente viene inviato. L'aggiornamento vero lo fa lo script
-// «Aggiorna DuoFind.cmd» nella cartella dell'estensione: copia i file nuovi
-// nella STESSA cartella, così Chrome mantiene lo stesso ID dell'estensione e
-// tutti i dati (annunci, coda, armadio) restano.
+// nessun dato dell'utente viene inviato. L'installazione (self-update.js)
+// scrive i file nuovi nella STESSA cartella, così il browser mantiene lo
+// stesso ID dell'estensione e tutti i dati (annunci, coda, armadio) restano.
 
 export const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 export const ASSET_RE = /^DuoFind-estensione-[\d.]+\.zip$/i;
@@ -49,6 +48,9 @@ export function releaseInfo(json, current) {
     pageUrl: safe(json.html_url),
     assetUrl: asset ? safe(asset.browser_download_url) : '',
     assetName: asset ? String(asset.name) : '',
+    assetSize: asset ? Number(asset.size) || 0 : 0,
+    // Impronta pubblicata da GitHub («sha256:…»): controllata dopo il download.
+    assetDigest: asset ? (/^sha256:([0-9a-f]{64})$/i.exec(String(asset.digest || ''))?.[1] || '').toLowerCase() : '',
   };
 }
 
