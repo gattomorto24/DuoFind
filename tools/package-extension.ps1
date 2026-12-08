@@ -51,7 +51,21 @@ foreach ($f in $files | Where-Object { $_ -like '*.js' -or $_ -like '*.html' }) 
 }
 if ($missing.Count) { throw ("File mancanti nello zip:`n  " + ($missing -join "`n  ")) }
 
-# 3. Zip.
+# 3. Elenco dei file con dimensione e SHA-256 (duofind-files.json): serve al
+#    trasloco in un'altra cartella, che copia DuoFind leggendo i propri file
+#    (app/js/services/move-folder.js). I documenti sono facoltativi.
+$readme = Join-Path $PSScriptRoot 'LEGGIMI-estensione.txt'
+$optional = @('LICENSE', 'THIRD_PARTY_NOTICES.md', 'LEGGIMI.txt')
+$listed = @($files | ForEach-Object { @{ full = $_; path = (& $rel $_) } })
+if (Test-Path $readme) { $listed += @{ full = $readme; path = 'LEGGIMI.txt' } }
+$entries = foreach ($x in $listed) {
+  $e = [ordered]@{ path = $x.path; size = (Get-Item -LiteralPath $x.full).Length; sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $x.full).Hash.ToLowerInvariant() }
+  if ($optional -contains $x.path) { $e.optional = $true }
+  $e
+}
+$listJson = [ordered]@{ app = 'DuoFind'; version = $version; files = @($entries) } | ConvertTo-Json -Depth 4 -Compress
+
+# 4. Zip.
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $zipPath = Join-Path $OutDir "DuoFind-estensione-$version.zip"
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
@@ -61,12 +75,14 @@ try {
   foreach ($f in $files) {
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f, (& $rel $f), [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
   }
-  $readme = Join-Path $PSScriptRoot 'LEGGIMI-estensione.txt'
   if (Test-Path $readme) {
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $readme, 'LEGGIMI.txt', [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
   }
+  $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($listJson)
+  $stream = $zip.CreateEntry('duofind-files.json', [System.IO.Compression.CompressionLevel]::Optimal).Open()
+  try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
   # Niente programmi o script: DuoFind si aggiorna dal browser (app/js/services/self-update.js).
 } finally { $zip.Dispose(); $fs.Dispose() }
 
 $size = (Get-Item $zipPath).Length
-Write-Host ("DuoFind {0}: {1} file, {2:N0} KB -> {3}" -f $version, ($files.Count + 1), ($size / 1KB), $zipPath)
+Write-Host ("DuoFind {0}: {1} file, {2:N0} KB -> {3}" -f $version, ($files.Count + 2), ($size / 1KB), $zipPath)

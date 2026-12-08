@@ -12,6 +12,7 @@ import { request, inExtension } from '../services/extension-client.js';
 import {
   savedFolder, saveFolder, folderPermission, pickFolder, canPickFolder, checkFolder, downloadRelease, installPackage, backupFolder,
 } from '../services/self-update.js';
+import { openMoveWizard } from './move-folder-ui.js';
 
 let busy = false;
 const extPage = () => (/\bEdg\//.test(navigator.userAgent) ? 'edge://extensions' : 'chrome://extensions');
@@ -68,6 +69,7 @@ export function openUpdateHelp(problem = '') {
       ${problem ? `<div class="banner warn" style="margin-bottom:12px">${ICONS.alert}<div class="grow">${esc(problem)}</div></div>` : ''}
       <p class="small" style="margin-top:0">Premi <b>Installa aggiornamento</b>: DuoFind scarica la versione nuova da GitHub, controlla che sia integra, la scrive nella sua cartella e si riavvia da solo. Non serve nessun programma.</p>
       <p class="small">La prima volta ti chiede di indicare la cartella di DuoFind (quella con <code>manifest.json</code>) e il browser ti chiede il permesso di modificarla. Se il browser offre «Consenti sempre» o «a ogni visita», sceglilo: dalle volte dopo basta il tasto.</p>
+      <p class="small">Se il browser dice che la cartella «contiene file di sistema», DuoFind è dentro <code>AppData</code> e lì non può aggiornarsi: usa <b>Sposta DuoFind</b> (nelle Impostazioni, riquadro Aggiornamenti) per portarlo, con tutti i dati, in una cartella normale.</p>
       <details class="more" style="margin-top:10px"><summary>Aggiornare a mano</summary>${manualSteps(u)}</details>
       ${dataNote}
       ${notesHtml(u)}
@@ -95,11 +97,15 @@ async function restart() {
 // ---------------------------------------------------------------- Cartella di DuoFind
 
 // Il browser non lascia modificare le cartelle dentro AppData, dove finisce DuoFind se
-// lo installi trascinando lo zip nella pagina delle estensioni.
-const blockedHint = 'Se il browser dice che la cartella «contiene file di sistema», DuoFind è dentro <code>AppData</code> (succede se l\'hai installato trascinando lo zip nella pagina delle estensioni): lì il browser non permette di scrivere. In quel caso aggiorna a mano, estraendo lo zip in quella cartella, e premi Riavvia.';
+// lo installi trascinando lo zip nella pagina delle estensioni: da lì si esce col trasloco.
+const blockedHint = 'Se il browser dice che la cartella «contiene file di sistema», DuoFind è dentro <code>AppData</code> (succede se l\'hai installato trascinando lo zip nella pagina delle estensioni): lì il browser non permette di scrivere. Premi <b>Sposta DuoFind</b>: lo copio, con tutti i dati, in una cartella normale, da dove si aggiorna con un tasto. Oppure aggiorna a mano, estraendo lo zip in quella cartella, e premi Riavvia.';
 
-/** Una volta sola: l'utente indica la cartella da cui il browser carica DuoFind. */
-function chooseFolder(reason = '') {
+/**
+ * Una volta sola: l'utente indica la cartella da cui il browser carica DuoFind.
+ * @param {string} [reason] avviso in cima
+ * @param {{offerMove?: boolean}} [opts] offerMove: proporre «Sposta DuoFind» se la cartella è dentro AppData
+ */
+export function chooseFolder(reason = '', { offerMove = true } = {}) {
   return new Promise((resolve) => {
     const m = openModal(`${modalHead('Una volta sola: la cartella di DuoFind')}
       <div class="modal-body">
@@ -110,13 +116,14 @@ function chooseFolder(reason = '') {
           <li>Il browser chiede se DuoFind può modificare i file della cartella: rispondi di sì.</li>
         </ol>
         <p class="small muted">Non sai qual è? Apri <code>${extPage()}</code>: sotto DuoFind la voce «Caricata da» mostra il percorso.</p>
-        <p class="small muted">${blockedHint}</p>
+        ${offerMove ? `<p class="small muted">${blockedHint}</p>` : ''}
         <p class="small muted" style="margin-bottom:0">DuoFind scrive solo i propri file, solo in quella cartella. I tuoi dati restano nel browser.</p>
         <div id="fold-err"></div>
       </div>
-      <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="fold-pick">${ICONS.folder}Scegli la cartella</button></div>`, { onClose: () => resolve(null) });
+      <div class="modal-foot">${offerMove ? `<button class="btn ghost" id="fold-move">${ICONS.folder}Sposta DuoFind</button>` : ''}<button class="btn" data-close>Annulla</button><button class="btn primary" id="fold-pick">${ICONS.folder}Scegli la cartella</button></div>`, { onClose: () => resolve(null) });
     const err = m.querySelector('#fold-err');
     const btn = m.querySelector('#fold-pick');
+    m.querySelector('#fold-move')?.addEventListener('click', () => { closeModal(); openMoveWizard(); });
     btn.addEventListener('click', async () => {
       err.innerHTML = '';
       btn.disabled = true;
@@ -124,7 +131,7 @@ function chooseFolder(reason = '') {
         const h = await pickFolder();
         if (!h) {
           // Annullato, oppure il browser ha rifiutato la cartella (file di sistema) e l'utente ha chiuso.
-          err.innerHTML = `<p class="note warn" style="margin-top:10px">${ICONS.info} Nessuna cartella scelta. ${blockedHint}</p>`;
+          err.innerHTML = `<p class="note warn" style="margin-top:10px">${ICONS.info} Nessuna cartella scelta.${offerMove ? ` ${blockedHint}` : ''}</p>`;
           return;
         }
         await checkFolder(h, manifest());
@@ -284,7 +291,7 @@ export async function wireUpdatePanel(root) {
       <div class="toolbar" style="margin:10px 0 0">
         ${u.restartNeeded ? `<button class="btn primary" id="upd-restart-now">${ICONS.undo}Riavvia</button>` : `<button class="btn ${u.info?.newer ? 'primary' : ''}" id="upd-run-now" ${u.info?.newer ? '' : 'disabled'}>${ICONS.download}Installa aggiornamento</button>`}
         <button class="btn" id="upd-check" ${u.repo ? '' : 'disabled'}>${ICONS.play}Controlla ora</button>
-        ${canPickFolder() ? `<button class="btn" id="upd-folder-pick">${ICONS.folder}Cartella di DuoFind</button>` : ''}
+        ${canPickFolder() ? `<button class="btn" id="upd-folder-pick">${ICONS.folder}Cartella di DuoFind</button><button class="btn" id="upd-move" title="Copia DuoFind con tutti i dati in una cartella normale (se il browser non lascia aggiornare quella attuale)">${ICONS.folder}Sposta DuoFind</button>` : ''}
         <button class="btn" id="upd-save">${ICONS.check}Salva repository</button>
         <button class="btn ghost" id="upd-how">${ICONS.info}Aiuto</button>
       </div>`;
@@ -305,6 +312,7 @@ export async function wireUpdatePanel(root) {
       if (h) toast(`Cartella di DuoFind: ${h.name}`, 'ok');
       await draw();
     }));
+    box.querySelector('#upd-move')?.addEventListener('click', () => guard(openMoveWizard));
     box.querySelector('#upd-how').addEventListener('click', () => openUpdateHelp());
   };
   await loadUpdateState();

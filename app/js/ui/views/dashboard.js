@@ -8,6 +8,7 @@ import { STATES } from '../../services/listing-status.js';
 import { inExtension } from '../../services/extension-client.js';
 import { availabilityBadge, listingDetail } from '../components.js';
 import { updateBanner, wireUpdateBanner } from '../update-ui.js';
+import { moveFolderBanner, wireMoveBanner } from '../move-folder-ui.js';
 import { profilesPanelHtml, wireProfilesPanel, missingProfilesBanner, openProfilesDialog, heldDeletionsBanner, profilesBrief } from '../profiles.js';
 import { missingProfiles } from '../../services/profile-sync.js';
 import { archiveStats } from '../../services/photo-archive.js';
@@ -155,6 +156,7 @@ function drawHistogram(main) {
 
 function wire(main, ctx) {
   wireUpdateBanner(main);
+  wireMoveBanner(main);
   main.querySelectorAll('[data-profiles]').forEach((b) => b.addEventListener('click', () => openProfilesDialog()));
   main.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => ctx.checkStatus()));
   main.querySelectorAll('[data-analyze]').forEach((b) => b.addEventListener('click', () => ctx.analyze()));
@@ -172,7 +174,7 @@ export function renderDashboard(main, ctx) {
   const v = state.view;
   if (!state.listings.length) {
     const linked = !missingProfiles(state.settings).length;
-    main.innerHTML = `${updateBanner()}<div class="panel"><div class="empty">${ICONS.link}
+    main.innerHTML = `${moveFolderBanner()}${updateBanner()}<div class="panel"><div class="empty">${ICONS.link}
       <h3>Benvenuto in DuoFind</h3>
       <p>Trova gli annunci che hai sia su eBay sia su Vinted.<br>Tutto resta su questo computer.</p>
       <div class="row-actions" style="justify-content:center">
@@ -185,6 +187,7 @@ export function renderDashboard(main, ctx) {
 
   // Venduti da una parte e ancora in vendita dall'altra: riquadro «Da cancellare» in cima.
   main.innerHTML = `
+    ${moveFolderBanner()}
     ${updateBanner()}
     ${cleanupHomeCard()}
     ${missingProfilesBanner()}

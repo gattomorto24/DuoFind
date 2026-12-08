@@ -47,8 +47,29 @@ A mano:
 I dati (annunci, coppie, coda Vinted, armadio di CronoBridge) sono nel
 browser e restano, perché la cartella non cambia. Se carichi l'estensione
 da una cartella diversa, il browser la considera un'estensione nuova e non
-vede i dati salvati prima: in quel caso usa "Ripristina backup" nelle
-Impostazioni (fai un backup ogni tanto: Impostazioni > Dati).
+vede i dati salvati prima: per cambiare cartella usa "Sposta DuoFind"
+(qui sotto), che porta con sé tutti i dati.
+
+SE IL BROWSER DICE CHE LA CARTELLA "CONTIENE FILE DI SISTEMA"
+
+Succede se hai installato DuoFind trascinando lo zip nella pagina delle
+estensioni: il browser lo mette dentro AppData, dove non lascia scrivere,
+e "Installa aggiornamento" lì non può funzionare. Sposta DuoFind in una
+cartella normale, una volta sola:
+1. Impostazioni > Aggiornamenti > "Sposta DuoFind": scegli per esempio
+   Documenti (DuoFind ci crea la cartella DuoFind) e rispondi di sì al
+   browser. DuoFind ci copia se stesso e tutti i dati: annunci, foto e
+   miniature, coppie, decisioni, profili, impostazioni, coda, armadio e
+   archivio foto di CronoBridge. Nella copia di prima non cancella niente.
+2. Nella pagina delle estensioni premi "Carica estensione non
+   pacchettizzata" e scegli la cartella nuova.
+3. Si apre il nuovo DuoFind: premi "Porta qui i miei dati".
+4. Disattiva il DuoFind vecchio (il nuovo ti mostra il suo ID) e indica la
+   cartella nuova quando te lo chiede: da lì si aggiorna con un tasto.
+   Rimuovi il DuoFind vecchio solo fra qualche giorno, quando hai visto che
+   è tutto a posto: rimuovendolo il browser cancella i dati che contiene.
+I passi sono anche nel file "COME FINIRE IL TRASLOCO.txt" nella cartella
+nuova. Non spostare e non rinominare la cartella nuova.
 
 SE USAVI DUOFIND DA http://localhost (con il server avviato a mano)
 

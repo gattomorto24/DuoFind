@@ -27,6 +27,14 @@ Le estensioni «non pacchettizzate» non possono riscrivere da sole i propri fil
 
 I dati non si perdono, perché il browser li lega all'ID dell'estensione e l'ID di un'estensione non pacchettizzata dipende dalla cartella, che non cambia.
 
+### DuoFind dentro AppData: «Sposta DuoFind»
+
+Se DuoFind è stato installato trascinando lo zip nella pagina delle estensioni, il browser lo tiene dentro `AppData`, dove non lascia scrivere a nessuna pagina («la cartella contiene file di sistema»). **Impostazioni › Aggiornamenti › Sposta DuoFind** lo porta in una cartella normale con tutti i dati ([`app/js/services/move-folder.js`](app/js/services/move-folder.js)):
+
+1. la copia attuale scrive nella cartella scelta i propri file (secondo `duofind-files.json`, con dimensione e SHA-256 di ogni file; in mancanza chiede lo zip della release) e, in `duofind-trasloco/`, tutti i dati: database di DuoFind, foto, archivio foto e `chrome.storage` di CronoBridge;
+2. l'utente carica la cartella nuova come estensione: ha un altro ID, quindi parte vuota, e con **Porta qui i miei dati** legge i file del trasloco dalla propria cartella e controlla di avere tutti i record;
+3. la copia vecchia smette di leggere i profili da sola e resta intatta finché l'utente non la rimuove; la nuova, una volta indicata la sua cartella, si aggiorna con un tasto e cancella `duofind-trasloco/`.
+
 ## Sviluppo
 
 | Comando | Cosa fa |

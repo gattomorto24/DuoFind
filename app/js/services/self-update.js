@@ -91,7 +91,7 @@ export async function planInstall(entries, current, expected = '') {
 
 // ---------------------------------------------------------------- Cartella
 
-const notFound = (e) => e?.name === 'NotFoundError' || e?.name === 'TypeMismatchError';
+export const notFound = (e) => e?.name === 'NotFoundError' || e?.name === 'TypeMismatchError';
 
 async function dirAt(root, parts, create = false) {
   let d = root;
@@ -127,7 +127,7 @@ export async function writeBytes(root, path, data) {
   }
 }
 
-async function removePath(root, path, recursive = false) {
+export async function removePath(root, path, recursive = false) {
   const parts = path.split('/');
   const name = parts.pop();
   try {
@@ -139,7 +139,7 @@ async function removePath(root, path, recursive = false) {
   }
 }
 
-async function kindOf(root, path) {
+export async function kindOf(root, path) {
   const parts = path.split('/');
   const name = parts.pop();
   let d;
@@ -178,7 +178,7 @@ export async function checkFolder(root, current, { sameAsLoaded = loadedFrom } =
 
 // Scrive un file con un codice a caso e lo rilegge dall'indirizzo
 // dell'estensione: se torna uguale, è proprio la cartella in uso.
-async function loadedFrom(root) {
+export async function loadedFrom(root) {
   const token = crypto.randomUUID();
   const name = `duofind-verifica-${token.slice(0, 8)}.txt`;
   await writeBytes(root, name, new TextEncoder().encode(token));
@@ -215,10 +215,22 @@ export async function installPackage({ root, zip, current, expected = '', backup
   // Tutto letto e controllato prima di toccare la cartella.
   const next = new Map();
   for (const f of plan.files) next.set(f.path, await readChecked(f.entry));
+  const r = await writeTree({ root, next, current, backupRoot, onProgress });
+  return { from: current.version, to: plan.manifest.version, ...r, skipped: plan.skipped };
+}
 
+/**
+ * Scrive nella cartella i file di una versione di DuoFind (manifest.json per ultimo)
+ * e toglie quelli che non ne fanno più parte; se qualcosa va storto rimette i file di prima.
+ * @param {{root: FileSystemDirectoryHandle, next: Map<string, Uint8Array>, current?: {version: string},
+ *          backupRoot?: FileSystemDirectoryHandle|null, onProgress?: Function}} p
+ * @returns {Promise<{written: number, removed: number, backup: string}>}
+ */
+export async function writeTree({ root, next, current = { version: '' }, backupRoot = null, onProgress = () => {}, phase = 'Installo i file nuovi…' }) {
+  if (!next.has('manifest.json')) throw new Error('Manca manifest.json');
   // File da togliere: quelli delle stesse cartelle che la versione nuova non ha più,
   // e i programmi dei vecchi aggiornamenti.
-  const tops = new Set(plan.files.filter((f) => f.path.includes('/')).map((f) => f.path.split('/')[0]));
+  const tops = new Set([...next.keys()].filter((p) => p.includes('/')).map((p) => p.split('/')[0]));
   const remove = [];
   for (const t of tops) {
     let d;
@@ -252,7 +264,7 @@ export async function installPackage({ root, zip, current, expected = '', backup
     for (const p of order) {
       await writeBytes(root, p, next.get(p));
       touched.push(p);
-      onProgress({ phase: 'Installo i file nuovi…', done: touched.length, total });
+      onProgress({ phase, done: touched.length, total });
     }
     for (const p of remove) {
       await removePath(root, p);
@@ -260,7 +272,7 @@ export async function installPackage({ root, zip, current, expected = '', backup
     }
     await writeBytes(root, 'manifest.json', next.get('manifest.json'));
     touched.push('manifest.json');
-    onProgress({ phase: 'Installo i file nuovi…', done: total, total });
+    onProgress({ phase, done: total, total });
   } catch (e) {
     // Si rimettono i file di prima.
     const failed = [];
@@ -284,7 +296,7 @@ export async function installPackage({ root, zip, current, expected = '', backup
     .sort((a, b) => b.length - a.length);
   for (const d of oldDirs) await removePath(root, d).catch(() => {});
 
-  return { from: current.version, to: plan.manifest.version, written: next.size, removed: remove.length, skipped: plan.skipped, backup: backupName };
+  return { written: next.size, removed: remove.length, backup: backupName };
 }
 
 // ---------------------------------------------------------------- Download

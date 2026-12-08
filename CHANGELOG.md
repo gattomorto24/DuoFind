@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 1.6.3
+
+- **Sposta DuoFind in una cartella normale, con tutti i dati.** Se il browser non lascia aggiornare DuoFind («la cartella contiene file di sistema», succede quando lo installi trascinando lo zip nella pagina delle estensioni), vai in Impostazioni › Aggiornamenti › «Sposta DuoFind». Scegli per esempio Documenti: DuoFind ci crea la cartella DuoFind e ci copia se stesso e tutti i tuoi dati (annunci, foto e miniature, coppie, decisioni, profili, impostazioni; coda, armadio, archivio foto e impostazioni di CronoBridge).
+- Poi carichi la cartella nuova come estensione e premi «Porta qui i miei dati». DuoFind controlla di aver portato tutto e ti dice come finire: disattivare il DuoFind vecchio (ti mostra il suo ID) e indicare la cartella nuova, da dove si aggiorna con un tasto.
+- Nella copia di prima non si cancella niente: smette solo di leggere i profili da sola, così le due copie non si separano. La rimuovi tu quando hai visto che è tutto a posto.
+- Prima di copiare (e di importare) DuoFind aspetta che finisca la lettura dei profili o il confronto in corso, così i dati non cambiano a metà.
+- Lo zip contiene l'elenco dei suoi file con dimensione e impronta SHA-256 (`duofind-files.json`): serve a copiare DuoFind senza scaricarlo di nuovo.
+
 ## 1.6.2
 
 - **«Da cancellare» ora guarda tutte e due le parti**: elenca gli oggetti venduti da una parte e ancora in vendita dall'altra, così non vendi due volte la stessa cosa.

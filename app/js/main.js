@@ -20,6 +20,7 @@ import { missingProfiles } from './services/profile-sync.js';
 import { openProfilesDialog, setProfileHooks } from './ui/profiles.js';
 import { loadVintedQueue, setPackageHooks } from './ui/vinted-package-ui.js';
 import { loadUpdateState, announceUpdate } from './ui/update-ui.js';
+import { loadMoveState, checkIncomingMove, setMoveHooks } from './ui/move-folder-ui.js';
 import { moveToExtension } from './services/move-to-extension.js';
 
 const ROUTES = {
@@ -122,6 +123,7 @@ setStatusHooks({
 });
 setProfileHooks({ refresh, update: () => checkStatus() });
 setPackageHooks({ refresh });
+setMoveHooks({ refresh: async () => { await loadMoveState(); await refresh(); } });
 
 // ---------------------------------------------------------------- Dati nella vecchia pagina (localhost)
 
@@ -292,16 +294,19 @@ async function boot() {
   current = parseHash();
   render();
   state.extension = await detectExtension();
-  await Promise.all([loadVintedQueue(), loadUpdateState()]);
+  await Promise.all([loadVintedQueue(), loadUpdateState(), loadMoveState()]);
   render();
   announceUpdate();
   await guard(migrateSellerSetting);
   // Archivio e foto non devono essere cancellati dal browser quando lo spazio scarseggia.
   navigator.storage?.persist?.().catch(() => {});
+  // Copia nuova dopo un trasloco: i dati (profili compresi) arrivano dai file del trasloco.
+  const incoming = await guard(checkIncomingMove);
+  if (incoming) render();
   // Collegamento dei profili obbligatorio: la finestra si riapre a ogni avvio
   // finché manca un profilo (o non indichi che non usi quella piattaforma).
   const moved = !inExtension && state.movedToExtension;
-  if (!moved && missingProfiles(state.settings).length && !$('#modal-root')?.innerHTML) openProfilesDialog({ required: true }).catch((e) => console.warn(e));
+  if (!moved && !incoming && missingProfiles(state.settings).length && !$('#modal-root')?.innerHTML) openProfilesDialog({ required: true }).catch((e) => console.warn(e));
   scheduleAutoStatusCheck();
   // Nella vecchia pagina (localhost) il confronto si rifà qui; nell'estensione lo fa il giro in background.
   if (!inExtension && !moved) setTimeout(() => autoAnalyze(), 1500);

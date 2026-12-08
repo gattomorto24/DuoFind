@@ -571,7 +571,7 @@ async function openApp(hash = '') {
 // Chi può chiedere cosa.
 const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'cbQueue', 'cbQueueAdd', 'openTool', 'bgRunNow', 'bgDone', 'bgState',
-  'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'cbSyncWardrobe', 'updateSeen']);
+  'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen']);
 const FROM_PLATFORM_PAGE = new Set(['prefs', 'lookup', 'captureRecord', 'openApp']);
 const FROM_BRIDGE = new Set(['ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool']);
@@ -638,6 +638,12 @@ async function handle(msg, sender) {
       if (s.restartNeeded) return restartAfterUpdate(s.current, s.disk);
       setTimeout(() => chrome.runtime.reload(), 300);
       return { ok: true };
+    }
+    case 'restartAfterMove': {
+      // Dopo «Porta qui i miei dati»: si riparte con i dati nuovi (anche CronoBridge) e DuoFind si riapre.
+      await chrome.storage.local.set({ [JUST_MOVED_KEY]: { at: new Date().toISOString() } });
+      setTimeout(() => chrome.runtime.reload(), 800);
+      return { ok: true, restarting: true };
     }
     case 'cbSyncWardrobe': return syncWardrobe();
     case 'updateSeen': await chrome.storage.local.remove(JUST_UPDATED_KEY); return { ok: true };
@@ -745,7 +751,20 @@ async function workerOpen() {
   return ctx.length > 0;
 }
 
+// Trasloco in un'altra cartella (app/js/services/move-folder.js): la copia
+// vecchia non legge più i profili da sola (i dati nuovi andrebbero persi), la
+// copia nuova aspetta la fine dell'importazione.
+const MOVED_KEY = 'duofindMoved';
+const IMPORTING_KEY = 'duofindImporting';
+const JUST_MOVED_KEY = 'duofindJustMoved';
+
+async function autoPaused() {
+  const { [MOVED_KEY]: moved, [IMPORTING_KEY]: importing } = await chrome.storage.local.get([MOVED_KEY, IMPORTING_KEY]);
+  return !!moved || (!!importing && Date.now() - Date.parse(importing.at) < 2 * 60 * 60 * 1000);
+}
+
 async function startBackground({ manual = false } = {}) {
+  if (!manual && await autoPaused()) return { paused: true };
   if (await workerOpen()) {
     const { bg } = await chrome.storage.session.get('bg');
     // Documento rimasto aperto troppo a lungo: si chiude e si riparte.
@@ -903,8 +922,10 @@ async function restartAfterUpdate(from, to, backup = '') {
 
 // Dopo il riavvio: DuoFind si riapre (le sue schede si chiudono col riavvio).
 async function reopenAfterUpdate() {
-  const { [JUST_UPDATED_KEY]: just } = await chrome.storage.local.get(JUST_UPDATED_KEY);
-  if (!just || Date.now() - Date.parse(just.at) > 10 * 60 * 1000) return;
+  const { [JUST_UPDATED_KEY]: updated, [JUST_MOVED_KEY]: moved } = await chrome.storage.local.get([JUST_UPDATED_KEY, JUST_MOVED_KEY]);
+  const recent = (j) => j && Date.now() - Date.parse(j.at) < 10 * 60 * 1000;
+  if (!recent(updated) && !recent(moved)) return;
+  if (recent(moved)) await chrome.storage.local.remove(JUST_MOVED_KEY);
   const tabs = await chrome.tabs.query({ url: `${APP_URL}*` });
   if (tabs.length) {
     await chrome.tabs.update(tabs[0].id, { active: true });
