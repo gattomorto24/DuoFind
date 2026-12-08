@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script src="preferences.js"></script>
+    <link rel="stylesheet" href="ui.css">
+    <title>I miei annunci Vinted - CronoBridge 4.2</title>
+  </head>
+  <body>
+    <main class="page workspace-page sorterPage">
+      <header class="app-header">
+        <div class="app-brand"><img class="appLogo" src="icons/logo.png" alt="CronoBridge 4.2"><div><div class="eyebrow">CRONOBRIDGE 4.2 · VINTED</div><h1>I miei annunci Vinted</h1><p>Organizza in locale gli annunci visibili nel tuo profilo. Non cambia nulla nel tuo account Vinted.</p></div></div>
+        <div class="header-stat"><span>Annunci</span><strong id="sorterCounter">0</strong></div>
+      </header>
+
+      <section class="workflow-step sorterCaptureCard is-next">
+        <span class="step-index">1</span>
+        <div class="workflow-content">
+          <div class="section-heading between"><div><h2>Aggiorna il tuo armadio</h2><p id="sorterSource" class="muted">Cerco una pagina Vinted aperta…</p></div><div class="row"><button id="openVinted" class="secondary" type="button">Apri il mio profilo</button><button id="captureVinted" class="primary" type="button">Analizza il profilo aperto</button></div></div>
+          <p id="sorterMessage" class="sorterMessage" role="status"></p>
+        </div>
+      </section>
+
+      <section class="sorterMetrics" aria-label="Riepilogo annunci">
+        <article class="sorterMetric"><span>Importati</span><strong id="metricTotal">0</strong></article><article class="sorterMetric"><span>Da rivedere</span><strong id="metricReview">0</strong></article><article class="sorterMetric"><span>Categorie</span><strong id="metricCategories">0</strong></article><article class="sorterMetric"><span>Valore indicativo</span><strong id="metricValue">—</strong></article>
+      </section>
+
+      <section class="sorterControls">
+        <div class="sorterSearch"><label class="visuallyHidden" for="sorterSearch">Cerca annunci</label><input id="sorterSearch" type="search" placeholder="Cerca un annuncio…"></div>
+        <details class="advanced-options sorter-filter-options"><summary>Filtri, ordine e gestione</summary><div class="sorterSelects"><label>Categoria<select id="categoryFilter"><option value="">Tutte le categorie</option></select></label><label>Etichetta locale<select id="statusFilter"><option value="">Tutte</option><option value="active">In vetrina</option><option value="priority">Priorità</option><option value="review">Da rivedere</option><option value="archive">Da archiviare</option></select></label><label>Ordine<select id="sortOrder"><option value="category">Categoria</option><option value="priority">Priorità</option><option value="priceDesc">Prezzo: alto → basso</option><option value="priceAsc">Prezzo: basso → alto</option><option value="title">Titolo A → Z</option><option value="recent">Importati di recente</option></select></label></div><div class="row sorterUtilityActions"><button id="exportSorter" class="secondary" type="button" disabled>Esporta CSV</button><button id="clearSorter" class="danger subtle-danger" type="button" disabled>Svuota elenco</button></div></details>
+      </section>
+
+      <section id="categorySummary" class="sorterCategorySummary" aria-label="Categorie"></section>
+      <section id="sorterList" class="sorterList" aria-live="polite"></section>
+    </main>
+    <div id="progressOverlay" class="cb-progress-overlay" aria-live="polite" aria-hidden="true"><div class="cb-progress-box"><div class="cb-progress-spinner" aria-hidden="true"><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div></div><h2 id="progressTitle" class="cb-progress-title">Preparazione…</h2><p id="progressText" class="cb-progress-text"></p><div class="cb-progress-track"><div id="progressFill" class="cb-progress-fill"></div></div><div id="progressPercent" class="cb-progress-percent">0%</div></div></div>
+    <script src="category-rules.js"></script><script src="smistatore.js"></script>
+  </body>
+</html>

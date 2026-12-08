@@ -1,0 +1,80 @@
+{
+  "manifest_version": 3,
+  "name": "DuoFind – annunci doppi eBay e Vinted",
+  "short_name": "DuoFind",
+  "version": "1.5.0",
+  "description": "Trova i tuoi annunci presenti sia su eBay sia su Vinted e prepara su Vinted quelli che mancano (con CronoBridge). Tutto resta sul tuo computer.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "extension/icons/icon16.png",
+    "32": "extension/icons/icon32.png",
+    "48": "extension/icons/icon48.png",
+    "128": "extension/icons/icon128.png"
+  },
+  "action": {
+    "default_title": "DuoFind",
+    "default_popup": "extension/popup/popup.html",
+    "default_icon": {
+      "16": "extension/icons/icon16.png",
+      "32": "extension/icons/icon32.png"
+    }
+  },
+  "background": {
+    "service_worker": "extension/background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "unlimitedStorage", "alarms", "offscreen", "tabs", "activeTab", "downloads", "sidePanel", "nativeMessaging"],
+  "host_permissions": [
+    "https://*.ebay.it/*", "https://*.ebay.com/*", "https://*.ebay.de/*", "https://*.ebay.fr/*", "https://*.ebay.es/*",
+    "https://*.ebay.co.uk/*", "https://*.ebay.at/*", "https://*.ebay.be/*", "https://*.ebay.nl/*", "https://*.ebay.ie/*", "https://*.ebay.ch/*",
+    "https://*.vinted.it/*", "https://*.vinted.fr/*", "https://*.vinted.de/*", "https://*.vinted.es/*", "https://*.vinted.com/*",
+    "https://*.vinted.co.uk/*", "https://*.vinted.be/*", "https://*.vinted.nl/*", "https://*.vinted.at/*", "https://*.vinted.pt/*",
+    "https://*.vinted.pl/*", "https://*.vinted.lu/*", "https://*.vinted.ie/*",
+    "https://*.ebayimg.com/*", "https://*.vinted.net/*", "https://*.ebaydesc.com/*",
+    "https://*.subito.it/*", "https://*.facebook.com/*", "https://*.fbcdn.net/*", "https://*.fbsbx.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.ebay.it/*", "https://*.ebay.com/*", "https://*.ebay.de/*", "https://*.ebay.fr/*", "https://*.ebay.es/*",
+        "https://*.ebay.co.uk/*", "https://*.ebay.at/*", "https://*.ebay.be/*", "https://*.ebay.nl/*", "https://*.ebay.ie/*", "https://*.ebay.ch/*",
+        "https://*.vinted.it/*", "https://*.vinted.fr/*", "https://*.vinted.de/*", "https://*.vinted.es/*", "https://*.vinted.com/*",
+        "https://*.vinted.co.uk/*", "https://*.vinted.be/*", "https://*.vinted.nl/*", "https://*.vinted.at/*", "https://*.vinted.pt/*",
+        "https://*.vinted.pl/*", "https://*.vinted.lu/*", "https://*.vinted.ie/*"
+      ],
+      "js": ["extension/content/extractors.js", "extension/content/content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://itm.ebaydesc.com/*"],
+      "js": ["extension/content/ebaydesc.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["extension/content/bridge.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.vinted.it/*", "https://*.vinted.it/*", "https://www.vinted.com/*", "https://*.vinted.com/*", "https://*.subito.it/*", "https://*.facebook.com/*"],
+      "js": ["cronobridge/category-rules.js", "cronobridge/archive-db.js", "cronobridge/archive-sync.js", "cronobridge/content.js"],
+      "css": ["cronobridge/content.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.vinted.it/*", "https://*.vinted.it/*", "https://www.vinted.com/*", "https://*.vinted.com/*", "https://*.subito.it/*", "https://*.facebook.com/*", "https://*.ebay.it/*", "https://*.ebay.com/*"],
+      "js": ["cronobridge/scanner.js", "cronobridge/vinted-sorter-overlay.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://*.ebaydesc.com/*"],
+      "js": ["cronobridge/ebay-description-frame.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ],
+  "side_panel": {
+    "default_path": "cronobridge/sidecar.html"
+  }
+}

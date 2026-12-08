@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Valutazione DuoFind</title>
+  <link rel="stylesheet" href="lib/tests.css">
+</head>
+<body>
+  <header>
+    <h1>Valutazione di DuoFind su dati sintetici</h1>
+    <p>Genera 100 annunci eBay e 100 Vinted (50 prodotti in comune, con titoli, descrizioni e prezzi diversi e foto modificate), più prodotti
+      dello stesso modello venduti da altri. Poi li importa e li analizza come farebbe l'app, e misura rilevamento, falsi positivi e tempi.
+      Usa database separati: i tuoi dati non vengono toccati. <a href="index.html">← Test delle singole parti</a></p>
+    <div class="row">
+      <label>Seme <input id="seed" type="number" value="2026" style="width:90px"></label>
+      <button id="run-eval">Genera e valuta</button>
+      <label>Dimensioni <input id="sizes" value="500, 1000, 5000" style="width:140px"></label>
+      <button id="run-bench" class="secondary">Prestazioni</button>
+      <button id="download" class="secondary">Scarica il dataset (ZIP)</button>
+      <span id="status" class="muted"></span>
+    </div>
+  </header>
+  <div class="log" id="log"></div>
+  <main>
+    <div id="results"></div>
+    <div id="bench"></div>
+    <div id="sample"></div>
+  </main>
+  <script type="module" src="eval.js"></script>
+</body>
+</html>

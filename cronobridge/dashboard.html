@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script src="preferences.js"></script>
+    <link rel="stylesheet" href="ui.css">
+    <title>Coda di pubblicazione - CronoBridge 4.2</title>
+  </head>
+  <body>
+    <main class="page workspace-page">
+      <header class="app-header">
+        <div class="app-brand">
+          <img class="appLogo" src="icons/logo.png" alt="CronoBridge">
+          <div>
+            <div class="eyebrow">CRONOBRIDGE 4.2</div>
+            <h1>Coda di pubblicazione</h1>
+            <p>Imposta la destinazione, controlla il prossimo annuncio e continua su Vinted, Subito o Facebook.</p>
+          </div>
+        </div>
+        <div class="header-stat"><span>Pubblicati</span><strong id="counter">0 / 0</strong></div>
+      </header>
+
+      <section class="workflow-step">
+        <span class="step-index">1</span>
+        <div class="workflow-content">
+          <div class="section-heading"><h2>Dove vuoi pubblicare?</h2><p class="muted">Questa scelta vale per gli annunci che preparerai da ora.</p></div>
+          <div class="platformGrid" role="radiogroup" aria-label="Piattaforma di pubblicazione">
+            <label class="platformChoice"><input type="radio" name="targetPlatform" value="vinted" checked><span><strong>Vinted</strong><small>Annunci con compilazione assistita</small></span></label>
+            <label class="platformChoice"><input type="radio" name="targetPlatform" value="subito"><span><strong>Subito</strong><small>Nuovo annuncio su Subito</small></span></label>
+            <label class="platformChoice"><input type="radio" name="targetPlatform" value="facebook"><span><strong>Facebook Marketplace</strong><small>Nuovo annuncio su Marketplace</small></span></label>
+          </div>
+        </div>
+      </section>
+
+      <section id="importCard" class="workflow-step">
+        <span class="step-index">2</span>
+        <div class="workflow-content">
+          <div class="section-heading"><h2>Carica un pacchetto ZIP</h2><p class="muted">Usa lo ZIP creato da “Completa gli annunci”. Se lo ZIP non ha CSV, CronoBridge riconosce cartelle, testi e foto.</p></div>
+          <div class="importAction">
+            <label class="fileButton">
+              <input id="csv" type="file" accept=".csv,.zip,.cbz,text/csv,application/zip,application/x-zip-compressed">
+              Scegli file ZIP
+            </label>
+            <span id="fileName" class="muted">Nessun file selezionato.</span>
+          </div>
+          <details class="advanced-options">
+            <summary>Opzioni facoltative per tutta la coda</summary>
+            <div class="advanced-grid">
+              <div class="setting fixedCategorySetting">
+                <label for="fixedCategory">Categoria universale</label>
+                <div>
+                  <div class="row"><select id="fixedCategory"><option value="">Seleziona una categoria...</option></select><button id="saveFixedCategory" class="secondary" type="button">Usa per tutti</button><button id="clearFixedCategory" class="quietButton" type="button">Disattiva</button></div>
+                  <p id="fixedCategoryStatus" class="muted settingNote">Non impostata: viene scelta la categoria più adatta per ogni annuncio.</p>
+                </div>
+              </div>
+              <div id="fixedIsbnSetting" class="setting fixedCategorySetting">
+                <label for="fixedIsbn">ISBN per libri</label>
+                <div><input id="fixedIsbn" type="text" inputmode="numeric" placeholder="ISBN preimpostato"><p id="fixedIsbnStatus" class="muted settingNote">Disponibile quando la categoria universale riguarda libri.</p></div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section class="workflow-step is-next">
+        <span class="step-index">3</span>
+        <div class="workflow-content">
+          <div class="section-heading queueHeading"><div><h2>Prepara il prossimo annuncio</h2><p id="status" class="muted">Carica un file per iniziare.</p></div><div class="queueLaunchControls"><fieldset class="priceStrategy" aria-describedby="priceStrategyNote"><legend>Prezzo per tutta la coda</legend><label class="priceStrategyChoice"><input type="radio" name="queuePriceStrategy" value="original" checked><span><strong>Originale</strong><small>Usa sempre il prezzo dell’annuncio sorgente.</small></span></label><label class="priceStrategyChoice"><input type="radio" name="queuePriceStrategy" value="adjusted"><span><strong>Adattato</strong><small id="priceStrategyNote">Per Vinted: +10% e arrotondamento al multiplo di €5.</small></span></label></fieldset><button id="start" class="primary" type="button" disabled>Apri il prossimo annuncio</button></div></div>
+          <div id="preview" class="preview empty">Qui vedrai il prossimo annuncio.</div>
+          <details class="advanced-options queue-options">
+            <summary>Vedi e gestisci tutta la coda</summary>
+            <div class="row utility-row"><button id="openSorter" class="secondary" type="button">I miei annunci Vinted</button><button id="openArchive" class="secondary" type="button">Archivio pubblicati</button><button id="reset" class="danger subtle-danger" type="button">Azzera coda</button></div>
+            <div id="list" class="list"></div>
+          </details>
+        </div>
+      </section>
+
+      <p class="workflow-note">CronoBridge compila i campi disponibili. Prima di pubblicare, controlla sempre l’annuncio direttamente sulla piattaforma.</p>
+    </main>
+    <div id="progressOverlay" class="cb-progress-overlay" aria-live="polite" aria-hidden="true">
+      <div class="cb-progress-box">
+        <div class="cb-progress-spinner" aria-hidden="true"><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div></div>
+        <h2 id="progressTitle" class="cb-progress-title">Preparazione...</h2><p id="progressText" class="cb-progress-text"></p><div class="cb-progress-track"><div id="progressFill" class="cb-progress-fill"></div></div><div id="progressPercent" class="cb-progress-percent">0%</div>
+      </div>
+    </div>
+    <script src="zip-utils.js"></script>
+    <script src="archive-db.js"></script>
+    <script src="category-rules.js"></script>
+    <script src="dashboard.js"></script>
+  </body>
+</html>

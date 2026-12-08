@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script src="preferences.js"></script>
+    <link rel="stylesheet" href="ui.css">
+    <title>Ottieni informazioni - CronoBridge 4.2</title>
+  </head>
+  <body>
+    <main class="page workspace-page">
+      <header class="app-header">
+        <div class="app-brand">
+          <img class="appLogo" src="icons/logo.png" alt="CronoBridge">
+          <div><div class="eyebrow">CRONOBRIDGE 4.2</div><h1>Ottieni informazioni</h1><p>Verifica i dati degli annunci raccolti e prepara un unico pacchetto ZIP.</p></div>
+        </div>
+        <div class="header-stat"><span>Annunci</span><strong id="counter">0 / 0</strong></div>
+      </header>
+
+      <section id="extractCard" class="workflow-step is-next">
+        <span class="step-index">1</span>
+        <div class="workflow-content">
+          <div class="section-heading between"><div><h2>Ottieni informazioni 2.0</h2><p id="status" class="muted">Legge l’annuncio singolo, unisce tutta la galleria e verifica i dati prima dello ZIP.</p></div><div class="row"><button id="stop" class="quietButton" type="button" disabled>Ferma</button><button id="enrich" class="primary" type="button" disabled>Ottieni informazioni</button></div></div>
+          <div class="progress"><div id="bar"></div></div>
+          <details class="advanced-options"><summary>Gestione raccolta</summary><div class="row utility-row"><button id="resetEbay" class="secondary" type="button">Reset annunci eBay</button><button id="reset" class="danger subtle-danger" type="button">Svuota raccolta</button></div></details>
+        </div>
+      </section>
+
+      <section id="zipCard" class="workflow-step">
+        <span class="step-index">2</span>
+        <div class="workflow-content">
+          <div class="section-heading"><h2>Scarica e continua</h2><p id="zipHelp" class="muted">Al termine della procedura scarica lo ZIP e apri la coda di pubblicazione.</p></div>
+          <div class="row export-main-action"><button id="openDashboard" class="primary" type="button">Scarica ZIP e apri la coda</button><button id="downloadZip" class="secondary" type="button" disabled>Scarica solo ZIP</button><button id="downloadPhotosOnly" class="secondary" type="button" disabled>Scrape Solo Foto</button></div>
+          <p id="zipStatus" class="muted zipStatus"></p>
+          <details class="advanced-options"><summary>Vedi gli annunci della raccolta</summary><div id="list" class="list"></div></details>
+        </div>
+      </section>
+
+      <section id="folderZipCard" class="secondary-route">
+        <div><div class="eyebrow">ALTERNATIVA</div><h2>Hai già un pacchetto ZIP?</h2><p class="muted">Caricalo qui: CronoBridge riconosce CSV, cartelle, testi e fotografie.</p></div>
+        <div class="row"><label class="fileButton"><input id="folderZip" type="file" accept=".zip,.cbz,application/zip,application/x-zip-compressed">Carica file ZIP</label><button id="openFolderZipDashboard" class="quietButton" type="button">Apri la coda</button></div>
+        <p id="folderZipStatus" class="muted zipStatus"></p>
+      </section>
+    </main>
+    <div id="progressOverlay" class="cb-progress-overlay" aria-live="polite" aria-hidden="true"><div class="cb-progress-box"><div class="cb-progress-spinner" aria-hidden="true"><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div></div><h2 id="progressTitle" class="cb-progress-title">Preparazione...</h2><p id="progressText" class="cb-progress-text"></p><div class="cb-progress-track"><div id="progressFill" class="cb-progress-fill"></div></div><div id="progressPercent" class="cb-progress-percent">0%</div></div></div>
+    <script src="zip-utils.js"></script><script src="archive-db.js"></script><script src="category-rules.js"></script><script src="export-zip-utils.js"></script><script src="exporter.js"></script>
+  </body>
+</html>

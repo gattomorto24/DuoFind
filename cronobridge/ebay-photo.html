@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script src="preferences.js"></script>
+    <link rel="stylesheet" href="ui.css">
+    <style>
+      .listRow { padding: 8px 10px; border-bottom: 1px solid var(--line, #e4ebf3); font-size: 13px; font-weight: 600; color: var(--ink, #223); }
+      .listRow:last-child { border-bottom: 0; }
+      #stopNow { margin-top: 18px; }
+    </style>
+    <title>eBay Link Foto - CronoBridge 4.2</title>
+  </head>
+  <body>
+    <main class="page workspace-page">
+      <header class="app-header">
+        <div class="app-brand">
+          <img class="appLogo" src="icons/logo.png" alt="CronoBridge">
+          <div><div class="eyebrow">CRONOBRIDGE 4.2</div><h1>eBay Link Foto</h1><p>Carica il CSV eBay: apro ogni inserzione tramite l'ID e raccolgo foto o descrizioni in file pronti da scaricare.</p></div>
+        </div>
+        <div class="header-stat"><span>Inserzioni</span><strong id="counter">0 / 0</strong></div>
+      </header>
+
+      <section id="uploadCard" class="workflow-step is-next">
+        <span class="step-index">1</span>
+        <div class="workflow-content">
+          <div class="section-heading"><h2>Carica il CSV eBay</h2><p class="muted">Uso la colonna <strong>Item number</strong> per costruire il link dell'inserzione e leggerne le foto.</p></div>
+          <div class="row">
+            <label class="fileButton"><input id="csvInput" type="file" accept=".csv,text/csv">Scegli file CSV</label>
+            <button id="start" class="primary" type="button" disabled>Ottieni link foto</button>
+            <button id="startDescriptions" class="secondary" type="button" disabled>Ottieni descrizioni</button>
+            <button id="stop" class="quietButton" type="button" disabled>Ferma</button>
+          </div>
+          <p id="csvStatus" class="muted zipStatus"></p>
+        </div>
+      </section>
+
+      <section id="zipCard" class="workflow-step">
+        <span class="step-index">2</span>
+        <div class="workflow-content">
+          <div class="section-heading"><h2>Scarica lo ZIP</h2><p class="muted">Una cartella per ogni ID, con dentro un file di testo che elenca i link puliti delle foto.</p></div>
+          <div class="row"><button id="downloadZip" class="primary" type="button" disabled>Scarica ZIP con le cartelle</button></div>
+          <p id="zipStatus" class="muted zipStatus"></p>
+          <details class="advanced-options"><summary>Vedi il dettaglio per inserzione</summary><div id="list" class="list"></div></details>
+        </div>
+      </section>
+
+        <section id="descriptionCard" class="workflow-step">
+          <span class="step-index">3</span>
+          <div class="workflow-content">
+            <div class="section-heading"><h2>Scarica le descrizioni</h2><p class="muted">Creo un CSV con due colonne, <strong>ID</strong> e <strong>Description</strong>, una riga per ogni inserzione elaborata.</p></div>
+            <div class="row"><button id="downloadDescriptions" class="primary" type="button" disabled>Scarica CSV descrizioni</button></div>
+            <p id="descriptionStatus" class="muted zipStatus"></p>
+            <details class="advanced-options"><summary>Vedi il dettaglio per inserzione</summary><div id="descriptionList" class="list"></div></details>
+          </div>
+        </section>
+    </main>
+
+    <div id="progressOverlay" class="cb-progress-overlay" aria-live="polite" aria-hidden="true">
+      <div class="cb-progress-box">
+        <div class="cb-progress-spinner" aria-hidden="true">
+          <div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div>
+          <div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div>
+          <div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div>
+        </div>
+        <h2 id="progressTitle" class="cb-progress-title">Preparazione...</h2>
+        <p id="progressText" class="cb-progress-text"></p>
+        <div class="cb-progress-track"><div id="progressFill" class="cb-progress-fill"></div></div>
+        <div id="progressPercent" class="cb-progress-percent">0%</div>
+        <button id="stopNow" class="quietButton" type="button">FERMA ORA</button>
+      </div>
+    </div>
+
+    <script src="export-zip-utils.js"></script>
+    <script src="ebay-photo.js"></script>
+  </body>
+</html>

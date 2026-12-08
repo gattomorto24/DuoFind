@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script src="preferences.js"></script>
+    <link rel="stylesheet" href="ui.css">
+    <title>CronoBridge 4.2</title>
+  </head>
+  <body class="popup">
+    <div class="cf-shell">
+      <div class="cf-titlebar">
+        <div class="cf-traffic"><span class="cf-dot red"></span><span class="cf-dot yellow"></span><span class="cf-dot green"></span></div>
+        <div class="cf-title">CronoBridge 4.2</div>
+      </div>
+      <img class="popupLogo" src="icons/logo.png" alt="CronoBridge">
+      <div class="brand">CronoBridge 4.2</div>
+      <div id="summary" class="summary">Caricamento...</div>
+      <button id="exporter" class="primary">Esporta raccolta</button>
+      <button id="scan" class="secondary">Estrai dalla pagina attuale</button>
+      <button id="clearExport" class="danger">Svuota raccolta</button>
+      <button id="dashboard" class="primary">Importa / prepara</button>
+      <button id="sorter" class="secondary">Smista annunci Vinted</button>
+      <button id="archive" class="secondary">Archivio annunci</button>
+      <button id="next" class="secondary">Prepara il prossimo</button>
+      <button id="restoreWindows" class="secondary">Ripristina finestre</button>
+      <div id="message" class="summary"></div>
+    </div>
+    <div id="progressOverlay" class="cb-progress-overlay" aria-live="polite" aria-hidden="true">
+      <div class="cb-progress-box">
+        <div class="cb-progress-spinner" aria-hidden="true">
+          <div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div>
+          <div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div>
+          <div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div>
+        </div>
+        <h2 id="progressTitle" class="cb-progress-title">Preparazione...</h2>
+        <p id="progressText" class="cb-progress-text"></p>
+        <div class="cb-progress-track"><div id="progressFill" class="cb-progress-fill"></div></div>
+        <div id="progressPercent" class="cb-progress-percent">0%</div>
+      </div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

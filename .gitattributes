@@ -1,0 +1,8 @@
+* text=auto
+# Script di Windows: sempre con fine riga CRLF.
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary

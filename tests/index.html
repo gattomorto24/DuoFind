@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test DuoFind</title>
+  <link rel="stylesheet" href="lib/tests.css">
+</head>
+<body>
+  <header>
+    <h1>Test automatici di DuoFind</h1>
+    <p>Test delle singole parti (testo, prezzi, importazione, foto, motore, database, estensione). Usano un database separato: i tuoi dati non vengono toccati.
+      <a href="eval.html">Valutazione completa sul dataset sintetico →</a></p>
+    <div id="summary" class="summary">In corso…</div>
+  </header>
+  <main id="out"></main>
+  <script type="module">
+    import { run } from './lib/harness.js';
+    import './unit/text.test.js';
+    import './unit/import.test.js';
+    import './unit/vinted-export.test.js';
+    import './unit/imagehash.test.js';
+    import './unit/engine.test.js';
+    import './unit/db.test.js';
+    import './unit/extractors.test.js';
+    import './unit/status.test.js';
+    import './unit/profiles.test.js';
+    import './unit/vinted.test.js';
+    import './unit/link-update.test.js';
+    const filter = new URLSearchParams(location.search).get('solo') || '';
+    const r = await run(document.getElementById('out'), { filter });
+    const s = document.getElementById('summary');
+    s.className = `summary ${r.failed ? 'fail' : 'pass'}`;
+    s.textContent = `${r.passed}/${r.total} test superati${r.failed ? ` · ${r.failed} falliti` : ''} · ${r.ms} ms`;
+  </script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+DuoFind - estensione per Chrome e Edge
+======================================
+
+Trova i tuoi annunci presenti sia su eBay sia su Vinted, controlla se sono
+ancora in vendita e prepara su Vinted quelli che hai solo su eBay (con
+CronoBridge, incluso). Tutti i dati restano nel tuo browser: nessun
+account, nessun abbonamento, nessun server esterno.
+
+
+INSTALLAZIONE (una volta sola)
+
+1. Estrai questo zip in una cartella che non sposterai più,
+   per esempio Documenti\DuoFind-estensione.
+2. Apri la pagina delle estensioni:
+     Chrome:  chrome://extensions
+     Edge:    edge://extensions
+3. Attiva "Modalità sviluppatore" (interruttore in alto a destra in Chrome,
+   in basso a sinistra in Edge).
+4. Premi "Carica estensione non pacchettizzata" e scegli la cartella estratta
+   (quella che contiene il file manifest.json).
+5. Fissa l'icona DuoFind nella barra del browser, cliccala e premi
+   "Apri DuoFind".
+
+Se avevi installato CronoBridge come estensione separata, disattivala o
+rimuovila: ora è dentro DuoFind (altrimenti su Vinted vedi due pannelli).
+
+
+AGGIORNAMENTI (senza perdere i dati)
+
+DuoFind controlla da solo, due volte al giorno, se su GitHub c'è una
+versione nuova (Impostazioni > Aggiornamenti). Quando c'è, la Home lo dice.
+
+Aggiornamento con un tasto (consigliato):
+1. Una volta sola: nella cartella di DuoFind fai doppio clic su
+   "Attiva aggiornamenti con un tasto.cmd". Registra per il tuo utente
+   Windows un piccolo programma (in %LOCALAPPDATA%\DuoFind\updater) che solo
+   DuoFind può usare. Non servono permessi di amministratore.
+2. Da quel momento, quando c'è una versione nuova premi "Aggiorna ora":
+   DuoFind la scarica da GitHub, controlla che sia davvero DuoFind, salva
+   una copia dei file vecchi in %LOCALAPPDATA%\DuoFind\backup, copia i file
+   nuovi in questa cartella e si riavvia da solo.
+Per disattivarlo: powershell -ExecutionPolicy Bypass -File attiva-aggiornamenti.ps1 -Remove
+
+A mano:
+1. Doppio clic su "Aggiorna DuoFind.cmd" (oppure estrai lo zip nuovo NELLA
+   STESSA CARTELLA, sostituendo i file).
+2. In DuoFind premi "Riavvia" (oppure "Ricarica" nella pagina delle estensioni).
+
+I dati (annunci, coppie, coda Vinted, armadio di CronoBridge) sono nel
+browser e restano, perché la cartella non cambia. Se carichi l'estensione
+da una cartella diversa, il browser la considera un'estensione nuova e non
+vede i dati salvati prima: in quel caso usa "Ripristina backup" nelle
+Impostazioni (fai un backup ogni tanto: Impostazioni > Dati).
+
+SE USAVI DUOFIND DA http://localhost (con il server avviato a mano)
+
+Apri DuoFind come al solito da localhost: in alto compare
+"Sposta DuoFind nell'estensione". Premi "Sposta ora": annunci, foto,
+profili, doppi e impostazioni vengono copiati nell'estensione (la pagina
+localhost non viene cancellata). Da quel momento apri DuoFind dall'icona
+dell'estensione: non serve più avviare il server.
+
+
+PRIMO AVVIO: COLLEGA I TUOI PROFILI
+
+DuoFind chiede il link del tuo profilo eBay (es. https://www.ebay.it/usr/
+tuonome oppure il negozio https://www.ebay.it/str/tuonegozio) e del tuo
+profilo Vinted (es. https://www.vinted.it/member/123456789-tuonome). Se non
+vendi su una delle due, spunta "Non vendo su ...". "Prova" controlla il link.
+
+
+TUTTO DA SOLO (anche con DuoFind chiuso, finché il browser è aperto)
+
+Ogni 10 minuti l'estensione controlla se c'è lavoro, senza schede aperte:
+- ogni 6 ore (modificabile) legge l'elenco pubblico dei tuoi profili:
+  aggiunge gli annunci nuovi, aggiorna prezzo e stato di quelli noti, apre
+  la pagina dei soli annunci spariti per sapere se sono venduti o rimossi;
+- legge le foto e le descrizioni che mancano (per esempio degli annunci dal
+  CSV di eBay), un gruppo alla volta;
+- quando arrivano annunci o foto nuove rifà da solo il confronto dei doppi.
+Il pulsante "Aggiorna" in alto fa partire subito un giro.
+Gli annunci chiusi vengono tolti dall'archivio, tranne i doppi ancora in
+vendita sull'altra piattaforma (te li segnala). Se in una volta risultano
+chiusi troppi annunci (oltre il 20%), DuoFind aspetta la tua conferma.
+
+- Vinted: DuoFind chiede gli articoli del profilo 20 alla volta, come fa la
+  pagina stessa quando scorri.
+- eBay: le pagine si aprono in una finestra ridotta a icona, che si chiude
+  da sola. Puoi ignorarla.
+Se eBay o Vinted chiedono una verifica anti-robot o rispondono "troppe
+richieste", DuoFind si ferma e te lo dice: non aggira mai questi controlli.
+
+
+PUBBLICA SU VINTED GLI ANNUNCI CHE HAI SOLO SU EBAY
+
+1. Home > "Prepara per Vinted" (oppure Solo eBay > scegli gli annunci).
+2. Scegli quanti (10, 20, 50, 100 o tutti). DuoFind prende titolo,
+   descrizione, prezzo e foto dall'annuncio eBay e li mette nella coda di
+   CronoBridge. Se vuoi, scarica anche uno ZIP con foto e testi.
+3. "Pubblica su Vinted": si apre il modulo "Vendi" di Vinted già compilato.
+   Controlla, pubblica tu, poi premi "Avanti" nel riquadro di CronoBridge
+   per passare al successivo. Nessun annuncio viene pubblicato da solo.
+Gli altri strumenti di CronoBridge (coda, pubblicati, i miei annunci
+Vinted, pannello laterale) sono in DuoFind > Pubblica su Vinted.
+
+
+FOTO SUL COMPUTER
+
+DuoFind salva una copia ridotta delle foto (4 per annuncio, 800 pixel) nel
+browser, sul tuo computer. Impostazioni > "Copia le foto in una cartella"
+le salva anche in una cartella a tua scelta. Spazio indicativo: 60-90 KB
+per foto. Il backup JSON non contiene queste foto: dopo un ripristino
+DuoFind le riscarica.
+
+
+COSA LEGGE E COSA NO
+
+DuoFind legge solo le pagine pubbliche dei tuoi annunci e dei tuoi profili
+eBay e Vinted e le foto dei tuoi annunci. Non legge password, cookie o
+dati di accesso, non fa ricerche sui siti e non invia dati a nessun server.
+CronoBridge è stato modificato: la sincronizzazione con un server esterno
+(Supabase) è stata tolta, l'archivio dei pubblicati resta sul computer.
+
+
+PERMESSI DELL'ESTENSIONE
+
+- eBay, Vinted e i siti delle loro foto: leggere i tuoi annunci e profili.
+- Subito e Facebook: solo per CronoBridge, che può compilare annunci anche lì.
+- alarms + offscreen: il giro automatico ogni 10 minuti senza schede aperte.
+- sidePanel: il pannello laterale di CronoBridge.
+- downloads: i file ZIP che crea CronoBridge ("Ottieni informazioni").
+- nativeMessaging: l'aggiornamento con un tasto (solo dopo averlo attivato).

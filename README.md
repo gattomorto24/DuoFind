@@ -1,0 +1,57 @@
+# DuoFind
+
+Trova i tuoi annunci presenti sia su **eBay** sia su **Vinted**, controlla se sono ancora in vendita e prepara su Vinted quelli che hai solo su eBay (con **CronoBridge**, incluso).
+
+Tutto resta sul tuo computer: nessun account, nessun server, nessuna password. DuoFind legge solo le pagine pubbliche dei tuoi annunci e dei tuoi profili; davanti a una verifica anti-robot o a un «troppe richieste» si ferma e te lo dice.
+
+## Installazione
+
+1. Scarica `DuoFind-estensione-<versione>.zip` dall'ultima [release](../../releases/latest).
+2. Estrailo in una cartella che non sposterai più, per esempio `Documenti\DuoFind-estensione`.
+3. Apri `chrome://extensions` (o `edge://extensions`), attiva **Modalità sviluppatore** e premi **Carica estensione non pacchettizzata**, scegliendo la cartella estratta.
+4. Nella cartella, fai doppio clic una volta su **Attiva aggiornamenti con un tasto.cmd**.
+
+Le istruzioni complete sono in `LEGGIMI.txt`, dentro lo zip (sorgente: [`tools/LEGGIMI-estensione.txt`](tools/LEGGIMI-estensione.txt)).
+
+## Aggiornamenti
+
+DuoFind controlla due volte al giorno l'ultima release di questo repository. Quando ce n'è una nuova, la Home mostra **Aggiorna ora**: DuoFind scarica lo zip della release, controlla che sia DuoFind, salva una copia dei file vecchi, copia i file nuovi **nella stessa cartella** e si riavvia da solo.
+
+Le estensioni «non pacchettizzate» non possono riscrivere i propri file. Per questo, la prima volta, `Attiva aggiornamenti con un tasto.cmd` registra per il tuo utente Windows un piccolo programma ([`tools/updater/host.ps1`](tools/updater/host.ps1)) come *host nativo* di Chrome ed Edge:
+
+- solo l'estensione DuoFind caricata da quella cartella può usarlo;
+- accetta solo due richieste: «che versione c'è nella cartella» e «aggiorna».
+
+I dati non si perdono, perché il browser li lega all'ID dell'estensione e l'ID di un'estensione non pacchettizzata dipende dalla cartella, che non cambia.
+
+## Sviluppo
+
+| Comando | Cosa fa |
+|---|---|
+| `Avvia-DuoFind.cmd` | DuoFind nel browser da `http://localhost` (server locale, [`tools/serve.ps1`](tools/serve.ps1)) |
+| `powershell -ExecutionPolicy Bypass -File tools\run-tests.ps1` | test automatici (Edge o Chrome senza finestra) |
+| `powershell -ExecutionPolicy Bypass -File tools\package-extension.ps1` | crea `dist\DuoFind-estensione-<versione>.zip` |
+| `powershell -ExecutionPolicy Bypass -File tools\publish-release.ps1` | test, zip, tag e release su GitHub |
+
+Nessuna dipendenza da installare: JavaScript puro (moduli ES), PowerShell 5.1 di Windows per gli strumenti. Per pubblicare servono [Git](https://git-scm.com) e [GitHub CLI](https://cli.github.com) (`gh auth login`).
+
+### Pubblicare una versione nuova
+
+1. Alza `"version"` in `manifest.json` (per esempio `1.5.1`).
+2. Aggiungi la sezione `## 1.5.1` in [`CHANGELOG.md`](CHANGELOG.md): diventa il testo della release, che DuoFind mostra in «Novità».
+3. Fai il commit.
+4. Esegui `tools\publish-release.ps1`.
+
+## Struttura
+
+| Percorso | Contenuto |
+|---|---|
+| `app/` | l'applicazione (interfaccia, motore di confronto, archivio IndexedDB) |
+| `extension/` | service worker, popup e script delle pagine eBay/Vinted |
+| `cronobridge/` | CronoBridge: compilazione assistita degli annunci su Vinted (la pubblicazione la fai tu) |
+| `tests/` | test automatici, solo con dati inventati |
+| `tools/` | test, pacchetto, release, aggiornamento |
+
+## Licenza
+
+MIT: vedi [`LICENSE`](LICENSE). Contiene codice adattato da Resell Tracker (MIT): vedi [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

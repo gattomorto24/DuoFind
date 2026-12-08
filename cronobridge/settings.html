@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script src="preferences.js"></script>
+    <link rel="stylesheet" href="ui.css">
+    <title>Impostazioni - CronoBridge 4.2</title>
+  </head>
+  <body>
+    <main class="page workspace-page settingsPage">
+      <header class="app-header">
+        <div class="app-brand"><img class="appLogo" src="icons/logo.png" alt="CronoBridge 4.2"><div><div class="eyebrow">CRONOBRIDGE 4.2</div><h1>Impostazioni</h1><p>Personalizza l’aspetto dell’estensione e il comportamento dell’estrazione eBay.</p></div></div>
+      </header>
+
+      <form id="settingsForm" class="settingsForm">
+        <section class="settingsGroup">
+          <div class="settingsGroupIntro"><span class="settingsIcon">◌</span><div><h2>Caricamenti</h2><p class="muted">Scegli l’aspetto mostrato durante estrazioni, importazioni, download e sincronizzazioni.</p></div></div>
+          <fieldset class="choiceGroup"><legend>Stile di caricamento</legend><label class="choiceCard"><input type="radio" name="loaderStyle" value="classic"><span><strong>Classico</strong><small>Schermata fullscreen macOS/iOS originale.</small></span><em>Predefinito</em></label><label class="choiceCard"><input type="radio" name="loaderStyle" value="modern"><span><strong>Nuovo</strong><small>Riquadro compatto con indicatore moderno.</small></span></label></fieldset>
+        </section>
+
+        <section class="settingsGroup">
+          <div class="settingsGroupIntro"><span class="settingsIcon">◐</span><div><h2>Aspetto</h2><p class="muted">Queste preferenze si applicano alla sidecar e alle pagine complete. Le finestre dentro Vinted restano invariate.</p></div></div>
+          <fieldset class="choiceGroup"><legend>Design</legend><label class="choiceCard"><input type="radio" name="designStyle" value="modern"><span><strong>Nuovo</strong><small>Interfaccia procedurale “Raccogli → Completa → Pubblica”.</small></span><em>Predefinito</em></label><label class="choiceCard"><input type="radio" name="designStyle" value="legacy"><span><strong>Legacy</strong><small>Lo stile ampio e morbido della versione precedente.</small></span></label></fieldset>
+          <fieldset class="choiceGroup"><legend>Tema</legend><label class="choiceCard"><input type="radio" name="theme" value="light"><span><strong>Chiaro</strong><small>Sfondo chiaro e massimo contrasto.</small></span><em>Predefinito</em></label><label class="choiceCard"><input type="radio" name="theme" value="dark"><span><strong>Scuro</strong><small>Interfaccia scura per lavorare con poca luce.</small></span></label></fieldset>
+        </section>
+
+        <section class="settingsGroup">
+          <div class="settingsGroupIntro"><span class="settingsIcon">Aa</span><div><h2>Testo</h2><p class="muted">Rendi i testi più leggibili senza cambiare i dati degli annunci.</p></div></div>
+          <div class="settingsControls"><label class="toggleControl"><input id="boldText" type="checkbox"><span><strong>Testo più marcato</strong><small>Usa un peso maggiore nei testi dell’interfaccia.</small></span></label><label class="selectControl" for="textSize"><span><strong>Dimensione testo</strong><small>Predefinita: Normale.</small></span><select id="textSize"><option value="small">Piccola</option><option value="normal">Normale</option><option value="large">Grande</option></select></label></div>
+        </section>
+
+        <section class="settingsGroup">
+          <div class="settingsGroupIntro"><span class="settingsIcon">e</span><div><h2>Estrazione eBay</h2><p class="muted">Regola quanto tempo lasciare aperta la scheda temporanea eBay prima della chiusura automatica.</p></div></div>
+          <label class="selectControl wide" for="ebayTabCloseSpeed"><span><strong>Velocità di chiusura schede eBay</strong><small>Più attesa può aiutare a recuperare gallerie lente; non apre mai schede durante la compilazione Vinted.</small></span><select id="ebayTabCloseSpeed"><option value="lightning">Lampo · massimo 1 secondo per scheda</option><option value="fast">Rapida · chiude quasi subito</option><option value="standard">Standard · consigliata</option><option value="careful">Accurata · attende di più</option></select></label>
+        </section>
+
+        <section class="settingsGroup">
+          <div class="settingsGroupIntro"><span class="settingsIcon">▤</span><div><h2>Overlay Vinted</h2><p class="muted">Pannelli semplici e leggeri: puoi chiuderli del tutto o ridurli nella loro posizione, senza dock animati.</p></div></div>
+          <div class="settingsControls"><label class="toggleControl"><input id="showVintedQueue" type="checkbox"><span><strong>Mostra elenco coda</strong><small>Visualizza il pannello sinistro con tutti gli annunci.</small></span></label><label class="toggleControl"><input id="startVintedPanelsReduced" type="checkbox"><span><strong>Apri pannelli già ridotti</strong><small>Mostra solo la barra compatta; un clic la riapre.</small></span></label></div>
+        </section>
+      </form>
+      <footer class="settingsFooter"><p id="settingsStatus" class="muted" role="status"></p><button id="resetPreferences" class="quietButton" type="button">Ripristina valori consigliati</button></footer>
+    </main>
+    <script src="settings.js"></script>
+  </body>
+</html>

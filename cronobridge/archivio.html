@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script src="preferences.js"></script>
+    <link rel="stylesheet" href="ui.css">
+    <title>Archivio pubblicati - CronoBridge 4.2</title>
+  </head>
+  <body>
+    <main class="page workspace-page archivePage">
+      <header class="app-header">
+        <div class="app-brand"><img class="appLogo" src="icons/logo.png" alt="CronoBridge 4.2"><div><div class="eyebrow">CRONOBRIDGE 4.2</div><h1>Archivio pubblicati</h1><p>Cerca, riapri e conserva gli annunci che hai già pubblicato.</p></div></div>
+        <div class="header-stat"><span>In archivio</span><strong id="archiveCounter">0</strong></div>
+      </header>
+
+      <section class="archiveControlBar">
+        <div class="archiveSearchShell"><input id="archiveSearch" type="search" placeholder="Cerca per titolo, brand, categoria o descrizione"><span id="archiveVisibleCounter" class="muted">0 visibili</span></div>
+        <details id="archiveOptionsMenu" class="archiveOptionsMenu">
+          <summary>Filtri e gestione</summary>
+          <div class="archiveOptionsPanel">
+            <div class="archiveOptionGrid">
+              <label class="archiveOptionGroup">Piattaforma<select id="platformFilter"><option value="">Tutte le piattaforme</option><option value="vinted">Vinted</option><option value="subito">Subito</option><option value="facebook">Facebook Marketplace</option></select></label>
+              <label class="archiveOptionGroup">Ordine<select id="sortArchive"><option value="newest">Più recenti</option><option value="oldest">Meno recenti</option><option value="priceDesc">Prezzo alto</option><option value="priceAsc">Prezzo basso</option><option value="platform">Piattaforma</option></select></label>
+              <label class="archiveOptionGroup">Annunci visibili<select id="archiveLimit"><option value="12">12</option><option value="24" selected>24</option><option value="48">48</option><option value="96">96</option><option value="all">Tutti</option></select></label>
+              <label class="archiveOptionGroup">Vista<select id="archiveDensity"><option value="dense" selected>Compatta</option><option value="comfort">Comoda</option><option value="ultra">Molto compatta</option></select></label>
+            </div>
+            <div class="archiveMenuActions"><button id="importPublishedQueue" class="secondary" type="button">Importa dalla coda</button><button id="exportArchive" class="secondary" type="button">Esporta JSON</button><button id="clearArchive" class="danger subtle-danger" type="button">Svuota archivio locale</button></div>
+            <p id="archiveStatus" class="muted settingNote">Archivio locale pronto.</p>
+          </div>
+        </details>
+      </section>
+      <section id="archiveList" class="archiveList"></section>
+    </main>
+    <div id="progressOverlay" class="cb-progress-overlay" aria-live="polite" aria-hidden="true"><div class="cb-progress-box"><div class="cb-progress-spinner" aria-hidden="true"><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div></div><h2 id="progressTitle" class="cb-progress-title">Preparazione...</h2><p id="progressText" class="cb-progress-text"></p><div class="cb-progress-track"><div id="progressFill" class="cb-progress-fill"></div></div><div id="progressPercent" class="cb-progress-percent">0%</div></div></div>
+    <script src="archive-db.js"></script><script src="archive-sync.js"></script><script src="archivio.js"></script>
+  </body>
+</html>

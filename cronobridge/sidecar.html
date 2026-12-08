@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <script src="preferences.js"></script>
+    <link rel="stylesheet" href="ui.css">
+    <title>CronoBridge 4.2</title>
+  </head>
+  <body class="sidecar">
+    <main class="sidecar-shell">
+      <header class="sidecar-header">
+        <img class="sidecar-logo" src="icons/logo.png" alt="CronoBridge">
+        <div>
+          <div class="eyebrow">CRONOBRIDGE 4.2</div>
+          <h1>Il tuo flusso di lavoro</h1>
+          <p>Segui un passaggio alla volta.</p>
+        </div>
+      </header>
+
+      <div id="summary" class="sidecar-summary" aria-live="polite">Caricamento...</div>
+
+      <section class="action-step is-primary">
+        <span class="step-index">1</span>
+        <div class="step-body">
+          <h2>Raccogli gli annunci</h2>
+          <p>Apri la pagina con gli annunci, poi estrai solo ciò che vedi.</p>
+          <div class="step-actions">
+            <button id="openEbay" class="secondary" type="button">Apri i miei annunci eBay</button>
+            <button id="scan" class="primary" type="button">Estrai questa pagina</button>
+          </div>
+          <button id="ultraZip" class="textButton" type="button">oppure carica direttamente un file ZIP</button>
+          <input id="sidecarZipInput" type="file" accept=".zip,.cbz,application/zip,application/x-zip-compressed" hidden>
+        </div>
+      </section>
+
+      <section class="action-step">
+        <span class="step-index">2</span>
+        <div class="step-body">
+          <h2>Completa la raccolta</h2>
+          <p>Recupera descrizioni, foto e dati necessari, quindi genera il pacchetto ZIP.</p>
+          <button id="exporter" class="primary" type="button">Completa gli annunci</button>
+        </div>
+      </section>
+
+      <section class="action-step">
+        <span class="step-index">3</span>
+        <div class="step-body">
+          <h2>Prepara e pubblica</h2>
+          <p>Scegli la piattaforma e lavora un annuncio per volta.</p>
+          <button id="dashboard" class="primary" type="button">Apri la coda di pubblicazione</button>
+        </div>
+      </section>
+
+      <section class="action-step">
+        <span class="step-index">4</span>
+        <div class="step-body">
+          <h2>eBay Link Foto</h2>
+          <p>Carica un CSV eBay: raccolgo i link di tutte le foto di ogni inserzione in uno ZIP.</p>
+          <button id="ebayPhoto" class="primary" type="button">Apri eBay Link Foto</button>
+        </div>
+      </section>
+
+      <div id="message" class="sidecar-message" role="status"></div>
+
+      <details class="sidecar-tools">
+        <summary>Strumenti e raccolte</summary>
+        <div class="tool-list">
+          <button id="sorter" class="secondary" type="button">I miei annunci Vinted</button>
+          <button id="archive" class="secondary" type="button">Archivio pubblicati</button>
+          <button id="settings" class="secondary" type="button">Impostazioni</button>
+          <button id="restoreWindows" class="secondary" type="button">Ripristina finestre su Vinted</button>
+          <button id="clearEbay" class="danger subtle-danger" type="button">Reset annunci eBay</button>
+          <button id="clearExport" class="danger subtle-danger" type="button">Svuota tutta la raccolta</button>
+        </div>
+      </details>
+    </main>
+
+    <div id="progressOverlay" class="cb-progress-overlay" aria-live="polite" aria-hidden="true">
+      <div class="cb-progress-box">
+        <div class="cb-progress-spinner" aria-hidden="true">
+          <div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div>
+          <div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div>
+          <div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div><div class="cb-spinner-blade"></div>
+        </div>
+        <h2 id="progressTitle" class="cb-progress-title">Preparazione...</h2>
+        <p id="progressText" class="cb-progress-text"></p>
+        <div class="cb-progress-track"><div id="progressFill" class="cb-progress-fill"></div></div>
+        <div id="progressPercent" class="cb-progress-percent">0%</div>
+      </div>
+    </div>
+    <script src="zip-utils.js"></script>
+    <script src="archive-db.js"></script>
+    <script src="category-rules.js"></script>
+    <script src="sidecar.js"></script>
+  </body>
+</html>
