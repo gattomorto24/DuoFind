@@ -4,6 +4,10 @@ Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa
 
 ## 1.5.1
 
+Versione di prova dell'aggiornamento con un tasto, con tre ritocchi:
+
+- Dopo un aggiornamento la Home mostra «DuoFind aggiornato alla versione …» con il pulsante «Novità», finché non chiudi l'avviso.
+- Impostazioni › Informazioni: versione installata e link al codice e alle versioni su GitHub.
 - Il tasto che installa la versione nuova ora si chiama «Installa aggiornamento» (nella Home: «Installa <versione>»), per non confonderlo con «Aggiorna ora», che rilegge i tuoi annunci.
 
 ## 1.5.0

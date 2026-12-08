@@ -148,6 +148,7 @@ export function renderSettings(main, ctx) {
     <section class="panel">
       <div class="panel-head"><div><h2>Informazioni</h2></div></div>
       <p class="small">DuoFind — confronto locale degli annunci eBay e Vinted, con CronoBridge per pubblicare su Vinted. Nessun account, nessun server, nessun servizio a pagamento. Licenza MIT.</p>
+      ${state.update?.repo ? `<p class="small">Versione <b>${esc(state.update.current)}</b> · <a href="https://github.com/${esc(state.update.repo)}" target="_blank" rel="noopener noreferrer">codice su GitHub</a> · <a href="https://github.com/${esc(state.update.repo)}/releases" target="_blank" rel="noopener noreferrer">tutte le versioni e le novità</a></p>` : ''}
       <p class="small muted">Contiene codice adattato da <a href="https://github.com/timithegamer/Resell-tracker" target="_blank" rel="noopener noreferrer">Resell Tracker</a> (MIT, © 2026 Timo Grohe). Dettagli in THIRD_PARTY_NOTICES.md.</p>
       <p class="small muted">Estensione: ${state.extension.available ? `collegata (${esc(state.extension.mode)}, v${esc(state.extension.version || '?')})` : 'non rilevata'}.</p>
     </section>`;

@@ -221,6 +221,8 @@ a.tile:hover { transform: translateY(-1px); border-color: var(--border-strong); 
 .banner.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 .banner.warn { background: var(--warning-soft); border-color: color-mix(in srgb, var(--warning) 40%, transparent); }
 .banner.err { background: var(--critical-soft); border-color: color-mix(in srgb, var(--critical) 35%, transparent); }
+.banner.ok { background: var(--good-soft); border-color: color-mix(in srgb, var(--good) 35%, transparent); }
+.banner.ok > svg { color: var(--good-text); }
 .banner .grow { flex: 1; }
 
 .empty { text-align: center; padding: 48px 20px; color: var(--text-2); }

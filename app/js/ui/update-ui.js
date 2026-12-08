@@ -19,12 +19,26 @@ export async function loadUpdateState() {
   return state.update;
 }
 
-/** Dopo il riavvio dovuto a un aggiornamento: un avviso, una volta sola. */
+/** Dopo il riavvio dovuto a un aggiornamento: un avviso breve (il riquadro nella Home resta finché non lo chiudi). */
 export function announceUpdate() {
   const j = state.update?.justUpdated;
-  if (!j) return;
-  toast(`DuoFind aggiornato alla versione ${j.to}: i tuoi dati sono al loro posto`, 'ok', 8000);
-  request('updateSeen', {}).catch(() => {});
+  // Solo alla riapertura subito dopo il riavvio, non ogni volta che apri DuoFind.
+  if (j && Date.now() - Date.parse(j.at) < 2 * 60 * 1000) toast(`DuoFind aggiornato alla versione ${j.to}`, 'ok', 5000);
+}
+
+const releaseUrl = (u, version) => (u?.repo ? `https://github.com/${u.repo}/releases/tag/v${version}` : '');
+
+/** Novità della versione appena installata (dalla release di GitHub). */
+function openWhatsNew() {
+  const u = state.update || {};
+  const j = u.justUpdated || {};
+  const notes = u.info && u.info.version === j.to ? u.info.notes : '';
+  const url = releaseUrl(u, j.to);
+  openModal(`${modalHead(`Novità di DuoFind ${esc(j.to || u.current)}`)}
+    <div class="modal-body">${notes
+    ? `<pre class="small" style="white-space:pre-wrap;margin:0">${esc(notes)}</pre>`
+    : '<p class="small muted">Le novità sono sulla pagina della release.</p>'}</div>
+    <div class="modal-foot">${url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${ICONS.link}Pagina della release</a>` : ''}<button class="btn primary" data-close>Chiudi</button></div>`);
 }
 
 function notesHtml(u) {
@@ -114,6 +128,11 @@ export function updateBanner() {
   if (u.restartNeeded) {
     return `<div class="banner info" data-update-banner>${ICONS.info}<div class="grow"><b>DuoFind ${esc(u.disk)} è nella cartella.</b> Riavvia per usarla: i dati restano.</div><button class="btn primary sm" data-upd-restart>Riavvia</button></div>`;
   }
+  if (u.justUpdated) {
+    const j = u.justUpdated;
+    return `<div class="banner ok" data-update-banner>${ICONS.check}<div class="grow"><b>DuoFind aggiornato alla versione ${esc(j.to)}</b>${j.from ? ` (dalla ${esc(j.from)})` : ''}. I tuoi dati sono al loro posto.</div>
+      <button class="btn sm" data-upd-notes>Novità</button><button class="icon-btn" data-upd-dismiss title="Chiudi" aria-label="Chiudi l'avviso">${ICONS.x}</button></div>`;
+  }
   if (u.info?.newer) {
     return `<div class="banner info" data-update-banner>${ICONS.info}<div class="grow"><b>Nuova versione: DuoFind ${esc(u.info.version)}</b> (hai la ${esc(u.current)}). Si aggiorna senza perdere i dati.</div>
       <button class="btn ghost sm" data-upd-help>Novità</button><button class="btn primary sm" data-upd-run>${ICONS.download}Installa ${esc(u.info.version)}</button></div>`;
@@ -125,6 +144,12 @@ export function wireUpdateBanner(root) {
   root.querySelector('[data-upd-help]')?.addEventListener('click', () => openUpdateHelp());
   root.querySelector('[data-upd-run]')?.addEventListener('click', () => runUpdate());
   root.querySelector('[data-upd-restart]')?.addEventListener('click', () => guard(restart));
+  root.querySelector('[data-upd-notes]')?.addEventListener('click', openWhatsNew);
+  root.querySelector('[data-upd-dismiss]')?.addEventListener('click', (e) => {
+    e.currentTarget.closest('[data-update-banner]')?.remove();
+    if (state.update) state.update.justUpdated = null;
+    request('updateSeen', {}).catch(() => {});
+  });
 }
 
 /** Riquadro «Aggiornamenti» delle Impostazioni. */
