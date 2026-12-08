@@ -94,6 +94,10 @@ async function restart() {
 
 // ---------------------------------------------------------------- Cartella di DuoFind
 
+// Il browser non lascia modificare le cartelle dentro AppData, dove finisce DuoFind se
+// lo installi trascinando lo zip nella pagina delle estensioni.
+const blockedHint = 'Se il browser dice che la cartella «contiene file di sistema», DuoFind è dentro <code>AppData</code> (succede se l\'hai installato trascinando lo zip nella pagina delle estensioni): lì il browser non permette di scrivere. In quel caso aggiorna a mano, estraendo lo zip in quella cartella, e premi Riavvia.';
+
 /** Una volta sola: l'utente indica la cartella da cui il browser carica DuoFind. */
 function chooseFolder(reason = '') {
   return new Promise((resolve) => {
@@ -106,6 +110,7 @@ function chooseFolder(reason = '') {
           <li>Il browser chiede se DuoFind può modificare i file della cartella: rispondi di sì.</li>
         </ol>
         <p class="small muted">Non sai qual è? Apri <code>${extPage()}</code>: sotto DuoFind la voce «Caricata da» mostra il percorso.</p>
+        <p class="small muted">${blockedHint}</p>
         <p class="small muted" style="margin-bottom:0">DuoFind scrive solo i propri file, solo in quella cartella. I tuoi dati restano nel browser.</p>
         <div id="fold-err"></div>
       </div>
@@ -117,7 +122,11 @@ function chooseFolder(reason = '') {
       btn.disabled = true;
       try {
         const h = await pickFolder();
-        if (!h) return;
+        if (!h) {
+          // Annullato, oppure il browser ha rifiutato la cartella (file di sistema) e l'utente ha chiuso.
+          err.innerHTML = `<p class="note warn" style="margin-top:10px">${ICONS.info} Nessuna cartella scelta. ${blockedHint}</p>`;
+          return;
+        }
         await checkFolder(h, manifest());
         await saveFolder(h);
         resolve(h);

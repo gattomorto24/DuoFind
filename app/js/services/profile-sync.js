@@ -264,7 +264,7 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
   }
   await repo.setMeta('lastProfileSync', { at: report.at, platforms: report.platforms, stops: report.stops, interrupted: !!ctl.stopped || Object.keys(report.stops).length > 0 });
   // Ultima lettura completa per piattaforma: resta anche se un giro
-  // successivo si ferma a metà (serve a «Da cancellare su Vinted»).
+  // successivo si ferma a metà (serve a «Da cancellare»).
   const complete = Object.entries(report.platforms).filter(([, r]) => r.complete).map(([k]) => k);
   if (complete.length) {
     const prev = (await repo.getMeta('lastCompleteRead')) || {};

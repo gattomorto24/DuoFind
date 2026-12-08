@@ -24,7 +24,7 @@ import { moveToExtension } from './services/move-to-extension.js';
 
 const ROUTES = {
   dashboard: { title: 'Home', icon: 'home', render: (m, c) => renderDashboard(m, c) },
-  'da-cancellare': { title: 'Da cancellare su Vinted', icon: 'trash', render: (m, c) => renderCleanup(m, c), count: () => state.view.cleanup?.items.length || 0, alert: true },
+  'da-cancellare': { title: 'Da cancellare', icon: 'trash', render: (m, c) => renderCleanup(m, c), count: () => state.view.cleanup?.items.length || 0, alert: true },
   duplicati: { title: 'Doppi', icon: 'copy', render: (m, c) => renderMatches(m, c, { mode: 'dup' }), count: () => state.view.accepted.length },
   verificare: { title: 'Da controllare', icon: 'review', render: (m, c) => renderMatches(m, c, { mode: 'review' }), count: () => state.view.review.length },
   'solo-ebay': { title: 'Solo eBay', icon: 'single', render: (m, c, p) => renderListings(m, c, { fixedPlatform: 'ebay', onlySingles: true, params: p }), count: () => state.view.soloEbay.length },

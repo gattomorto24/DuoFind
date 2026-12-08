@@ -2,6 +2,17 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 1.6.2
+
+- **«Da cancellare» ora guarda tutte e due le parti**: elenca gli oggetti venduti da una parte e ancora in vendita dall'altra, così non vendi due volte la stessa cosa.
+  - «Da cancellare su Vinted»: venduti (o terminati, rimossi, esauriti) su eBay e ancora online su Vinted.
+  - «Da cancellare su eBay»: venduti su Vinted e ancora in vendita su eBay.
+- Gli annunci che hai solo su Vinted (o solo su eBay) non compaiono più: possono stare su una sola piattaforma per tua scelta. Contano solo gli annunci abbinati fra eBay e Vinted.
+- «Da confermare»: abbinamento solo possibile, oppure annuncio sparito da Vinted senza risultare venduto.
+- «Apri su eBay», «Ho cancellato» (DuoFind controlla che l'inserzione non ci sia più) e «Tieni» anche per gli annunci eBay. Gli annunci che avevi scelto di tenere restano tenuti.
+- La Home, il menu, l'icona dell'estensione e il suo riquadro contano tutte e due le parti; tolto l'avviso rosso separato «chiusi su Vinted», ora compreso nella pagina.
+- Aggiornamento: se il browser rifiuta la cartella scelta perché è dentro AppData (DuoFind installato trascinando lo zip nella pagina delle estensioni), DuoFind spiega cosa fare.
+
 ## 1.6.1
 
 - **«Installa aggiornamento» fa tutto da solo, senza programmi esterni.** DuoFind scarica la versione nuova da GitHub, controlla dimensione, impronta SHA-256 e ogni file, la scrive nella sua cartella e si riavvia. I dati restano.

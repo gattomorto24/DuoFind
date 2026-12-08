@@ -42,14 +42,15 @@ async function loadStatus() {
     $('#last').textContent = s.lastUpdate ? `Aggiornato ${rel(s.lastUpdate)} · si aggiorna da solo` : 'Si aggiorna da solo';
     $('#v-pending').textContent = s.vintedPending;
     $('#v-publish').disabled = !s.vintedPending;
-    // Annunci ancora online su Vinted che su eBay non sono in vendita.
-    const del = s.vintedToDelete;
+    // Venduti da una parte e ancora in vendita dall'altra.
+    const del = s.toDelete;
     $('#del').hidden = !del?.total;
     if (del?.total) {
       $('#del-n').textContent = del.total;
-      $('#del-text').textContent = del.total === 1 ? 'annuncio da cancellare su Vinted' : 'annunci da cancellare su Vinted';
+      $('#del-text').textContent = del.total === 1 ? 'annuncio da cancellare' : 'annunci da cancellare';
+      const where = [del.vinted ? `${del.vinted} su Vinted` : '', del.ebay ? `${del.ebay} su eBay` : ''].filter(Boolean).join(' · ');
       const unsure = del.total - del.sure;
-      $('#del-sub').textContent = `Su eBay non sono in vendita (venduti, chiusi o mai pubblicati)${unsure ? ` · ${unsure} da confermare` : ''}.`;
+      $('#del-sub').textContent = `${where}: venduti da una parte, ancora in vendita dall'altra${unsure ? ` · ${unsure} da confermare` : ''}.`;
     }
   } catch (e) {
     $('#last').innerHTML = `<span class="pill err">Errore</span> ${esc(e.message)}`;

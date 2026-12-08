@@ -6,7 +6,7 @@ import { state } from '../../services/state.js';
 import { segmentedBar, histogram } from '../charts.js';
 import { STATES } from '../../services/listing-status.js';
 import { inExtension } from '../../services/extension-client.js';
-import { availabilityBadge, platformBadge, listingDetail } from '../components.js';
+import { availabilityBadge, listingDetail } from '../components.js';
 import { updateBanner, wireUpdateBanner } from '../update-ui.js';
 import { profilesPanelHtml, wireProfilesPanel, missingProfilesBanner, openProfilesDialog, heldDeletionsBanner, profilesBrief } from '../profiles.js';
 import { missingProfiles } from '../../services/profile-sync.js';
@@ -58,7 +58,7 @@ function vintedCard() {
       <div class="row-actions"><button class="btn primary" data-publish>${ICONS.send}Pubblica su Vinted</button><button class="btn ghost" data-queue>Vedi la coda</button></div>
       ${todo ? `<p class="small muted" style="margin:10px 0 0">Altri ${fmtNum(todo)} solo su eBay. <a href="#" data-prepare>Aggiungi</a></p>` : ''}`;
   } else if (todo) {
-    body = `<p class="home-big"><b>${fmtNum(todo)}</b> annunci sono su eBay ma non su Vinted</p>
+    body = `<p class="home-big"><b>${fmtNum(todo)}</b> ${todo === 1 ? 'annuncio è' : 'annunci sono'} su eBay ma non su Vinted</p>
       <div class="row-actions"><button class="btn primary" data-prepare>${ICONS.send}Prepara per Vinted</button></div>
       <p class="small muted" style="margin:10px 0 0">Prendo foto e testi da eBay; su Vinted il modulo si compila da solo e pubblichi tu.</p>`;
   } else body = `<p class="small muted">Niente da portare su Vinted.${q?.published ? ` ${fmtNum(q.published)} pubblicati con DuoFind.` : ''}</p>`;
@@ -86,17 +86,6 @@ function statusPanel() {
     ${stops.length && last?.interrupted ? `<p class="note warn" style="margin-top:10px">${stops.map(esc).join(' ')}</p>` : ''}
     <p class="muted small" style="margin-top:10px">Apro la pagina di un annuncio solo se è sparito dal profilo o gli mancano le foto: una alla volta, con una pausa (${cfg.delaySec.ebay} s eBay, ${cfg.delaySec.vinted} s Vinted). Se un sito chiede una verifica anti-robot mi fermo.
       <a href="#/annunci?stato=closed">Non più in vendita</a> · <a href="#/annunci?stato=unchecked">Non verificati</a></p>
-  </section>`;
-}
-
-function conflictsPanel() {
-  const list = state.view.closedOnOneSide || [];
-  if (!list.length) return '';
-  return `<section class="panel">
-    <div class="panel-head"><div><h2>Venduti da una parte, ancora online dall'altra</h2></div></div>
-    <table class="data"><tbody>${list.slice(0, 8).map((x) => `<tr class="click" data-detail="${esc(x.open.id)}">
-      <td class="t-title">${esc(x.open.title || x.open.id)}<small>${platformBadge(x.closed.platform)} ${availabilityBadge(x.closed)} → ${platformBadge(x.open.platform)} ${availabilityBadge(x.open)}</small></td></tr>`).join('')}</tbody></table>
-    ${list.length > 8 ? `<p class="small"><a href="#/annunci?stato=conflict">Vedi tutti (${fmtNum(list.length)})</a></p>` : ''}
   </section>`;
 }
 
@@ -140,7 +129,6 @@ function detailsHtml() {
       ${statusPanel()}
     </div>
     <div style="margin-top:16px">${profilesPanelHtml()}</div>
-    ${conflictsPanel() ? `<div style="margin-top:16px">${conflictsPanel()}</div>` : ''}
   </details>`;
 }
 
@@ -195,14 +183,12 @@ export function renderDashboard(main, ctx) {
     return;
   }
 
-  // Chiusi su Vinted ma ancora in vendita su eBay (il caso opposto è in «Da cancellare su Vinted»).
-  const closed = v.closedOnOneSide.filter((x) => x.open.platform === 'ebay').length;
+  // Venduti da una parte e ancora in vendita dall'altra: riquadro «Da cancellare» in cima.
   main.innerHTML = `
     ${updateBanner()}
     ${cleanupHomeCard()}
     ${missingProfilesBanner()}
     ${heldDeletionsBanner()}
-    ${closed ? `<div class="banner err">${ICONS.alert}<div class="grow"><b>${fmtNum(closed)} ${closed === 1 ? 'chiuso' : 'chiusi'} su Vinted</b> ma ancora in vendita su eBay: chiudi ${closed === 1 ? 'quello' : 'quelli'} su eBay per non vendere due volte.</div><a class="btn sm" href="#/annunci?stato=conflict&piattaforma=ebay">Vedi</a></div>` : ''}
     ${state.settings.autoAnalysis === false && v.notAnalyzed ? `<div class="banner info">${ICONS.info}<div class="grow"><b>${fmtNum(v.notAnalyzed)} annunci nuovi</b> dall'ultimo confronto.</div><button class="btn primary sm" data-analyze>Confronta</button></div>` : ''}
     <section class="tiles home-tiles">
       ${tile('#/duplicati', 'Doppi', v.accepted.length, 'su eBay e su Vinted')}

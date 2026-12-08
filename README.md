@@ -2,7 +2,7 @@
 
 Trova i tuoi annunci presenti sia su **eBay** sia su **Vinted**, controlla se sono ancora in vendita e prepara su Vinted quelli che hai solo su eBay (con **CronoBridge**, incluso).
 
-**Da cancellare su Vinted** elenca gli annunci ancora online su Vinted che su eBay non sono più in vendita, o che su eBay non ci sono mai stati. DuoFind controlla prima lo stato dell'annuncio eBay. La cancellazione la fai tu su Vinted.
+**Da cancellare** elenca gli oggetti venduti da una parte e ancora in vendita dall'altra: da cancellare su Vinted quelli venduti (o chiusi) su eBay, da cancellare su eBay quelli venduti su Vinted. Contano solo gli annunci abbinati fra le due piattaforme: quelli che hai solo su Vinted o solo su eBay non compaiono. La cancellazione la fai tu.
 
 Tutto resta sul tuo computer: nessun account, nessun server, nessuna password. DuoFind legge solo le pagine pubbliche dei tuoi annunci e dei tuoi profili; davanti a una verifica anti-robot o a un «troppe richieste» si ferma e te lo dice.
 

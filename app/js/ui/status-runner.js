@@ -75,11 +75,13 @@ function toastUpdate(sum, { auto, cleanupBefore = 0 }) {
   else if (!auto || parts.length) toast(text, 'ok', 7000);
   if (held.length) toast(held.join(' · '), 'err', 12000);
   if (!sum.checks?.done && !sum.sync) return;
-  // Annunci da cancellare su Vinted: avviso quando aumentano (o a ogni aggiornamento chiesto da te).
+  // Venduti da una parte e ancora in vendita dall'altra: avviso quando aumentano (o a ogni aggiornamento chiesto da te).
   const toDelete = cleanupCount();
-  if (toDelete && (!auto || toDelete > cleanupBefore)) toast(`${fmtNum(toDelete)} ${toDelete === 1 ? 'annuncio' : 'annunci'} da cancellare su Vinted: su eBay non sono in vendita. Guarda «Da cancellare su Vinted»`, 'err', 10000);
-  const conflicts = (state.view.closedOnOneSide || []).filter((x) => x.open.platform === 'ebay').length;
-  if (conflicts) toast(`${fmtNum(conflicts)} chiusi su Vinted sono ancora in vendita su eBay: guarda la Home`, 'err', 10000);
+  if (toDelete && (!auto || toDelete > cleanupBefore)) {
+    const c = state.view.cleanup;
+    const where = [c.vinted ? `${fmtNum(c.vinted)} su Vinted` : '', c.ebay ? `${fmtNum(c.ebay)} su eBay` : ''].filter(Boolean).join(' e ');
+    toast(`${toDelete === 1 ? 'Un annuncio da cancellare' : `${fmtNum(toDelete)} annunci da cancellare`} (${where}): venduti da una parte, ancora in vendita dall'altra. Guarda «Da cancellare»`, 'err', 10000);
+  }
 }
 
 // ---------------------------------------------------------------- Giri dell'estensione (in background)
