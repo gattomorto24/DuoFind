@@ -42,6 +42,15 @@ async function loadStatus() {
     $('#last').textContent = s.lastUpdate ? `Aggiornato ${rel(s.lastUpdate)} · si aggiorna da solo` : 'Si aggiorna da solo';
     $('#v-pending').textContent = s.vintedPending;
     $('#v-publish').disabled = !s.vintedPending;
+    // Annunci ancora online su Vinted che su eBay non sono in vendita.
+    const del = s.vintedToDelete;
+    $('#del').hidden = !del?.total;
+    if (del?.total) {
+      $('#del-n').textContent = del.total;
+      $('#del-text').textContent = del.total === 1 ? 'annuncio da cancellare su Vinted' : 'annunci da cancellare su Vinted';
+      const unsure = del.total - del.sure;
+      $('#del-sub').textContent = `Su eBay non sono in vendita (venduti, chiusi o mai pubblicati)${unsure ? ` · ${unsure} da confermare` : ''}.`;
+    }
   } catch (e) {
     $('#last').innerHTML = `<span class="pill err">Errore</span> ${esc(e.message)}`;
   }
@@ -120,6 +129,7 @@ async function loadPage() {
 }
 
 $('#open').addEventListener('click', () => send({ type: 'openApp', hash: '#/dashboard' }).then(() => window.close()));
+$('#del-open').addEventListener('click', () => send({ type: 'openApp', hash: '#/da-cancellare' }).then(() => window.close()));
 $('#v-publish').addEventListener('click', () => send({ type: 'openTool', page: 'vinted' }).then(() => window.close(), (e) => { $('#last').textContent = e.message; }));
 $('#v-tools').addEventListener('click', () => send({ type: 'openApp', hash: '#/vinted' }).then(() => window.close()));
 send({ type: 'prefs' }).then((p) => { $('#badge').checked = p.showBadge !== false; }).catch(() => {});

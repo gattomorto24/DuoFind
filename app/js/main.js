@@ -12,6 +12,7 @@ import { renderMatches } from './ui/views/matches.js';
 import { renderImport } from './ui/views/import.js';
 import { renderSettings } from './ui/views/settings.js';
 import { renderVinted } from './ui/views/vinted.js';
+import { renderCleanup } from './ui/views/cleanup.js';
 import { checkStatusUI, scheduleAutoStatusCheck, setStatusHooks, backgroundRunning } from './ui/status-runner.js';
 import { statusCheckRunning } from './services/status-check.js';
 import { updateRunning } from './services/auto-update.js';
@@ -23,6 +24,7 @@ import { moveToExtension } from './services/move-to-extension.js';
 
 const ROUTES = {
   dashboard: { title: 'Home', icon: 'home', render: (m, c) => renderDashboard(m, c) },
+  'da-cancellare': { title: 'Da cancellare su Vinted', icon: 'trash', render: (m, c) => renderCleanup(m, c), count: () => state.view.cleanup?.items.length || 0, alert: true },
   duplicati: { title: 'Doppi', icon: 'copy', render: (m, c) => renderMatches(m, c, { mode: 'dup' }), count: () => state.view.accepted.length },
   verificare: { title: 'Da controllare', icon: 'review', render: (m, c) => renderMatches(m, c, { mode: 'review' }), count: () => state.view.review.length },
   'solo-ebay': { title: 'Solo eBay', icon: 'single', render: (m, c, p) => renderListings(m, c, { fixedPlatform: 'ebay', onlySingles: true, params: p }), count: () => state.view.soloEbay.length },
@@ -32,7 +34,7 @@ const ROUTES = {
   importa: { title: 'Importa file', icon: 'upload', render: (m, c) => renderImport(m, c) },
   impostazioni: { title: 'Impostazioni', icon: 'settings', render: (m, c) => renderSettings(m, c) },
 };
-const NAV = [['', ['dashboard', 'duplicati', 'verificare', 'solo-ebay', 'solo-vinted', 'annunci']], ['Strumenti', ['vinted', 'importa', 'impostazioni']]];
+const NAV = [['', ['dashboard', 'da-cancellare', 'duplicati', 'verificare', 'solo-ebay', 'solo-vinted', 'annunci']], ['Strumenti', ['vinted', 'importa', 'impostazioni']]];
 
 let current = { name: 'dashboard', params: {} };
 
@@ -201,7 +203,14 @@ function updateChrome() {
   $$('[data-route]').forEach((a) => {
     a.classList.toggle('active', a.dataset.route === current.name);
     const c = $('[data-count]', a);
-    if (c) { const n = ROUTES[a.dataset.route].count(); c.textContent = n === '' ? '' : fmtNum(n); c.hidden = n === '' || n === 0 && a.dataset.route === 'vinted'; }
+    if (c) {
+      const r = ROUTES[a.dataset.route];
+      const n = r.count();
+      c.textContent = n === '' ? '' : fmtNum(n);
+      c.hidden = n === '' || (n === 0 && (a.dataset.route === 'vinted' || r.alert));
+      c.classList.toggle('alert', !!r.alert && n > 0);
+    }
+    a.classList.toggle('nav-alert', !!ROUTES[a.dataset.route].alert);
   });
   $('#page-title').textContent = ROUTES[current.name].title;
   document.title = `${ROUTES[current.name].title} · DuoFind`;
@@ -239,8 +248,7 @@ window.addEventListener('hashchange', () => {
   render();
   $('#view')?.focus({ preventScroll: true });
   window.scrollTo({ top: 0 });
-  if (['vinted', 'solo-ebay', 'dashboard'].includes(current.name)) loadVintedQueue().then(() => updateChrome());
-});
+  if (['vinted', 'solo-ebay', 'dashboard'].includes(current.name)) loadVintedQueue().then(() => updateChrome());});
 
 // Aggiorna quando altri contesti (es. l'estensione) modificano i dati.
 const reloadFromOutside = debounce(() => { if (!isRunning()) refresh(); }, 600);

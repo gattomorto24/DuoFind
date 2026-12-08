@@ -2,6 +2,8 @@
 
 import * as repo from '../db/repo.js';
 import { FINAL_STATES } from './listing-status.js';
+import { profilesOf } from './profile-sync.js';
+import { vintedCleanup, ebayFreshness, lastEbayImportAt } from './vinted-cleanup.js';
 
 export const state = {
   loaded: false,
@@ -15,6 +17,8 @@ export const state = {
   lastStatusCheck: null,
   lastProfileSync: null,
   lastUpdate: null,
+  lastCompleteRead: null,
+  vintedKeep: new Set(),
   movedToExtension: null,
   vintedQueue: null,
   deletedLog: [],
@@ -27,11 +31,14 @@ export const subscribe = (fn) => { listeners.add(fn); return () => listeners.del
 export const emit = () => listeners.forEach((fn) => { try { fn(state); } catch (e) { console.error(e); } });
 
 export async function loadState() {
-  const [listings, matches, decisions, settings, imports, lastAnalysis, lastStatusCheck, lastProfileSync, lastUpdate, deletedLog, movedToExtension] = await Promise.all([
+  const [listings, matches, decisions, settings, imports, lastAnalysis, lastStatusCheck, lastProfileSync, lastUpdate, deletedLog, movedToExtension, lastCompleteRead, vintedKeep] = await Promise.all([
     repo.getAllListings(), repo.getAllMatches(), repo.getAllDecisions(), repo.loadSettings(), repo.listImports(), repo.getMeta('lastAnalysis'),
     repo.getMeta('lastStatusCheck'), repo.getMeta('lastProfileSync'), repo.getMeta('lastUpdate'), repo.getMeta('deletedLog'), repo.getMeta('movedToExtension'),
+    repo.getMeta('lastCompleteRead'), repo.getMeta('vintedKeep'),
   ]);
   state.movedToExtension = movedToExtension;
+  state.lastCompleteRead = lastCompleteRead || {};
+  state.vintedKeep = new Set(Array.isArray(vintedKeep) ? vintedKeep : []);
   state.lastStatusCheck = lastStatusCheck;
   state.lastProfileSync = lastProfileSync;
   state.lastUpdate = lastUpdate;
@@ -84,7 +91,12 @@ export function derive() {
   }
   const closedOnOneSideIds = new Set(closedOnOneSide.map((x) => x.open.id));
 
+  // Annunci Vinted senza un annuncio eBay in vendita: da cancellare su Vinted.
+  const ebayData = ebayFreshness({ lastCompleteRead: state.lastCompleteRead, hasEbayProfile: profilesOf(state.settings).ebay.length > 0, lastEbayImportAt: lastEbayImportAt(state.imports) });
+  const cleanup = { ...vintedCleanup({ listings: state.listings, view: { matchOf, reviewOf }, lastAnalysisAt: analyzedAt, ebayFresh: ebayData.fresh, keep: state.vintedKeep }), ebayData };
+
   state.view = {
+    cleanup,
     availability, closedOnOneSide, closedOnOneSideIds,
     accepted, review, matchOf, reviewOf,
     ebay, vinted, others,

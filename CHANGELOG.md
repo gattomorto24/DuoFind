@@ -2,6 +2,15 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 1.6.0
+
+- **Da cancellare su Vinted**: nuova voce subito sotto Home, con un riquadro rosso in cima alla Home, il numero sull'icona dell'estensione e nel suo riquadro. Elenca gli annunci ancora online su Vinted che su eBay non sono più in vendita (venduti, terminati, rimossi, esauriti) o che su eBay non ci sono mai stati.
+- Prima di segnarli DuoFind guarda lo stato dell'annuncio eBay: conta solo se è verificato come chiuso. Se l'ultima verifica eBay ha più di 24 ore, l'annuncio resta fuori finché non premi «Verifica eBay ora».
+- Ogni annuncio è «Da cancellare» (sicuro) oppure «Da confermare», con il motivo: per esempio l'elenco eBay non letto per intero di recente o l'annuncio non ancora confrontato. Quelli con un annuncio eBay simile sono in «Forse sono su eBay».
+- Per ogni annuncio: «Apri su Vinted», «Ho cancellato» (DuoFind controlla che su Vinted non ci sia più) e «Tieni» (resta su Vinted e non compare più). Puoi anche collegarlo a mano a un annuncio eBay ed esportare l'elenco in CSV.
+- La cancellazione su Vinted la fai tu: DuoFind non tocca il tuo account.
+- L'avviso «venduti da una parte» della Home ora riguarda solo gli annunci chiusi su Vinted e ancora in vendita su eBay. Il caso opposto è nella nuova pagina.
+
 ## 1.5.1
 
 Versione di prova dell'aggiornamento con un tasto, con tre ritocchi:

@@ -179,7 +179,7 @@ export function renderListings(main, ctx, opts = {}) {
 }
 
 // Collegamento manuale: l'utente sceglie l'annuncio corrispondente sull'altra piattaforma.
-function manualLink(id, ctx) {
+export function manualLink(id, ctx) {
   const l = state.byId.get(id);
   const otherPlatform = l.platform === 'ebay' ? 'vinted' : 'ebay';
   const pool = state.listings.filter((x) => x.platform === otherPlatform && !state.view.matchOf.has(x.id));

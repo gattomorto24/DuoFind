@@ -25,7 +25,8 @@ import { scorePair } from '../app/js/engine/scoring.js';
 import { HASH_VERSION } from '../app/js/engine/imagehash.js';
 import { pairKey } from '../app/js/engine/defaults.js';
 import { checkTarget, classifyListingPage, VINTED_DOMAINS } from '../app/js/services/listing-status.js';
-import { sellerSearchUrl, storeUrl } from '../app/js/import/ebay-seller.js';
+import { sellerSearchUrl, storeUrl, parseSellerInput } from '../app/js/import/ebay-seller.js';
+import { cleanupFromData } from '../app/js/services/vinted-cleanup.js';
 import { vintedProfileUrl } from '../app/js/import/vinted-profile.js';
 import { mergeQueue, queueSummary, EBAY_PHOTO } from '../app/js/services/vinted-package.js';
 import { STORE_NAMES, putMany, notifyChange } from '../app/js/db/db.js';
@@ -185,7 +186,22 @@ async function saveCaptured(raw, { partial = false, withPreview = true } = {}) {
 }
 
 async function setProgress(text) {
+  if (!text) return refreshActionBadge(); // a lavoro finito torna il numero degli annunci da cancellare
   try { await chrome.action.setBadgeText({ text }); await chrome.action.setBadgeBackgroundColor({ color: '#257de0' }); } catch { /* non critico */ }
+}
+
+/** Numero rosso sull'icona: annunci da cancellare su Vinted. */
+async function refreshActionBadge(count) {
+  try {
+    let n = count;
+    if (n === undefined) {
+      const [matches, settings, last] = await Promise.all([repo.getAllMatches(), repo.loadSettings(), repo.getMeta('lastAnalysis')]);
+      n = (await cleanupCount(matches, settings, last?.at)).total;
+    }
+    await chrome.action.setBadgeText({ text: n ? String(n > 999 ? '999+' : n) : '' });
+    await chrome.action.setBadgeBackgroundColor({ color: '#c62828' });
+    await chrome.action.setTitle({ title: n ? `DuoFind · ${n} ${n === 1 ? 'annuncio' : 'annunci'} da cancellare su Vinted` : 'DuoFind' });
+  } catch { /* non critico */ }
 }
 
 // Acquisisce l'annuncio (o gli annunci visibili) della scheda indicata.
@@ -222,15 +238,29 @@ async function captureTab(tabId, mode) {
   });
 }
 
+/** Annunci da cancellare su Vinted (lo stesso calcolo della pagina dell'app). */
+async function cleanupCount(matches, settings, lastAnalysisAt) {
+  const [listings, imports, lastCompleteRead, keep] = await Promise.all([repo.getAllListings(), repo.listImports(), repo.getMeta('lastCompleteRead'), repo.getMeta('vintedKeep')]);
+  const ebayInputs = String(Array.isArray(settings.profiles?.ebay) ? settings.profiles.ebay.join('\n') : settings.profiles?.ebay || '').split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean);
+  const r = cleanupFromData({
+    listings, matches, thresholds: settings.thresholds, lastAnalysisAt: lastAnalysisAt || '', lastCompleteRead,
+    hasEbayProfile: ebayInputs.some((s) => !parseSellerInput(s).error), imports, keep: Array.isArray(keep) ? keep : [],
+  });
+  return { total: r.items.length, sure: r.sure };
+}
+
 async function status() {
   const [ebay, vinted, matches, settings, last, lastUpdate, cb] = await Promise.all([
     repo.countListings('ebay'), repo.countListings('vinted'), repo.getAllMatches(), repo.loadSettings(), repo.getMeta('lastAnalysis'),
     repo.getMeta('lastUpdate'), chrome.storage.local.get({ queue: [] }),
   ]);
   const up = await updateState().catch(() => null);
+  const toDelete = await cleanupCount(matches, settings, last?.at).catch(() => null);
+  if (toDelete) refreshActionBadge(toDelete.total);
   const t = settings.thresholds;
   const live = matches.filter((m) => m.status !== 'rejected');
   return {
+    vintedToDelete: toDelete,
     ebay, vinted,
     duplicates: live.filter((m) => m.status === 'confirmed' || m.score >= t.probable).length,
     review: live.filter((m) => m.status !== 'confirmed' && m.score >= t.possible && m.score < t.probable).length,
@@ -742,6 +772,7 @@ async function finishBackground() {
   try { if (await workerOpen()) await chrome.offscreen.closeDocument(); } catch { /* già chiuso */ }
   // Gli annunci Vinted possono essere cambiati: si aggiorna l'armadio di CronoBridge.
   syncWardrobe().catch((e) => console.warn('[DuoFind] armadio non aggiornato', e));
+  refreshActionBadge();
   return { ok: true };
 }
 
@@ -983,6 +1014,8 @@ chrome.alarms.onAlarm.addListener((a) => {
   checkUpdate().catch(() => {});
 });
 chrome.runtime.onStartup.addListener(ensureAlarm);
+chrome.runtime.onStartup.addListener(() => refreshActionBadge());
+chrome.runtime.onInstalled.addListener(() => refreshActionBadge());
 ensureAlarm();
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {

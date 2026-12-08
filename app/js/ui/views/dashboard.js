@@ -13,6 +13,7 @@ import { missingProfiles } from '../../services/profile-sync.js';
 import { archiveStats } from '../../services/photo-archive.js';
 import { packageCandidates } from '../../services/vinted-package.js';
 import { openVintedPackage, publishOnVinted, openQueue } from '../vinted-package-ui.js';
+import { cleanupHomeCard } from './cleanup.js';
 
 const AV_ROWS = ['active', 'reserved', 'hidden', 'outofstock', 'sold', 'ended', 'removed', 'unknown', 'unchecked'];
 let detailsOpen = false; // il riquadro "Dettagli" resta aperto tra un aggiornamento e l'altro
@@ -194,12 +195,14 @@ export function renderDashboard(main, ctx) {
     return;
   }
 
-  const closed = v.closedOnOneSide.length;
+  // Chiusi su Vinted ma ancora in vendita su eBay (il caso opposto è in «Da cancellare su Vinted»).
+  const closed = v.closedOnOneSide.filter((x) => x.open.platform === 'ebay').length;
   main.innerHTML = `
     ${updateBanner()}
+    ${cleanupHomeCard()}
     ${missingProfilesBanner()}
     ${heldDeletionsBanner()}
-    ${closed ? `<div class="banner err">${ICONS.alert}<div class="grow"><b>${fmtNum(closed)} ${closed === 1 ? 'venduto' : 'venduti'} da una parte</b> ma ancora online dall'altra: chiudi ${closed === 1 ? 'quello' : 'quelli'} per non vendere due volte.</div><a class="btn sm" href="#/annunci?stato=conflict">Vedi</a></div>` : ''}
+    ${closed ? `<div class="banner err">${ICONS.alert}<div class="grow"><b>${fmtNum(closed)} ${closed === 1 ? 'chiuso' : 'chiusi'} su Vinted</b> ma ancora in vendita su eBay: chiudi ${closed === 1 ? 'quello' : 'quelli'} su eBay per non vendere due volte.</div><a class="btn sm" href="#/annunci?stato=conflict&piattaforma=ebay">Vedi</a></div>` : ''}
     ${state.settings.autoAnalysis === false && v.notAnalyzed ? `<div class="banner info">${ICONS.info}<div class="grow"><b>${fmtNum(v.notAnalyzed)} annunci nuovi</b> dall'ultimo confronto.</div><button class="btn primary sm" data-analyze>Confronta</button></div>` : ''}
     <section class="tiles home-tiles">
       ${tile('#/duplicati', 'Doppi', v.accepted.length, 'su eBay e su Vinted')}

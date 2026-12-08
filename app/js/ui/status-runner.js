@@ -65,15 +65,21 @@ export function updateSummary(sum) {
   return { parts, stops, held };
 }
 
-function toastUpdate(sum, { auto }) {
+const cleanupCount = () => state.view.cleanup?.items.length || 0;
+
+function toastUpdate(sum, { auto, cleanupBefore = 0 }) {
   const { parts, stops, held } = updateSummary(sum);
   const text = parts.length ? parts.join(' · ') : 'Tutto già aggiornato';
   if (sum.cancelled) toast(`Aggiornamento fermato. ${text}`, '', 7000);
   else if (stops.length) toast(`${text}. ${stops.join(' ')}`, 'err', 14000);
   else if (!auto || parts.length) toast(text, 'ok', 7000);
   if (held.length) toast(held.join(' · '), 'err', 12000);
-  const conflicts = state.view.closedOnOneSide?.length || 0;
-  if (conflicts && (sum.checks?.done || sum.sync)) toast(`${fmtNum(conflicts)} prodotti venduti su un sito sono ancora in vendita sull'altro: guarda la Home`, 'err', 10000);
+  if (!sum.checks?.done && !sum.sync) return;
+  // Annunci da cancellare su Vinted: avviso quando aumentano (o a ogni aggiornamento chiesto da te).
+  const toDelete = cleanupCount();
+  if (toDelete && (!auto || toDelete > cleanupBefore)) toast(`${fmtNum(toDelete)} ${toDelete === 1 ? 'annuncio' : 'annunci'} da cancellare su Vinted: su eBay non sono in vendita. Guarda «Da cancellare su Vinted»`, 'err', 10000);
+  const conflicts = (state.view.closedOnOneSide || []).filter((x) => x.open.platform === 'ebay').length;
+  if (conflicts) toast(`${fmtNum(conflicts)} chiusi su Vinted sono ancora in vendita su eBay: guarda la Home`, 'err', 10000);
 }
 
 // ---------------------------------------------------------------- Giri dell'estensione (in background)
@@ -95,13 +101,13 @@ function showBackground(d) {
 async function endBackground() {
   const was = bg;
   if (!was && !bgUpdate && !bgAnalysis) return; // giro senza lavoro: niente da mostrare
-  const before = { dup: state.view.accepted?.length || 0, review: state.view.review?.length || 0 };
+  const before = { dup: state.view.accepted?.length || 0, review: state.view.review?.length || 0, cleanup: cleanupCount() };
   bg?.card.remove();
   bg = null;
   onChange();
   await refresh();
   const manual = !!was?.manual;
-  if (bgUpdate) toastUpdate(bgUpdate, { auto: !manual });
+  if (bgUpdate) toastUpdate(bgUpdate, { auto: !manual, cleanupBefore: before.cleanup });
   if (bgAnalysis) {
     const dup = state.view.accepted.length; const review = state.view.review.length;
     if (manual || dup !== before.dup || review !== before.review) toast(`Doppi aggiornati: ${fmtNum(dup)} doppi, ${fmtNum(review)} da controllare`, 'ok', 6000);
@@ -198,6 +204,7 @@ export async function checkStatusUI(listings, { auto = false } = {}) {
 // ---------------------------------------------------------------- Aggiornamento nella pagina (localhost)
 
 async function runUpdate({ auto }) {
+  const cleanupBefore = cleanupCount();
   const card = progressCard();
   let job;
   const draw = (p = {}) => drawUpdate(card, p, { auto, onStop: () => job?.stop() });
@@ -212,7 +219,7 @@ async function runUpdate({ auto }) {
     onChange();
   }
   await refresh();
-  toastUpdate(sum, { auto });
+  toastUpdate(sum, { auto, cleanupBefore });
   return sum;
 }
 

@@ -91,6 +91,24 @@ Se eBay o Vinted chiedono una verifica anti-robot o rispondono "troppe
 richieste", DuoFind si ferma e te lo dice: non aggira mai questi controlli.
 
 
+DA CANCELLARE SU VINTED
+
+La voce "Da cancellare su Vinted" (subito sotto Home, con il numero in rosso)
+elenca gli annunci ancora online su Vinted che su eBay non sono più in
+vendita (venduti, terminati, rimossi, esauriti) o che su eBay non ci sono
+mai stati. Lo stesso numero compare in cima alla Home e sull'icona
+dell'estensione.
+- Un annuncio conta solo se l'annuncio eBay collegato risulta chiuso. Se
+  l'ultima verifica su eBay ha più di 24 ore, premi "Verifica eBay ora".
+- "Da cancellare": sicuri. "Da confermare": leggi la nota (per esempio:
+  elenco eBay non letto per intero di recente). "Forse sono su eBay": c'è
+  un annuncio eBay simile, decidi in "Da controllare".
+- "Apri su Vinted" apre l'annuncio: lo cancelli tu, su Vinted. Poi premi
+  "Ho cancellato": DuoFind controlla che non ci sia più e lo toglie.
+- "Tieni" lo lascia su Vinted e non lo mostra più. "Esporta elenco" salva
+  un CSV per Excel.
+
+
 PUBBLICA SU VINTED GLI ANNUNCI CHE HAI SOLO SU EBAY
 
 1. Home > "Prepara per Vinted" (oppure Solo eBay > scegli gli annunci).

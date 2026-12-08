@@ -209,6 +209,9 @@ describe('Profili: sincronizzazione dell\'archivio', async (it) => {
     assert.equal(v2.photos.length, 1);
     assert.equal(v2.brand, 'MarcaFinta');
     assert.equal((await repo.getMeta('lastProfileSync')).platforms.vinted.found, 2);
+    const full = await repo.getMeta('lastCompleteRead');
+    assert.equal(full.ebay, r.at, 'lettura completa di eBay registrata');
+    assert.equal(full.vinted, r.at);
     const imports = await repo.listImports();
     assert.ok(imports.some((i) => i.source === 'profilo eBay' && i.counts.added === 1), JSON.stringify(imports.map((i) => i.source)));
   });
@@ -218,11 +221,14 @@ describe('Profili: sincronizzazione dell\'archivio', async (it) => {
     const request = async (type, p) => (p.page === 1
       ? { status: 200, json: wardrobe(Array.from({ length: 20 }, (_, k) => wItem(String(6200000 + k))), { total: 40, pages: 2 }) }
       : { status: 500, error: 'errore del server' });
+    const before = await repo.getMeta('lastCompleteRead');
+    assert.ok(before?.vinted, 'lettura completa del test precedente');
     const r = await syncProfiles({ settings, request, sleep: noSleep });
     assert.ok(!r.platforms.vinted.complete);
     assert.equal(r.missing.length, 0);
     assert.ok(/errore del server/.test(r.stops.vinted), r.stops.vinted);
     assert.ok((await repo.getMeta('lastProfileSync')).interrupted);
+    assert.deepEqual(await repo.getMeta('lastCompleteRead'), before, 'la lettura parziale non sostituisce l\'ultima completa');
   });
 });
 
