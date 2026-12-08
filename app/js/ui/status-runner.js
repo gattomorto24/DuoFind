@@ -134,6 +134,12 @@ function listenBackground() {
   channel.postMessage({ type: 'bg-ping' });
 }
 
+/** Ferma il giro in background in corso (come il tasto «Ferma» del riquadro). */
+export function stopBackground() {
+  listenBackground();
+  channel.postMessage({ type: 'bg-stop' });
+}
+
 async function updateInBackground({ auto }) {
   listenBackground();
   const r = await request('bgRunNow', { manual: !auto });

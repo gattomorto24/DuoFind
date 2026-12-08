@@ -4,6 +4,7 @@ import { esc, ICONS, debounce, fmtNum } from '../../lib/dom.js';
 import { state } from '../../services/state.js';
 import { matchCardHtml, wireMatchCards, hydrateThumbs, pagerHtml, emptyState, platformBadge, coverHtml, money } from '../components.js';
 import { levelOf } from '../../engine/defaults.js';
+import { isModern } from '../ui-mode.js';
 
 const PAGE = 20;
 const ui = { dup: { q: '', filter: 'all', sort: 'score', page: 0 }, review: { q: '', filter: 'all', sort: 'score', page: 0 } };
@@ -33,10 +34,12 @@ export function renderMatches(main, ctx, { mode }) {
     ? [['all', 'Tutti'], ['very-high', `Molto alta (≥ ${t.veryHigh})`], ['probable', `Probabile (${t.probable}–${t.veryHigh - 1})`], ['confirmed', 'Confermati'], ['rejected', 'Rifiutati']]
     : [['all', 'Tutti'], ['photo', 'Con foto simili'], ['nophoto', 'Senza foto']];
 
+  // Nella 2.0 la spiegazione è sotto il titolo della pagina: qui resta solo il consiglio utile.
+  const lead = isDup
+    ? (isModern() ? 'Se una coppia è sbagliata, premi Rifiuta: me lo ricordo.' : 'Lo stesso oggetto su eBay e su Vinted. Se una coppia è sbagliata, premi Rifiuta: me lo ricordo.')
+    : (isModern() ? '' : 'Potrebbero essere lo stesso oggetto. Guarda le foto e scegli tu.');
   main.innerHTML = `
-    <p class="lead-line small muted">${isDup
-    ? 'Lo stesso oggetto su eBay e su Vinted. Se una coppia è sbagliata, premi Rifiuta: me lo ricordo.'
-    : 'Potrebbero essere lo stesso oggetto. Guarda le foto e scegli tu.'}</p>
+    ${lead ? `<p class="lead-line small muted">${lead}</p>` : ''}
     <div class="toolbar">
       <div class="search">${ICONS.search}<input type="search" id="q" placeholder="Cerca nei titoli…" value="${esc(s.q)}" aria-label="Cerca"></div>
       <div class="seg" role="tablist">${filters.map(([k, l]) => `<button data-f="${k}" class="${s.filter === k ? 'on' : ''}">${l}</button>`).join('')}</div>

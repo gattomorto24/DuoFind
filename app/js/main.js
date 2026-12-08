@@ -22,9 +22,12 @@ import { loadVintedQueue, setPackageHooks } from './ui/vinted-package-ui.js';
 import { loadUpdateState, announceUpdate } from './ui/update-ui.js';
 import { loadMoveState, checkIncomingMove, setMoveHooks } from './ui/move-folder-ui.js';
 import { moveToExtension } from './services/move-to-extension.js';
+import { uiModeOf, uiParam, applyUiMode, dropUiParam, isModern } from './ui/ui-mode.js';
+import { renderModernShell, updateModernChrome, maybeShowIntro } from './ui/shell-modern.js';
+import { renderHome } from './ui/views/home.js';
 
 const ROUTES = {
-  dashboard: { title: 'Home', icon: 'home', render: (m, c) => renderDashboard(m, c) },
+  dashboard: { title: 'Home', icon: 'home', render: (m, c) => (isModern() ? renderHome(m, c) : renderDashboard(m, c)) },
   'da-cancellare': { title: 'Da cancellare', icon: 'trash', render: (m, c) => renderCleanup(m, c), count: () => state.view.cleanup?.items.length || 0, alert: true },
   duplicati: { title: 'Doppi', icon: 'copy', render: (m, c) => renderMatches(m, c, { mode: 'dup' }), count: () => state.view.accepted.length },
   verificare: { title: 'Da controllare', icon: 'review', render: (m, c) => renderMatches(m, c, { mode: 'review' }), count: () => state.view.review.length },
@@ -33,7 +36,7 @@ const ROUTES = {
   annunci: { title: 'Tutti gli annunci', icon: 'list', render: (m, c, p) => renderListings(m, c, { params: p }), count: () => state.listings.length },
   vinted: { title: 'Pubblica su Vinted', icon: 'send', render: (m, c) => renderVinted(m, c), count: () => state.vintedQueue?.pending || '' },
   importa: { title: 'Importa file', icon: 'upload', render: (m, c) => renderImport(m, c) },
-  impostazioni: { title: 'Impostazioni', icon: 'settings', render: (m, c) => renderSettings(m, c) },
+  impostazioni: { title: 'Impostazioni', icon: 'settings', render: (m, c, p) => renderSettings(m, c, p) },
 };
 const NAV = [['', ['dashboard', 'da-cancellare', 'duplicati', 'verificare', 'solo-ebay', 'solo-vinted', 'annunci']], ['Strumenti', ['vinted', 'importa', 'impostazioni']]];
 
@@ -202,6 +205,7 @@ function lastRunText() {
 }
 
 function updateChrome() {
+  if (isModern()) { updateModernChrome(current); $('#global-banner').innerHTML = moveBanner(); return; }
   $$('[data-route]').forEach((a) => {
     a.classList.toggle('active', a.dataset.route === current.name);
     const c = $('[data-count]', a);
@@ -232,8 +236,22 @@ function updateChrome() {
   $('#global-banner').innerHTML = moveBanner();
 }
 
+/** Struttura della pagina: quella nuova, o la UI Legacy. Se la nuova non si disegna, uso l'altra. */
+function renderAnyShell() {
+  if (!isModern()) { renderShell(); return; }
+  try {
+    renderModernShell({ routes: ROUTES, ctx });
+    updateModernChrome(current);
+  } catch (e) {
+    console.error(e);
+    applyUiMode('legacy');
+    renderShell();
+    toast('La nuova interfaccia non si è aperta: uso quella di prima (UI Legacy) per questa volta', 'err', 10000);
+  }
+}
+
 function render() {
-  if (!$('#view')) renderShell();
+  if (!$('#view')) renderAnyShell();
   updateChrome();
   const view = $('#view');
   try {
@@ -291,6 +309,15 @@ async function boot() {
     return;
   }
   applyTheme();
+  // Interfaccia: ?ui=legacy / ?ui=nuova nell'indirizzo cambia la scelta e la salva.
+  const asked = uiParam(location.search);
+  if (asked && (asked === 'legacy') !== !!state.settings.uiLegacy) {
+    const repo = await import('./db/repo.js');
+    state.settings = { ...state.settings, uiLegacy: asked === 'legacy' };
+    await repo.saveSettings(state.settings).catch((e) => console.warn(e));
+  }
+  dropUiParam();
+  applyUiMode(uiModeOf(state.settings));
   current = parseHash();
   render();
   state.extension = await detectExtension();
@@ -307,6 +334,8 @@ async function boot() {
   // finché manca un profilo (o non indichi che non usi quella piattaforma).
   const moved = !inExtension && state.movedToExtension;
   if (!moved && !incoming && missingProfiles(state.settings).length && !$('#modal-root')?.innerHTML) openProfilesDialog({ required: true }).catch((e) => console.warn(e));
+  // Prima apertura della nuova interfaccia: com'è fatta (una volta sola).
+  if (isModern() && !incoming) maybeShowIntro().catch((e) => console.warn(e));
   scheduleAutoStatusCheck();
   // Nella vecchia pagina (localhost) il confronto si rifà qui; nell'estensione lo fa il giro in background.
   if (!inExtension && !moved) setTimeout(() => autoAnalyze(), 1500);

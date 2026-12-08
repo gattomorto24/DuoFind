@@ -66,6 +66,7 @@ export const DEFAULT_SETTINGS = {
     batch: 120, // annunci aperti per le foto in ogni giro automatico (eBay: circa 8 s l'uno)
   },
   theme: 'auto',
+  uiLegacy: false, // true: interfaccia di prima (fino alla 1.6), «UI Legacy» nelle Impostazioni
   autoAnalysis: true, // rifà da solo il confronto quando arrivano annunci o foto nuove
 };
 

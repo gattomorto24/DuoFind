@@ -21,7 +21,7 @@ const TOOLS = [
 let windowId = null;
 if (inExtension) chrome.windows?.getCurrent?.().then((w) => { windowId = w.id; }).catch(() => {});
 
-async function openSidePanel() {
+export async function openSidePanel() {
   if (inExtension && chrome.sidePanel?.open && windowId != null) {
     try { await chrome.sidePanel.open({ windowId }); return; } catch { /* apro la pagina in una scheda */ }
   }

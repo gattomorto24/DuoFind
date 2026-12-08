@@ -11,6 +11,7 @@ import { tokenSetSimilarity, analyzeText } from '../../engine/text.js';
 import { STATES, FINAL_STATES } from '../../services/listing-status.js';
 import { statusCheckRunning } from '../../services/status-check.js';
 import { openVintedPackage, queueStatusOf } from '../vinted-package-ui.js';
+import { isModern } from '../ui-mode.js';
 
 const PAGE = 50;
 const QUEUE_BADGE = { pending: ['warn', 'In coda per Vinted'], published: ['good', 'Pubblicato su Vinted'], skipped: ['off', 'Saltato su Vinted'] };
@@ -76,6 +77,7 @@ export function renderListings(main, ctx, opts = {}) {
   }
   const other = fixedPlatform === 'ebay' ? 'Vinted' : 'eBay';
   const toVinted = onlySingles && fixedPlatform === 'ebay';
+  const modern = isModern();
   main.innerHTML = `
     ${onlySingles ? `<p class="lead-line small muted">${toVinted ? 'Mancano su Vinted. ' : ''}Se uno di questi è anche su ${other}, premi <b>Collega</b>.</p>` : ''}
     <div class="toolbar">
@@ -93,11 +95,16 @@ export function renderListings(main, ctx, opts = {}) {
       <select id="f-stato" aria-label="Stato online"><option value="">Stato online: tutti</option>
         ${Object.entries(STATO_FILTERS).map(([k, f]) => `<option value="${k}"${ui.stato === k ? ' selected' : ''}>${f.label}</option>`).join('')}</select>
       <span class="spacer"></span>
-      <button class="btn" id="check-sel" hidden title="Controlla online se sono ancora in vendita">${ICONS.review}<span>Controlla</span></button>
-      <button class="btn bad" id="del-sel" hidden>${ICONS.trash}Elimina selezionati</button>
+      ${modern ? '' : `<button class="btn" id="check-sel" hidden title="Controlla online se sono ancora in vendita">${ICONS.review}<span>Controlla</span></button>
+      <button class="btn bad" id="del-sel" hidden>${ICONS.trash}Elimina selezionati</button>`}
       ${toVinted ? `<button class="btn primary" id="to-vinted">${ICONS.send}<span>Prepara per Vinted</span></button>` : ''}
     </div>
-    <div id="tbl"></div>`;
+    <div id="tbl"></div>
+    ${modern ? `<div class="bulk-bar" id="bulk" hidden role="toolbar" aria-label="Annunci selezionati">
+      <span class="bulk-n" id="bulk-n"></span>
+      <button class="btn" id="check-sel" title="Controlla online se sono ancora in vendita">${ICONS.review}<span>Controlla</span></button>
+      <button class="btn bad" id="del-sel">${ICONS.trash}Elimina selezionati</button>
+      <button class="icon-btn" id="sel-clear" title="Deseleziona tutti" aria-label="Deseleziona tutti">${ICONS.x}</button></div>` : ''}`;
 
   const draw = () => {
     const list = filtered({ fixedPlatform, onlySingles });
@@ -135,8 +142,15 @@ export function renderListings(main, ctx, opts = {}) {
     chk.querySelector('span').textContent = `Controlla (${ui.selected.size})`;
     const tv = main.querySelector('#to-vinted span');
     if (tv) tv.textContent = ui.selected.size ? `Prepara per Vinted (${ui.selected.size})` : 'Prepara per Vinted';
+    const bulk = main.querySelector('#bulk');
+    if (bulk) {
+      bulk.hidden = !ui.selected.size;
+      bulk.querySelector('#bulk-n').textContent = `${fmtNum(ui.selected.size)} ${ui.selected.size === 1 ? 'selezionato' : 'selezionati'}`;
+      main.querySelector('#del-sel').lastChild.textContent = 'Elimina';
+    }
   };
   draw();
+  main.querySelector('#sel-clear')?.addEventListener('click', () => { ui.selected.clear(); draw(); });
 
   main.querySelector('#q').addEventListener('input', debounce((e) => { ui.q = e.target.value; ui.page = 0; draw(); }, 180));
   main.querySelector('#f-platform')?.addEventListener('change', (e) => { ui.platform = e.target.value; ui.page = 0; draw(); });

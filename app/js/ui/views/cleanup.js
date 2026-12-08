@@ -8,6 +8,8 @@ import { esc, ICONS, fmtNum, fmtDate, relTime, toast, guard, download, today, co
 import { state, saveKeep } from '../../services/state.js';
 import { REASONS, PLATFORM, itemUrl, toDeleteCsv, isLive } from '../../services/to-delete.js';
 import { coverHtml, money, hydrateThumbs, listingDetail, availabilityBadge, platformBadge } from '../components.js';
+import { isModern } from '../ui-mode.js';
+import { menuHtml } from '../menu.js';
 
 const opened = new Set(); // annunci aperti in questa sessione
 const ext = ICONS.external.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-1px"');
@@ -139,7 +141,11 @@ export function renderCleanup(main, ctx) {
       ${c.verify.length ? `<p class="note" style="margin-top:8px">${many(c.verify.length, 'annuncio abbinato non viene verificato', 'annunci abbinati non vengono verificati')} da più di ${c.fresh.ebay.hours} ore: se ${c.verify.length === 1 ? 'risulta venduto, il suo doppio comparirà' : 'risultano venduti, i loro doppi compariranno'} qui.</p>` : ''}
       <div class="row-actions" style="margin-top:12px">
         <button class="btn${c.fresh.ebay.fresh && c.fresh.vinted.fresh && !c.verify.length ? '' : ' primary'}" data-verify ${state.extension.available ? '' : 'disabled title="Serve l\'estensione DuoFind"'}>${ICONS.play}Verifica ora</button>
-        ${c.items.length ? `<button class="btn" data-recheck-all ${state.extension.available ? '' : 'disabled'}>${ICONS.check}Ricontrolla tutti (${fmtNum(c.items.length)})</button>
+        ${c.items.length && isModern() ? menuHtml({ label: 'Altro', icon: 'more', align: 'start', items: [
+    { icon: 'check', label: `Ricontrolla tutti (${fmtNum(c.items.length)})`, sub: 'Apre una alla volta le pagine degli annunci in elenco', attrs: 'data-recheck-all', disabled: !state.extension.available },
+    { icon: 'download', label: 'Esporta elenco', sub: 'File CSV per Excel', attrs: 'data-csv' },
+  ] }) : ''}
+        ${c.items.length && !isModern() ? `<button class="btn" data-recheck-all ${state.extension.available ? '' : 'disabled'}>${ICONS.check}Ricontrolla tutti (${fmtNum(c.items.length)})</button>
         <button class="btn ghost" data-csv>${ICONS.download}Esporta elenco</button>` : ''}
         <span class="small muted">${fmtNum(v.accepted.length)} oggetti abbinati fra eBay e Vinted</span>
       </div>

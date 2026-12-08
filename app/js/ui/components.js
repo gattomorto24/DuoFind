@@ -141,7 +141,7 @@ export function matchCardHtml(m) {
   const decided = m.status === 'confirmed' || m.status === 'rejected';
   return `<article class="match ${esc(m.status)}" data-match="${esc(m.id)}">
     <div class="match-head">
-      <div class="score num">${m.score}<small>/100</small></div>
+      <div class="score num" style="--p:${Math.max(0, Math.min(100, Number(m.score) || 0))}" title="Punteggio ${m.score} su 100">${m.score}<small>/100</small></div>
       ${levelBadge(m.score, m.status)}
       ${m.status === 'auto' ? '<span class="badge">automatico</span>' : ''}
       ${m.manual ? '<span class="badge">collegato a mano</span>' : ''}

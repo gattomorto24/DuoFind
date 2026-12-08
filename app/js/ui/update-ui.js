@@ -13,6 +13,8 @@ import {
   savedFolder, saveFolder, folderPermission, pickFolder, canPickFolder, checkFolder, downloadRelease, installPackage, backupFolder,
 } from '../services/self-update.js';
 import { openMoveWizard } from './move-folder-ui.js';
+import { isModern } from './ui-mode.js';
+import { menuHtml } from './menu.js';
 
 let busy = false;
 const extPage = () => (/\bEdg\//.test(navigator.userAgent) ? 'edge://extensions' : 'chrome://extensions');
@@ -35,7 +37,7 @@ export function announceUpdate() {
 const releaseUrl = (u, version) => (u?.repo ? `https://github.com/${u.repo}/releases/tag/v${version}` : '');
 
 /** Novità della versione appena installata (dalla release di GitHub). */
-function openWhatsNew() {
+export function openWhatsNew() {
   const u = state.update || {};
   const j = u.justUpdated || {};
   const notes = u.info && u.info.version === j.to ? u.info.notes : '';
@@ -281,7 +283,31 @@ export async function wireUpdatePanel(root) {
     else line = `Versione installata: ${esc(u.current)}.`;
     const folder = await folderLine();
     if (!box.isConnected) return;
-    box.innerHTML = `
+    if (isModern()) {
+      // 2.0: il comando principale in vista, il resto in «Altro»; il repository fra le opzioni avanzate.
+      if (!u.restartNeeded && !u.info) line = 'Le versioni nuove non sono ancora state controllate: premi Controlla ora.';
+      box.innerHTML = `
+      <div class="upd-status"><div class="upd-ver"><span class="muted small">Versione installata</span><b>${esc(u.current || '')}</b></div>
+        <div class="grow"><p class="small" style="margin:0">${line}${u.checkedAt ? ` <span class="muted">Ultimo controllo: ${esc(fmtDateTime(u.checkedAt))}.</span>` : ''}</p>
+        ${u.lastError ? `<p class="small" style="color:var(--critical-text);margin:4px 0 0">${ICONS.alert}${esc(u.lastError)}</p>` : ''}
+        <p class="small muted" id="upd-folder" style="margin:4px 0 0">${folder}</p></div></div>
+      <div class="toolbar" style="margin:14px 0 0">
+        ${u.restartNeeded ? `<button class="btn primary" id="upd-restart-now">${ICONS.undo}Riavvia</button>` : `<button class="btn ${u.info?.newer ? 'primary' : ''}" id="upd-run-now" ${u.info?.newer ? '' : 'disabled'}>${ICONS.download}${u.info?.newer ? `Installa ${esc(u.info.version)}` : 'Installa aggiornamento'}</button>`}
+        <button class="btn" id="upd-check" ${u.repo ? '' : 'disabled'}>${ICONS.play}Controlla ora</button>
+        ${menuHtml({ label: 'Altro', icon: 'more', items: [
+    canPickFolder() && { icon: 'folder', label: 'Cartella di DuoFind', sub: 'Indica dove si trova, per aggiornarla con un tasto', attrs: 'id="upd-folder-pick"' },
+    canPickFolder() && { icon: 'box', label: 'Sposta DuoFind', sub: 'Copialo con i dati in una cartella normale', attrs: 'id="upd-move"' },
+    '-',
+    { icon: 'info', label: 'Aiuto', sub: 'Come funziona e come aggiornare a mano', attrs: 'id="upd-how"' },
+  ] })}
+      </div>
+      <details class="more" style="margin-top:12px"><summary>Repository GitHub</summary>
+        <label class="field">Proprietario/nome
+          <input type="text" id="upd-repo" value="${esc(u.repo || '')}" placeholder="es. mario/duofind" autocomplete="off" spellcheck="false">
+          <span class="muted tiny">${u.repoFromFile ? 'Preso da update.json nella cartella dell\'estensione.' : 'Il repository deve essere pubblico; ogni release deve avere allegato lo zip DuoFind-estensione-&lt;versione&gt;.zip.'}</span></label>
+        <div class="toolbar" style="margin:10px 0 0"><button class="btn" id="upd-save">${ICONS.check}Salva repository</button></div>
+      </details>`;
+    } else box.innerHTML = `
       <p class="small" style="margin-top:0">${line}${u.checkedAt ? ` <span class="muted">Ultimo controllo: ${esc(fmtDateTime(u.checkedAt))}.</span>` : ''}</p>
       ${u.lastError ? `<p class="small" style="color:var(--critical-text)">${ICONS.alert}${esc(u.lastError)}</p>` : ''}
       <p class="small" id="upd-folder">${folder}</p>

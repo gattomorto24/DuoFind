@@ -56,7 +56,8 @@ Succede se hai installato DuoFind trascinando lo zip nella pagina delle
 estensioni: il browser lo mette dentro AppData, dove non lascia scrivere,
 e "Installa aggiornamento" lì non può funzionare. Sposta DuoFind in una
 cartella normale, una volta sola:
-1. Impostazioni > Aggiornamenti > "Sposta DuoFind": scegli per esempio
+1. Impostazioni > Aggiornamenti di DuoFind > Altro > "Sposta DuoFind" (c'è
+   anche nel menu Strumenti): scegli per esempio
    Documenti (DuoFind ci crea la cartella DuoFind) e rispondi di sì al
    browser. DuoFind ci copia se stesso e tutti i dati: annunci, foto e
    miniature, coppie, decisioni, profili, impostazioni, coda, armadio e
@@ -88,6 +89,21 @@ profilo Vinted (es. https://www.vinted.it/member/123456789-tuonome). Se non
 vendi su una delle due, spunta "Non vendo su ...". "Prova" controlla il link.
 
 
+L'INTERFACCIA (dalla versione 2.0)
+
+- A sinistra le sezioni: Home, Da fare (Da cancellare e Da controllare,
+  con il numero in rosso), Annunci (Tutti, Doppi, Solo eBay, Solo Vinted),
+  Vinted; in basso Importa e Impostazioni.
+- La Home dice cosa fare adesso, con un tasto per ogni cosa.
+- In alto: la ricerca, "Aggiorna" e il menu "Strumenti", dove sono tutti
+  gli altri comandi (backup, esportazioni, CronoBridge, aggiornamenti...).
+- Ctrl+K apre la ricerca: trovi annunci, sezioni e comandi.
+- UI LEGACY: se preferisci l'interfaccia di prima, Impostazioni > Aspetto >
+  "UI Legacy" (anche dal menu Strumenti). I dati non cambiano. Se la pagina
+  non si vedesse bene, aggiungi ?ui=legacy all'indirizzo di DuoFind
+  (?ui=nuova per tornare alla nuova).
+
+
 TUTTO DA SOLO (anche con DuoFind chiuso, finché il browser è aperto)
 
 Ogni 10 minuti l'estensione controlla se c'è lavoro, senza schede aperte:
@@ -112,7 +128,7 @@ richieste", DuoFind si ferma e te lo dice: non aggira mai questi controlli.
 
 DA CANCELLARE
 
-La voce "Da cancellare" (subito sotto Home, con il numero in rosso) elenca
+La pagina "Da cancellare" (in Da fare, con il numero in rosso) elenca
 gli oggetti venduti (o chiusi) da una parte e ancora in vendita
 dall'altra, così non vendi due volte la stessa cosa. Lo stesso numero
 compare in cima alla Home e sull'icona dell'estensione.
@@ -132,7 +148,8 @@ compare in cima alla Home e sull'icona dell'estensione.
 
 PUBBLICA SU VINTED GLI ANNUNCI CHE HAI SOLO SU EBAY
 
-1. Home > "Prepara per Vinted" (oppure Solo eBay > scegli gli annunci).
+1. Vinted > "Prepara da eBay" (oppure Annunci > Solo eBay > scegli gli
+   annunci; c'è anche nella Home quando ce ne sono).
 2. Scegli quanti (10, 20, 50, 100 o tutti). DuoFind prende titolo,
    descrizione, prezzo e foto dall'annuncio eBay e li mette nella coda di
    CronoBridge. Se vuoi, scarica anche uno ZIP con foto e testi.
@@ -140,13 +157,14 @@ PUBBLICA SU VINTED GLI ANNUNCI CHE HAI SOLO SU EBAY
    Controlla, pubblica tu, poi premi "Avanti" nel riquadro di CronoBridge
    per passare al successivo. Nessun annuncio viene pubblicato da solo.
 Gli altri strumenti di CronoBridge (coda, pubblicati, i miei annunci
-Vinted, pannello laterale) sono in DuoFind > Pubblica su Vinted.
+Vinted, pannello laterale) sono nella sezione Vinted e nel menu Strumenti
+(con la UI Legacy: Pubblica su Vinted).
 
 
 FOTO SUL COMPUTER
 
 DuoFind salva una copia ridotta delle foto (4 per annuncio, 800 pixel) nel
-browser, sul tuo computer. Impostazioni > "Copia le foto in una cartella"
+browser, sul tuo computer. Impostazioni > Foto > "Copia le foto in una cartella"
 le salva anche in una cartella a tua scelta. Spazio indicativo: 60-90 KB
 per foto. Il backup JSON non contiene queste foto: dopo un ripristino
 DuoFind le riscarica.

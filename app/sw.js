@@ -5,7 +5,7 @@
 const CACHE = 'duofind-v1';
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'index.html', 'css/app.css', 'js/main.js', 'img/icon.svg'])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'index.html', 'css/app.css', 'css/modern.css', 'js/main.js', 'img/icon.svg'])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {

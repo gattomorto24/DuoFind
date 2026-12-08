@@ -6,6 +6,20 @@ Trova i tuoi annunci presenti sia su **eBay** sia su **Vinted**, controlla se so
 
 Tutto resta sul tuo computer: nessun account, nessun server, nessuna password. DuoFind legge solo le pagine pubbliche dei tuoi annunci e dei tuoi profili; davanti a una verifica anti-robot o a un «troppe richieste» si ferma e te lo dice.
 
+## Interfaccia
+
+Dalla 2.0 DuoFind ha un'interfaccia nuova:
+
+- **barra delle sezioni** a sinistra (in fondo allo schermo sulle finestre strette): Home, Da fare, Annunci, Vinted, Importa, Impostazioni. Ogni sezione ha le sue schede: per esempio Da fare contiene «Da cancellare» e «Da controllare»;
+- **Home** con «Da fare adesso»: una scheda per ogni cosa da sistemare, con il suo tasto;
+- **menu Strumenti** in alto: i comandi meno frequenti, divisi in gruppi con icona e spiegazione;
+- **Ctrl+K**: cerca annunci, sezioni e comandi;
+- **barra della selezione** con il numero dei selezionati e le azioni possibili.
+
+L'organizzazione si ispira agli strumenti di crosslisting e ad alcune regole di design per le app gestionali. I gestori di inventario multi-piattaforma, come Vendoo e List Perfectly, tengono un'unica vista degli annunci e tolgono l'annuncio quando l'oggetto si vende. Per le app gestionali: azioni di massa contestuali, menu per le azioni poco frequenti e una palette dei comandi.
+
+**UI Legacy**: Impostazioni › Aspetto › «UI Legacy» (anche dal menu Strumenti) riporta l'interfaccia della 1.6; i dati sono gli stessi. Per scegliere dall'indirizzo: `app/index.html?ui=legacy` o `?ui=nuova`. Il codice è in [`app/js/ui/shell-modern.js`](app/js/ui/shell-modern.js), [`app/js/ui/actions.js`](app/js/ui/actions.js) e [`app/css/modern.css`](app/css/modern.css). Lo stile nuovo vale solo con `<html data-ui="modern">`, quindi quello di prima resta intatto.
+
 ## Installazione
 
 1. Scarica `DuoFind-estensione-<versione>.zip` dall'ultima [release](../../releases/latest).
@@ -29,7 +43,7 @@ I dati non si perdono, perché il browser li lega all'ID dell'estensione e l'ID 
 
 ### DuoFind dentro AppData: «Sposta DuoFind»
 
-Se DuoFind è stato installato trascinando lo zip nella pagina delle estensioni, il browser lo tiene dentro `AppData`, dove non lascia scrivere a nessuna pagina («la cartella contiene file di sistema»). **Impostazioni › Aggiornamenti › Sposta DuoFind** lo porta in una cartella normale con tutti i dati ([`app/js/services/move-folder.js`](app/js/services/move-folder.js)):
+Se DuoFind è stato installato trascinando lo zip nella pagina delle estensioni, il browser lo tiene dentro `AppData`, dove non lascia scrivere a nessuna pagina («la cartella contiene file di sistema»). **Impostazioni › Aggiornamenti di DuoFind › Altro › Sposta DuoFind** (con la UI Legacy: Impostazioni › Aggiornamenti › Sposta DuoFind) lo porta in una cartella normale con tutti i dati ([`app/js/services/move-folder.js`](app/js/services/move-folder.js)):
 
 1. la copia attuale scrive nella cartella scelta i propri file (secondo `duofind-files.json`, con dimensione e SHA-256 di ogni file; in mancanza chiede lo zip della release) e, in `duofind-trasloco/`, tutti i dati: database di DuoFind, foto, archivio foto e `chrome.storage` di CronoBridge;
 2. l'utente carica la cartella nuova come estensione: ha un altro ID, quindi parte vuota, e con **Porta qui i miei dati** legge i file del trasloco dalla propria cartella e controlla di avere tutti i record;

@@ -2,6 +2,20 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.0.0
+
+- **Interfaccia tutta nuova.** A sinistra una barra scura con le sezioni principali: Home, Da fare, Annunci, Vinted, e in basso Importa e Impostazioni. Sulla finestra stretta la barra va in fondo allo schermo.
+- **Home**: in cima «Da fare adesso», con una scheda per ogni cosa da sistemare e un tasto per farla: annunci da cancellare, coppie da controllare, annunci da pubblicare su Vinted, annunci solo su eBay da preparare. Sotto, i numeri dei tuoi annunci, l'ultimo aggiornamento e Vinted. Statistiche e grafici restano in «Statistiche e dettagli».
+- **Da fare** raccoglie «Da cancellare» e «Da controllare» in due schede; il numero rosso sulla barra dice quante cose ci sono. **Annunci** raccoglie «Tutti», «Doppi», «Solo eBay» e «Solo Vinted».
+- **In alto** ci sono la ricerca, lo stato dell'aggiornamento, «Aggiorna» e il menu **Strumenti**. I pulsanti che prima erano sparsi sono tutti lì, divisi in quattro gruppi con un'icona e una riga di spiegazione: annunci e doppi, Vinted e CronoBridge, dati e backup, DuoFind. Nessun pulsante è stato tolto.
+- **Cerca (Ctrl+K)**: scrivi qualche lettera e trovi un annuncio (Invio apre la scheda), una sezione o un comando, per esempio «backup» o «esporta».
+- **Selezione multipla**: quando selezioni degli annunci compare una barra con il numero dei selezionati e le azioni (Controlla, Elimina, Deseleziona).
+- **Impostazioni** divise in schede (Aggiornamento automatico, Foto, Aspetto, Dati e backup, Aggiornamenti di DuoFind, Punteggio dei doppi, Informazioni). Dati e backup ha un riquadro per ogni azione.
+- La prima volta una finestra spiega dove si trova ogni cosa.
+- **UI Legacy**: se preferisci l'interfaccia di prima, vai in Impostazioni › Aspetto e accendi «UI Legacy». La trovi anche nel menu Strumenti. Torna tutto com'era nella 1.6, con il menu a sinistra e i pulsanti di sempre. I dati non cambiano e puoi tornare alla nuova quando vuoi. Se la pagina non si vedesse bene, aggiungi `?ui=legacy` all'indirizzo di DuoFind (`?ui=nuova` per tornare indietro).
+- Spostamento di DuoFind: mentre aspetta che finisca la lettura dei profili, la finestra ha il tasto «Ferma il lavoro in corso». Il riquadro di avanzamento resta visibile anche sopra le finestre.
+- Pagina Vinted: l'icona dell'armadio collegato ha di nuovo la sua misura (prima poteva comparire enorme in fondo alla pagina).
+
 ## 1.6.3
 
 - **Sposta DuoFind in una cartella normale, con tutti i dati.** Se il browser non lascia aggiornare DuoFind («la cartella contiene file di sistema», succede quando lo installi trascinando lo zip nella pagina delle estensioni), vai in Impostazioni › Aggiornamenti › «Sposta DuoFind». Scegli per esempio Documenti: DuoFind ci crea la cartella DuoFind e ci copia se stesso e tutti i tuoi dati (annunci, foto e miniature, coppie, decisioni, profili, impostazioni; coda, armadio, archivio foto e impostazioni di CronoBridge).

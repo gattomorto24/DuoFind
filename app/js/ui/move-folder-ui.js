@@ -17,7 +17,7 @@ import { canPickFolder } from '../services/self-update.js';
 import {
   moveTarget, moveTo, NoFileList, readMoveIndex, importData, moveTotals, removeMoveFiles, MOVED_KEY, IMPORTING_KEY, GUIDE_FILE,
 } from '../services/move-folder.js';
-import { backgroundRunning } from './status-runner.js';
+import { backgroundRunning, stopBackground } from './status-runner.js';
 import { statusCheckRunning } from '../services/status-check.js';
 import { updateRunning } from '../services/auto-update.js';
 import { isRunning } from '../services/analysis.js';
@@ -47,8 +47,15 @@ async function waitIdle(show, maxMs = 15 * 60 * 1000) {
   while (await jobRunning()) {
     if (Date.now() - t0 > maxMs) throw new Error('DuoFind sta ancora leggendo i profili o confrontando gli annunci: riprova fra qualche minuto.');
     show({ phase: 'Aspetto che DuoFind finisca il lavoro in corso (lettura dei profili o confronto)…' });
+    // Il riquadro del lavoro in corso resta sotto questa finestra: il suo «Ferma» è qui.
+    const step = document.querySelector('#mv-step');
+    if (step && !document.querySelector('#mv-stop')) {
+      step.insertAdjacentHTML('afterend', `<button class="btn sm" id="mv-stop" style="margin:0 0 10px">${ICONS.x}Ferma il lavoro in corso</button>`);
+      document.querySelector('#mv-stop').addEventListener('click', (e) => { e.currentTarget.disabled = true; stopBackground(); });
+    }
     await sleep(2000);
   }
+  document.querySelector('#mv-stop')?.remove();
 }
 
 /** Stato del trasloco (solo nell'estensione). */

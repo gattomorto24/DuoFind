@@ -2,21 +2,84 @@
 // esportazioni, cancellazione) e, in "Avanzate", pesi, soglie e regole del
 // punteggio con l'apprendimento dalle decisioni.
 
-import { esc, ICONS, fmtNum, download, today, confirmDialog, guard, toast, openModal, modalHead, closeModal } from '../../lib/dom.js';
+import { esc, ICONS, fmtNum, confirmDialog, guard, toast } from '../../lib/dom.js';
 import { state } from '../../services/state.js';
 import * as repo from '../../db/repo.js';
 import { DEFAULT_SETTINGS, mergeSettings } from '../../engine/defaults.js';
 import { suggestWeights, MIN_DECISIONS } from '../../engine/learning.js';
-import { exportBackup, importBackup, listingsToCsv, listingsToJson } from '../../db/backup.js';
 import { profilesOf, missingProfiles } from '../../services/profile-sync.js';
-import { archiveStats, exportPhotosToFolder } from '../../services/photo-archive.js';
+import { archiveStats } from '../../services/photo-archive.js';
 import { inExtension } from '../../services/extension-client.js';
 import { openProfilesDialog } from '../profiles.js';
 import { updatePanelHtml, wireUpdatePanel } from '../update-ui.js';
+import { backupNow, restoreBackup, exportListings, copyPhotosToFolder, rehashAll, wipeAll } from '../data-actions.js';
+import { isModern, setUiLegacy } from '../ui-mode.js';
 
 const fmtMb = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace('.', ',')} GB` : `${Math.max(0, Math.round(b / 1048576))} MB`);
 const ENGINE_KEYS = ['weights', 'thresholds', 'penalties', 'caps', 'floors', 'image', 'candidates', 'oneToOne'];
 let advancedOpen = false;
+
+// Schede delle Impostazioni nell'interfaccia 2.0 (nella UI Legacy tutto in una pagina).
+export const SETTINGS_TABS = [
+  ['sync', 'zap', 'Aggiornamento automatico', true],
+  ['foto', 'image', 'Foto', true],
+  ['aspetto', 'layout', 'Aspetto', false],
+  ['dati', 'database', 'Dati e backup', false],
+  ['aggiornamenti', 'download', 'Aggiornamenti di DuoFind', false],
+  ['punteggio', 'sliders', 'Punteggio dei doppi', true],
+  ['info', 'info', 'Informazioni', false],
+];
+let tab = 'sync';
+
+/** Interruttore «UI Legacy» (c'è in tutte e due le interfacce). */
+function legacySwitch() {
+  const on = !!state.settings.uiLegacy;
+  return `<label class="switch-row" for="ui-legacy"><span><b>UI Legacy</b><small>${on ? 'Stai usando l\'interfaccia di prima (fino alla versione 1.6). Spegni per tornare a quella nuova.' : 'Torna all\'interfaccia di prima (fino alla versione 1.6), con il menu a sinistra e i pulsanti di sempre. I dati non cambiano.'}</small></span>
+    <input type="checkbox" class="switch" id="ui-legacy" role="switch" ${on ? 'checked' : ''}></label>`;
+}
+
+/** Comandi dei dati: riquadri con icona (2.0) o file di pulsanti (Legacy). */
+function dataHtml(decisions) {
+  const head = `<div class="panel-head"><div><h2>Dati</h2><p class="muted small">Tutto è in questo browser: ${fmtNum(state.listings.length)} annunci, ${fmtNum(state.matches.length)} coppie, ${fmtNum(decisions.length)} decisioni. Fai un backup ogni tanto.</p></div></div>`;
+  if (!isModern()) {
+    return `<section class="panel">${head}
+      <div class="toolbar" style="margin-bottom:8px">
+        <button class="btn" id="backup">${ICONS.download}Backup completo (JSON)</button>
+        <label class="check small"><input type="checkbox" id="backup-img" checked> con miniature</label>
+        <label class="btn">${ICONS.upload}Ripristina backup<input type="file" accept=".json,application/json" hidden id="restore"></label>
+      </div>
+      <div class="toolbar" style="margin-bottom:8px">
+        <button class="btn" id="exp-json">${ICONS.file}Esporta annunci (JSON)</button>
+        <button class="btn" id="exp-csv">${ICONS.file}Esporta annunci (CSV per Excel)</button>
+        <button class="btn" id="exp-dup">${ICONS.copy}Esporta solo i doppi (CSV)</button>
+      </div>
+      <div class="toolbar" style="margin-bottom:0">
+        <button class="btn" id="rehash">${ICONS.image}Rianalizza tutte le foto</button>
+        <button class="btn bad" id="wipe">${ICONS.trash}Elimina tutti i dati</button>
+      </div>
+    </section>`;
+  }
+  const tile = (id, icon, title, sub, extra = '') => `<button class="action-tile${extra}" id="${id}">${ICONS[icon]}<span><b>${title}</b><small>${sub}</small></span></button>`;
+  return `<section class="panel">${head}
+      <h3 class="h-sec">Backup</h3>
+      <div class="action-grid">
+        ${tile('backup', 'download', 'Backup completo', 'Un file JSON con annunci, coppie, decisioni e impostazioni')}
+        <label class="action-tile">${ICONS.upload}<span><b>Ripristina backup</b><small>Sostituisce i dati di questo browser con quelli del file</small></span><input type="file" accept=".json,application/json" hidden id="restore"></label>
+      </div>
+      <label class="check small" style="margin-top:10px"><input type="checkbox" id="backup-img" checked> Nel backup metti anche le miniature delle foto</label>
+      <h3 class="h-sec" style="margin-top:22px">Esporta</h3>
+      <div class="action-grid">
+        ${tile('exp-csv', 'file', 'Annunci per Excel', 'Tutti gli annunci in un file CSV')}
+        ${tile('exp-json', 'file', 'Annunci in JSON', 'Tutti gli annunci, per altri programmi')}
+        ${tile('exp-dup', 'copy', 'Solo i doppi', 'Gli oggetti che hai su eBay e su Vinted (CSV)')}
+      </div>
+      <h3 class="h-sec" style="margin-top:22px">Manutenzione</h3>
+      <div class="action-grid">
+        ${tile('rehash', 'image', 'Rianalizza tutte le foto', 'Ricalcola le impronte e rifà il confronto')}
+        ${tile('wipe', 'trash', 'Elimina tutti i dati', 'Cancella tutto da questo browser: non si può annullare', ' danger')}
+      </div>
+    </section>`;
+}
 
 function profilesSummary() {
   const p = profilesOf(state.settings);
@@ -30,12 +93,17 @@ function profilesSummary() {
 
 const num = (id, label, value, min, max, hint = '') => `<label class="field">${label}<input type="number" id="${id}" value="${value}" min="${min}" max="${max}" step="1">${hint ? `<span class="muted tiny">${hint}</span>` : ''}</label>`;
 
-export function renderSettings(main, ctx) {
+export function renderSettings(main, ctx, params = {}) {
   const s = state.settings;
   const w = s.weights;
   const decisions = [...state.decisions.values()];
-  main.innerHTML = `
-    <section class="panel">
+  const modern = isModern();
+  const tabs = SETTINGS_TABS.filter(([k]) => k !== 'aggiornamenti' || inExtension);
+  if (params.tab && tabs.some(([k]) => k === params.tab)) tab = params.tab;
+  // Nella 2.0 ogni gruppo è una scheda; nella UI Legacy resta tutto in fila come prima.
+  const sec = (key, html) => (modern ? `<div class="set-sec" data-sec="${key}" ${tab === key ? '' : 'hidden'}>${html}</div>` : html);
+  const body = `
+    ${sec('sync', `<section class="panel">
       <div class="panel-head"><div><h2>Aggiornamento automatico</h2><p class="muted small">Leggo i tuoi profili pubblici e apro la pagina di un annuncio solo quando serve. Nessuna password.</p></div>
         <button class="btn" id="edit-profiles">${ICONS.link}I tuoi profili</button></div>
       <p class="small" style="margin-top:0">${profilesSummary()}</p>
@@ -54,8 +122,8 @@ export function renderSettings(main, ctx) {
           ${num('sync-safety', 'Chiedi conferma se da togliere più del (%)', s.sync.safetyMax, 1, 100)}
         </div>
       </details>
-    </section>
-    <section class="panel">
+    </section>`)}
+    ${sec('foto', `<section class="panel">
       <div class="panel-head"><div><h2>Foto</h2><p class="muted small">Le foto mancanti (per esempio degli annunci dal CSV di eBay) le leggo dalle pagine e ne salvo una copia piccola sul computer.</p></div></div>
       <div class="check-list">
         <label class="check"><input type="checkbox" id="ph-collect" ${s.photos.collect ? 'checked' : ''}> Leggi le foto mancanti dalle pagine degli annunci</label>
@@ -72,8 +140,8 @@ export function renderSettings(main, ctx) {
       <div class="toolbar" style="margin-top:10px;margin-bottom:0">
         <button class="btn" id="ph-folder" ${'showDirectoryPicker' in window ? '' : 'disabled title="Il browser non permette di scegliere una cartella"'}>${ICONS.folder}Copia le foto in una cartella…</button>
       </div>
-    </section>
-    <details class="more" id="adv" ${advancedOpen ? 'open' : ''}><summary>Avanzate: come calcolo il punteggio</summary>
+    </section>`)}
+    ${sec('punteggio', `<details class="more" id="adv" ${advancedOpen || modern ? 'open' : ''}><summary>Avanzate: come calcolo il punteggio</summary>
     <section class="panel">
       <div class="panel-head"><div><h2>Pesi del punteggio</h2><p class="muted small">Importanza di ogni elemento nel punteggio 0–100. Se un elemento manca (es. descrizione), il suo peso viene ridistribuito sugli altri.</p></div></div>
       ${['photo', 'title', 'desc', 'price'].map((k) => `<div class="slider-row" style="margin-bottom:8px"><label for="w-${k}">${{ photo: 'Fotografie', title: 'Titolo', desc: 'Descrizione', price: 'Prezzo' }[k]}</label>
@@ -121,37 +189,35 @@ export function renderSettings(main, ctx) {
       <div id="learn-out"></div>
     </section>
     <div class="toolbar" style="margin:14px 0 0"><button class="btn" id="reset">${ICONS.undo}Valori predefiniti del punteggio</button></div>
-    </details>
-    <div class="save-bar"><button class="btn primary" id="save">${ICONS.check}Salva impostazioni</button><span class="muted small">Il tema si salva da solo.</span></div>
-    <section class="panel">
-      <div class="panel-head"><div><h2>Aspetto</h2></div></div>
+    </details>`)}
+    <div class="save-bar" ${modern && !tabs.find(([k]) => k === tab)?.[3] ? 'hidden' : ''}><button class="btn primary" id="save">${ICONS.check}Salva impostazioni</button><span class="muted small">${modern ? 'Vale per le schede Aggiornamento automatico, Foto e Punteggio.' : 'Il tema si salva da solo.'}</span></div>
+    ${sec('aspetto', `<section class="panel">
+      <div class="panel-head"><div><h2>Aspetto</h2>${modern ? '<p class="muted small">Si salva da solo.</p>' : ''}</div></div>
       <div class="seg" id="theme">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, l]) => `<button data-theme-opt="${k}" class="${(s.theme || 'auto') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    </section>
-    <section class="panel">
-      <div class="panel-head"><div><h2>Dati</h2><p class="muted small">Tutto è in questo browser: ${fmtNum(state.listings.length)} annunci, ${fmtNum(state.matches.length)} coppie, ${fmtNum(decisions.length)} decisioni. Fai un backup ogni tanto.</p></div></div>
-      <div class="toolbar" style="margin-bottom:8px">
-        <button class="btn" id="backup">${ICONS.download}Backup completo (JSON)</button>
-        <label class="check small"><input type="checkbox" id="backup-img" checked> con miniature</label>
-        <label class="btn">${ICONS.upload}Ripristina backup<input type="file" accept=".json,application/json" hidden id="restore"></label>
-      </div>
-      <div class="toolbar" style="margin-bottom:8px">
-        <button class="btn" id="exp-json">${ICONS.file}Esporta annunci (JSON)</button>
-        <button class="btn" id="exp-csv">${ICONS.file}Esporta annunci (CSV per Excel)</button>
-        <button class="btn" id="exp-dup">${ICONS.copy}Esporta solo i doppi (CSV)</button>
-      </div>
-      <div class="toolbar" style="margin-bottom:0">
-        <button class="btn" id="rehash">${ICONS.image}Rianalizza tutte le foto</button>
-        <button class="btn bad" id="wipe">${ICONS.trash}Elimina tutti i dati</button>
-      </div>
-    </section>
-    ${updatePanelHtml()}
-    <section class="panel">
+      ${legacySwitch()}
+    </section>`)}
+    ${sec('dati', dataHtml(decisions))}
+    ${sec('aggiornamenti', updatePanelHtml())}
+    ${sec('info', `<section class="panel">
       <div class="panel-head"><div><h2>Informazioni</h2></div></div>
       <p class="small">DuoFind — confronto locale degli annunci eBay e Vinted, con CronoBridge per pubblicare su Vinted. Nessun account, nessun server, nessun servizio a pagamento. Licenza MIT.</p>
       ${state.update?.repo ? `<p class="small">Versione <b>${esc(state.update.current)}</b> · <a href="https://github.com/${esc(state.update.repo)}" target="_blank" rel="noopener noreferrer">codice su GitHub</a> · <a href="https://github.com/${esc(state.update.repo)}/releases" target="_blank" rel="noopener noreferrer">tutte le versioni e le novità</a></p>` : ''}
       <p class="small muted">Contiene codice adattato da <a href="https://github.com/timithegamer/Resell-tracker" target="_blank" rel="noopener noreferrer">Resell Tracker</a> (MIT, © 2026 Timo Grohe). Dettagli in THIRD_PARTY_NOTICES.md.</p>
       <p class="small muted">Estensione: ${state.extension.available ? `collegata (${esc(state.extension.mode)}, v${esc(state.extension.version || '?')})` : 'non rilevata'}.</p>
-    </section>`;
+      <p class="small muted">Interfaccia: ${s.uiLegacy ? 'UI Legacy (quella di prima)' : 'nuova'} · si cambia in Aspetto. Se la pagina non si vedesse bene, apri DuoFind con <code>?ui=legacy</code> alla fine dell'indirizzo.</p>
+    </section>`)}`;
+
+  main.innerHTML = modern
+    ? `<div class="set-layout"><nav class="set-nav" aria-label="Gruppi di impostazioni">${tabs.map(([k, icon, label]) => `<button type="button" data-set-tab="${k}" class="${tab === k ? 'on' : ''}" aria-current="${tab === k ? 'page' : 'false'}">${ICONS[icon]}<span>${label}</span></button>`).join('')}</nav><div class="set-body">${body}</div></div>`
+    : body;
+  main.querySelectorAll('[data-set-tab]').forEach((b) => b.addEventListener('click', () => {
+    tab = b.dataset.setTab;
+    main.querySelectorAll('[data-set-tab]').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-current', x === b ? 'page' : 'false'); });
+    main.querySelectorAll('[data-sec]').forEach((x) => { x.hidden = x.dataset.sec !== tab; });
+    main.querySelector('.save-bar').hidden = !tabs.find(([k]) => k === tab)?.[3];
+    history.replaceState(null, '', `#/impostazioni?tab=${tab}`);
+  }));
+  main.querySelector('#ui-legacy').addEventListener('change', (e) => guard(() => setUiLegacy(e.target.checked)));
 
   wireUpdatePanel(main);
   const adv = main.querySelector('#adv');
@@ -212,7 +278,7 @@ export function renderSettings(main, ctx) {
       [{ label: 'Annulla', value: false }, { label: 'Ripristina', value: true, kind: 'primary' }]);
     if (!ok) return;
     await guard(async () => {
-      const keep = ['theme', 'statusCheck', 'profiles', 'sync', 'photos', 'autoAnalysis'];
+      const keep = ['theme', 'uiLegacy', 'statusCheck', 'profiles', 'sync', 'photos', 'autoAnalysis'];
       await repo.saveSettings({ ...structuredClone(DEFAULT_SETTINGS), ...Object.fromEntries(keep.map((k) => [k, state.settings[k]])) });
       await ctx.refresh();
       toast('Valori predefiniti ripristinati: rifaccio il confronto');
@@ -228,13 +294,7 @@ export function renderSettings(main, ctx) {
   navigator.storage?.estimate?.().then((e) => {
     if (e?.quota) space.textContent += ` Spazio usato da DuoFind in questo browser: ${fmtMb(e.usage || 0)} (disponibile fino a ${fmtMb(e.quota)}).`;
   }).catch(() => {});
-  main.querySelector('#ph-folder').addEventListener('click', () => guard(async () => {
-    if (!state.listings.some((l) => (l.photos || []).some((p) => p.fileId))) { toast('Nessuna foto salvata sul computer, per ora'); return; }
-    let dir;
-    try { dir = await window.showDirectoryPicker({ id: 'duofind-foto', mode: 'readwrite', startIn: 'pictures' }); } catch (e) { if (e.name === 'AbortError') return; throw e; }
-    const r = await ctx.withProgress('Copia delle foto nella cartella', (p) => exportPhotosToFolder(dir, state.listings, { onProgress: ({ done, total }) => p({ done, total, label: `${fmtNum(done)} di ${fmtNum(total)} annunci` }) }));
-    toast(`${fmtNum(r.files)} foto di ${fmtNum(r.listings)} annunci copiate nella cartella «${dir.name}»`, 'ok', 7000);
-  }));
+  main.querySelector('#ph-folder').addEventListener('click', () => guard(() => copyPhotosToFolder(ctx)));
   main.querySelector('#learn').addEventListener('click', () => {
     const r = suggestWeights(decisions);
     const out = main.querySelector('#learn-out');
@@ -255,52 +315,14 @@ export function renderSettings(main, ctx) {
     await ctx.refresh();
   })));
 
-  main.querySelector('#backup').addEventListener('click', () => guard(async () => {
-    const data = await ctx.withProgress('Preparazione backup', () => exportBackup({ includeImages: main.querySelector('#backup-img').checked }));
-    download(`duofind-backup-${today()}.json`, JSON.stringify(data), 'application/json');
-    toast('Backup scaricato', 'ok');
-  }));
+  main.querySelector('#backup').addEventListener('click', () => guard(() => backupNow(ctx, { includeImages: main.querySelector('#backup-img').checked })));
   main.querySelector('#restore').addEventListener('change', async (e) => {
     const file = e.target.files[0]; e.target.value = '';
-    if (!file) return;
-    const ok = await confirmDialog('Ripristinare il backup?', `Tutti i dati attuali di DuoFind in questo browser verranno <b>sostituiti</b> da quelli di “${esc(file.name)}”.`,
-      [{ label: 'Annulla', value: false }, { label: 'Ripristina', value: true, kind: 'bad' }]);
-    if (!ok) return;
-    await guard(async () => {
-      let json;
-      try { json = JSON.parse(await file.text()); } catch { throw new Error('Il file non è un JSON valido'); }
-      const r = await ctx.withProgress('Ripristino', () => importBackup(json));
-      toast(`Ripristinati ${fmtNum(r.listings)} annunci e ${fmtNum(r.images)} miniature`, 'ok');
-      await ctx.refresh();
-    });
+    await restoreBackup(file, ctx);
   });
-  const exportCtx = () => ({ matchOf: state.view.matchOf, reviewOf: state.view.reviewOf, byId: state.byId });
-  main.querySelector('#exp-json').addEventListener('click', () => download(`duofind-annunci-${today()}.json`, listingsToJson(state.listings, exportCtx()), 'application/json'));
-  main.querySelector('#exp-csv').addEventListener('click', () => download(`duofind-annunci-${today()}.csv`, listingsToCsv(state.listings, exportCtx()), 'text/csv;charset=utf-8'));
-  main.querySelector('#exp-dup').addEventListener('click', () => {
-    const ids = new Set(state.view.accepted.map((m) => m.aId));
-    const list = state.listings.filter((l) => ids.has(l.id));
-    if (!list.length) { toast('Nessun doppio da esportare'); return; }
-    download(`duofind-duplicati-${today()}.csv`, listingsToCsv(list, exportCtx()), 'text/csv;charset=utf-8');
-  });
-  main.querySelector('#rehash').addEventListener('click', async () => {
-    const ok = await confirmDialog('Rianalizzare tutte le foto?', 'Ricalcolo l\'impronta di tutte le foto e rifaccio il confronto. Le foto locali senza miniatura salvata richiedono di reimportare i file.',
-      [{ label: 'Annulla', value: false }, { label: 'Rianalizza', value: true, kind: 'primary' }]);
-    if (!ok) return;
-    await guard(async () => {
-      const all = await repo.getAllListings();
-      for (const l of all) { l.photos = (l.photos || []).map((p) => ({ ...p, h: null, err: null })); l.hashStatus = repo.hashStatusOf(l.photos); }
-      await repo.putMany('listings', all);
-      await ctx.refresh();
-      ctx.analyze();
-    });
-  });
-  main.querySelector('#wipe').addEventListener('click', () => {
-    const m = openModal(`${modalHead('Eliminare tutti i dati?')}<div class="modal-body"><p>Annunci, foto, corrispondenze, decisioni, impostazioni e storico verranno <b>eliminati definitivamente</b> da questo browser. L'operazione non si può annullare.</p>
-      <label class="field">Scrivi <code>ELIMINA</code> per confermare<input type="text" id="wipe-txt" autocomplete="off"></label></div>
-      <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn bad" id="wipe-go" disabled>Elimina tutto</button></div>`);
-    const inp = m.querySelector('#wipe-txt');
-    inp.addEventListener('input', () => { m.querySelector('#wipe-go').disabled = inp.value.trim() !== 'ELIMINA'; });
-    m.querySelector('#wipe-go').addEventListener('click', () => guard(async () => { await repo.clearAll(); closeModal(); toast('Tutti i dati sono stati eliminati'); await ctx.refresh(); }));
-  });
+  main.querySelector('#exp-json').addEventListener('click', () => exportListings('json'));
+  main.querySelector('#exp-csv').addEventListener('click', () => exportListings('csv'));
+  main.querySelector('#exp-dup').addEventListener('click', () => exportListings('dup'));
+  main.querySelector('#rehash').addEventListener('click', () => rehashAll(ctx));
+  main.querySelector('#wipe').addEventListener('click', () => wipeAll(ctx));
 }

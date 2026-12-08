@@ -26,7 +26,7 @@ const tile = (href, label, value, sub = '', dot = '') => `<a class="tile big" hr
 // ---------------------------------------------------------------- Riquadri principali
 
 // Foto ancora da leggere o da salvare: solo se l'aggiornamento automatico le porterà.
-function photoNote(a, auto) {
+export function photoNote(a, auto) {
   const p = state.settings.photos || {};
   if (!state.extension.available || !auto) return '';
   const parts = [p.collect !== false && a.toVisit ? `${fmtNum(a.toVisit)} annunci senza tutte le foto` : '', p.archive !== false && a.pending ? `${fmtNum(a.pending)} foto da salvare` : ''].filter(Boolean);
@@ -106,12 +106,12 @@ function analysisPanel() {
   </section>`;
 }
 
-function detailsHtml() {
+export function detailsHtml(summary = 'Dettagli') {
   const v = state.view;
   const t = state.settings.thresholds;
   const inReview = new Set(v.review.flatMap((m) => [m.aId, m.bId]));
   const reviewOnly = [...inReview].filter((id) => !v.matchOf.has(id)).length;
-  return `<details class="more" ${detailsOpen ? 'open' : ''}><summary>Dettagli</summary>
+  return `<details class="more" ${detailsOpen ? 'open' : ''}><summary>${summary}</summary>
     <div class="grid two">
       <section class="panel">
         <div class="panel-head"><div><h2>Dove sono i tuoi annunci</h2><p class="muted small">${fmtNum(v.ebay.length)} eBay · ${fmtNum(v.vinted.length)} Vinted · ${fmtNum(v.items)} oggetti diversi</p></div></div>
@@ -154,7 +154,7 @@ function drawHistogram(main) {
 
 // ---------------------------------------------------------------- Pagina
 
-function wire(main, ctx) {
+export function wire(main, ctx) {
   wireUpdateBanner(main);
   wireMoveBanner(main);
   main.querySelectorAll('[data-profiles]').forEach((b) => b.addEventListener('click', () => openProfilesDialog()));
