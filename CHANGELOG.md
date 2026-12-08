@@ -2,6 +2,10 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 1.5.1
+
+- Il tasto che installa la versione nuova ora si chiama «Installa aggiornamento» (nella Home: «Installa <versione>»), per non confonderlo con «Aggiorna ora», che rilegge i tuoi annunci.
+
 ## 1.5.0
 
 - **Aggiornamento con un tasto**: dopo averlo attivato una volta («Attiva aggiornamenti con un tasto.cmd»), «Aggiorna ora» scarica la versione nuova da GitHub, la installa nella stessa cartella e riavvia DuoFind da solo. I dati restano.

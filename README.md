@@ -15,7 +15,7 @@ Le istruzioni complete sono in `LEGGIMI.txt`, dentro lo zip (sorgente: [`tools/L
 
 ## Aggiornamenti
 
-DuoFind controlla due volte al giorno l'ultima release di questo repository. Quando ce n'è una nuova, la Home mostra **Aggiorna ora**: DuoFind scarica lo zip della release, controlla che sia DuoFind, salva una copia dei file vecchi, copia i file nuovi **nella stessa cartella** e si riavvia da solo.
+DuoFind controlla due volte al giorno l'ultima release di questo repository. Quando ce n'è una nuova, la Home mostra **Installa &lt;versione&gt;**: DuoFind scarica lo zip della release, controlla che sia DuoFind, salva una copia dei file vecchi, copia i file nuovi **nella stessa cartella** e si riavvia da solo.
 
 Le estensioni «non pacchettizzate» non possono riscrivere i propri file. Per questo, la prima volta, `Attiva aggiornamenti con un tasto.cmd` registra per il tuo utente Windows un piccolo programma ([`tools/updater/host.ps1`](tools/updater/host.ps1)) come *host nativo* di Chrome ed Edge:
 

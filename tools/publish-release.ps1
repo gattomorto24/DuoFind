@@ -9,7 +9,7 @@
 #   3. crea dist\DuoFind-estensione-<versione>.zip;
 #   4. crea il tag v<versione>, lo invia a GitHub e pubblica la release con lo zip.
 # Da quel momento DuoFind, sui computer dove è installato, vede la versione
-# nuova e la installa con «Aggiorna ora».
+# nuova e la installa con «Installa aggiornamento».
 # Serve GitHub CLI (gh) già collegato all'account: gh auth login
 param([switch]$DryRun)
 $ErrorActionPreference = 'Stop'

@@ -6,7 +6,7 @@
 #   1. copia il piccolo programma di aggiornamento in %LOCALAPPDATA%\DuoFind\updater;
 #   2. lo registra in Chrome e in Edge come "host nativo" com.duofind.updater,
 #      utilizzabile SOLO dall'estensione DuoFind caricata da questa cartella;
-#   3. da quel momento, in DuoFind il tasto "Aggiorna ora" scarica la versione
+#   3. da quel momento, in DuoFind il tasto "Installa aggiornamento" scarica la versione
 #      nuova da GitHub, la installa in questa cartella e riavvia DuoFind.
 # Per disattivare:  powershell -ExecutionPolicy Bypass -File attiva-aggiornamenti.ps1 -Remove
 param(
@@ -81,4 +81,4 @@ Say "Cartella di DuoFind: $root"
 Say "ID dell'estensione:  $ExtensionId"
 Say 'In DuoFind (Impostazioni > Aggiornamenti) controlla che l''ID sia lo stesso: se il browser ne mostra un altro,'
 Say 'avvia di nuovo questo script con:  -ExtensionId <ID mostrato dal browser>'
-Say 'Ora in DuoFind premi "Aggiorna ora" quando c''e'' una versione nuova: fa tutto da solo.'
+Say 'Ora in DuoFind premi "Installa aggiornamento" quando c''e'' una versione nuova: fa tutto da solo.'

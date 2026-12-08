@@ -1,7 +1,7 @@
 ﻿# Aggiorna DuoFind nella STESSA cartella, senza perdere i dati.
 #
 # Nello zip dell'estensione si chiama "aggiorna.ps1". Si avvia:
-#   - con il tasto "Aggiorna ora" di DuoFind (dopo "Attiva aggiornamenti con
+#   - con il tasto "Installa aggiornamento" di DuoFind (dopo "Attiva aggiornamenti con
 #     un tasto.cmd"): lo esegue l'host nativo con -Json, senza finestre;
 #   - oppure a mano, con un doppio clic su "Aggiorna DuoFind.cmd".
 # Cosa fa:

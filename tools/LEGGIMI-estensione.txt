@@ -35,7 +35,7 @@ Aggiornamento con un tasto (consigliato):
    "Attiva aggiornamenti con un tasto.cmd". Registra per il tuo utente
    Windows un piccolo programma (in %LOCALAPPDATA%\DuoFind\updater) che solo
    DuoFind può usare. Non servono permessi di amministratore.
-2. Da quel momento, quando c'è una versione nuova premi "Aggiorna ora":
+2. Da quel momento, quando c'è una versione nuova premi "Installa aggiornamento":
    DuoFind la scarica da GitHub, controlla che sia davvero DuoFind, salva
    una copia dei file vecchi in %LOCALAPPDATA%\DuoFind\backup, copia i file
    nuovi in questa cartella e si riavvia da solo.

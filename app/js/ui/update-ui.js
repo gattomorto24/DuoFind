@@ -1,6 +1,6 @@
 // Aggiornamenti di DuoFind: avviso nella Home, riquadro nelle Impostazioni.
 // Il controllo lo fa il service worker (release di GitHub). Con
-// l'aggiornamento con un tasto attivo, «Aggiorna ora» scarica la versione
+// l'aggiornamento con un tasto attivo, «Installa aggiornamento» scarica la versione
 // nuova, la installa nella stessa cartella e riavvia DuoFind: i dati restano
 // perché cartella e ID dell'estensione non cambiano.
 
@@ -45,7 +45,7 @@ export function openUpdateHelp(problem = '') {
       <ol class="small" style="padding-left:18px;margin:0">
         <li>Apri la cartella dove hai estratto DuoFind (quella con <code>manifest.json</code>).</li>
         <li>Fai doppio clic su <b>${ACTIVATE_CMD}</b>. Registra per il tuo utente Windows un piccolo programma che solo DuoFind può usare, per scaricare la release da GitHub e copiarla in quella cartella.</li>
-        <li>Torna qui e premi <b>Aggiorna ora</b>: da quel momento fa tutto da solo, riavvio compreso.</li>
+        <li>Torna qui e premi <b>Installa aggiornamento</b>: da quel momento fa tutto da solo, riavvio compreso.</li>
       </ol>
       <p class="small muted" style="margin:6px 0 0">ID di questa estensione: <code>${esc(u.extensionId || '?')}</code> (lo script lo calcola dalla cartella e lo mostra: devono coincidere).</p>
       <details class="more" style="margin-top:10px"><summary>Aggiornare a mano</summary>
@@ -60,7 +60,7 @@ export function openUpdateHelp(problem = '') {
     <div class="modal-foot">${u.info?.pageUrl ? `<a class="btn" href="${esc(u.info.pageUrl)}" target="_blank" rel="noopener noreferrer">${ICONS.link}Pagina della release</a>` : ''}
       <button class="btn" data-close>Chiudi</button>
       <button class="btn" id="upd-restart">${ICONS.undo}Riavvia</button>
-      <button class="btn primary" id="upd-run">${ICONS.download}Aggiorna ora</button></div>`);
+      <button class="btn primary" id="upd-run">${ICONS.download}Installa aggiornamento</button></div>`);
   m.querySelector('#upd-restart').addEventListener('click', () => guard(async () => {
     await loadUpdateState();
     if (!state.update?.restartNeeded) { toast('I file nella cartella sono ancora quelli della versione in uso', 'err', 7000); return; }
@@ -77,7 +77,7 @@ async function restart() {
   setTimeout(() => location.reload(), 4000);
 }
 
-/** «Aggiorna ora»: scarica, installa nella stessa cartella, riavvia. */
+/** «Installa aggiornamento»: scarica, installa nella stessa cartella, riavvia. */
 export async function runUpdate() {
   if (busy) return;
   busy = true;
@@ -116,7 +116,7 @@ export function updateBanner() {
   }
   if (u.info?.newer) {
     return `<div class="banner info" data-update-banner>${ICONS.info}<div class="grow"><b>Nuova versione: DuoFind ${esc(u.info.version)}</b> (hai la ${esc(u.current)}). Si aggiorna senza perdere i dati.</div>
-      <button class="btn ghost sm" data-upd-help>Novità</button><button class="btn primary sm" data-upd-run>${ICONS.download}Aggiorna ora</button></div>`;
+      <button class="btn ghost sm" data-upd-help>Novità</button><button class="btn primary sm" data-upd-run>${ICONS.download}Installa ${esc(u.info.version)}</button></div>`;
   }
   return '';
 }
@@ -162,7 +162,7 @@ export async function wireUpdatePanel(root) {
         <input type="text" id="upd-repo" value="${esc(u.repo || '')}" placeholder="es. mario/duofind" autocomplete="off" spellcheck="false">
         <span class="muted tiny">${u.repoFromFile ? 'Preso da update.json nella cartella dell\'estensione.' : 'Il repository deve essere pubblico; ogni release deve avere allegato lo zip DuoFind-estensione-&lt;versione&gt;.zip.'}</span></label>
       <div class="toolbar" style="margin:10px 0 0">
-        ${u.restartNeeded ? `<button class="btn primary" id="upd-restart-now">${ICONS.undo}Riavvia</button>` : `<button class="btn ${u.info?.newer ? 'primary' : ''}" id="upd-run-now" ${u.info?.newer ? '' : 'disabled'}>${ICONS.download}Aggiorna ora</button>`}
+        ${u.restartNeeded ? `<button class="btn primary" id="upd-restart-now">${ICONS.undo}Riavvia</button>` : `<button class="btn ${u.info?.newer ? 'primary' : ''}" id="upd-run-now" ${u.info?.newer ? '' : 'disabled'}>${ICONS.download}Installa aggiornamento</button>`}
         <button class="btn" id="upd-check" ${u.repo ? '' : 'disabled'}>${ICONS.play}Controlla ora</button>
         <button class="btn" id="upd-save">${ICONS.check}Salva repository</button>
         <button class="btn ghost" id="upd-how">${ICONS.info}Aiuto</button>
