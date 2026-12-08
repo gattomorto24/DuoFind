@@ -1,18 +1,15 @@
-// «Da cancellare»: oggetti venduti (o chiusi) da una parte e ancora in vendita
-// dall'altra, perché tu possa cancellarli e non vendere due volte la stessa
-// cosa.
-//
-// Contano solo gli annunci che DuoFind ha abbinato fra eBay e Vinted:
-//  - su Vinted: il doppio eBay è venduto, terminato, rimosso o esaurito e
-//    l'annuncio Vinted è ancora online -> da cancellare su Vinted;
-//  - su eBay: il doppio Vinted è venduto (o non c'è più) e l'inserzione eBay
-//    è ancora in vendita -> da cancellare su eBay.
-// Gli annunci che hai solo su Vinted o solo su eBay non compaiono mai: possono
-// stare su una sola piattaforma per tua scelta.
-//
-// «Da confermare»: l'abbinamento è solo possibile, oppure il doppio Vinted è
-// sparito senza risultare venduto. La cancellazione la fai tu; DuoFind apre la
-// pagina e poi ricontrolla che l'annuncio non ci sia più.
+// «Da cancellare»: quello che in questo momento c'è da una parte e non
+// dall'altra (dalla 2.0.1). Due elenchi:
+//  - da cancellare su Vinted: annunci in vendita su Vinted che su eBay non ci
+//    sono (più);
+//  - da cancellare su eBay: annunci in vendita su eBay che su Vinted non ci
+//    sono (più).
+// DuoFind non deve trovare i venduti: gli basta sapere cosa c'era. Se un
+// annuncio che conosceva non compare più nel profilo, il suo stato diventa
+// «Forse venduto» (vedi profile-sync.js) e il suo doppio dall'altra parte
+// finisce qui, in cima. Sotto, gli annunci per cui dall'altra parte non c'è
+// mai stato un annuncio uguale. «Tieni» li toglie dall'elenco.
+// La cancellazione la fai tu; DuoFind apre la pagina e poi ricontrolla.
 
 import { FINAL_STATES } from './listing-status.js';
 
@@ -20,9 +17,10 @@ export const FRESH_HOURS = 24;
 const HOUR = 3600 * 1000;
 
 // Stati per cui l'oggetto non è più in vendita su quella piattaforma.
+// «missing»: era nel profilo e all'ultima lettura completa non c'era più.
 export const GONE = {
-  ebay: new Set(['sold', 'ended', 'removed', 'outofstock']),
-  vinted: FINAL_STATES, // venduto, chiuso, rimosso
+  ebay: new Set(['sold', 'ended', 'removed', 'outofstock', 'missing']),
+  vinted: new Set([...FINAL_STATES, 'missing']), // venduto, chiuso, rimosso, sparito
 };
 
 export const PLATFORM = { ebay: 'eBay', vinted: 'Vinted' };
@@ -31,8 +29,12 @@ const otherPf = (p) => (p === 'ebay' ? 'vinted' : 'ebay');
 export const REASONS = {
   'ebay-sold': { label: 'Venduto su eBay', hint: 'Il doppio su eBay risulta venduto' },
   'ebay-closed': { label: 'Chiuso su eBay', hint: 'Il doppio su eBay risulta terminato, rimosso o esaurito' },
+  'ebay-missing': { label: 'Sparito da eBay', hint: 'Il doppio su eBay non c\'è più nel tuo profilo: probabilmente venduto o mancante' },
   'vinted-sold': { label: 'Venduto su Vinted', hint: 'Il doppio su Vinted risulta venduto' },
   'vinted-closed': { label: 'Non più su Vinted', hint: 'Il doppio su Vinted non c\'è più' },
+  'vinted-missing': { label: 'Sparito da Vinted', hint: 'Il doppio su Vinted non c\'è più nel tuo profilo: probabilmente venduto o mancante' },
+  'not-on-ebay': { label: 'Non è su eBay', hint: 'Su eBay non c\'è un annuncio uguale' },
+  'not-on-vinted': { label: 'Non è su Vinted', hint: 'Su Vinted non c\'è un annuncio uguale' },
 };
 
 /** Annuncio ancora in vendita (o non ancora verificato) sulla sua piattaforma. */
@@ -43,21 +45,26 @@ const twinOf = (m, id) => (m.aId === id ? m.bId : m.aId);
 
 function reasonFor(closed) {
   const a = closed.availability || {};
+  const p = closed.platform;
+  if (a.state === 'missing') return `${p}-missing`;
   const sold = a.state === 'sold' || a.previous === 'sold';
-  if (closed.platform === 'ebay') return sold ? 'ebay-sold' : 'ebay-closed';
-  return sold ? 'vinted-sold' : 'vinted-closed';
+  return sold ? `${p}-sold` : `${p}-closed`;
 }
 
 /**
  * Annunci da cancellare, su Vinted e su eBay.
  * @param {{listings: object[], view: {matchOf: Map, reviewOf: Map}, keep?: Set<string>, now?: number, hours?: number}} p
- * @returns {{items: object[], verify: object[], kept: object[], sure: number, vinted: number, ebay: number}}
- *   items: da cancellare ({listing, on, twin, reason, sure, why, since}), «on» è la piattaforma dove cancellarlo;
+ * @returns {{items: object[], verify: object[], kept: object[], sure: number, vinted: number, ebay: number, gone: number, only: number}}
+ *   items: da cancellare ({listing, on, twin, reason, kind, sure, why, since}); «on» è la piattaforma dove cancellarlo,
+ *     kind «gone» se il doppio dall'altra parte non c'è più, «only» se dall'altra parte non c'è mai stato;
  *   verify: doppi di annunci ancora in vendita, verificati più di `hours` ore fa (o mai);
- *   kept: annunci che hai deciso di tenere ({listing, twin, reason}).
+ *   kept: annunci che hai deciso di tenere ({listing, twin, reason, kind}).
  */
 export function toDelete({ listings, view, keep = new Set(), now = Date.now(), hours = FRESH_HOURS }) {
   const byId = new Map(listings.map((l) => [l.id, l]));
+  // Solo se dell'altra piattaforma DuoFind conosce almeno un annuncio.
+  const known = { ebay: false, vinted: false };
+  for (const l of listings) if (l.platform in known) known[l.platform] = true;
   const stale = (x) => {
     const a = x.availability || {};
     return !a.checkedAt || now - time(a.checkedAt) >= hours * HOUR || a.state === 'unknown';
@@ -66,35 +73,49 @@ export function toDelete({ listings, view, keep = new Set(), now = Date.now(), h
   const seenVerify = new Set();
   for (const l of listings) {
     if (!isLive(l)) continue;
+    const other = otherPf(l.platform);
+    if (!known[other]) continue;
     const accepted = view.matchOf?.get(l.id);
     const m = accepted || view.reviewOf?.get(l.id);
-    if (!m) continue; // solo su una piattaforma: non riguarda questo elenco
-    const twin = byId.get(twinOf(m, l.id));
-    if (!twin || twin.platform !== otherPf(l.platform)) continue;
+    let twin = m ? byId.get(twinOf(m, l.id)) : null;
+    if (twin && twin.platform !== other) twin = null;
     // Un possibile doppio che ha già un suo doppio certo non c'entra.
-    if (!accepted && view.matchOf?.has(twin.id)) continue;
-    if (!GONE[twin.platform].has(twin.availability?.state)) {
+    if (twin && !accepted && view.matchOf?.has(twin.id)) twin = null;
+    if (twin && isLive(twin)) {
       if (accepted && stale(twin) && !seenVerify.has(twin.id)) { seenVerify.add(twin.id); verify.push(twin); }
-      continue;
+      continue; // c'è da tutte e due le parti
     }
-    const reason = reasonFor(twin);
-    if (keep.has(l.id)) { kept.push({ listing: l, twin, reason }); continue; }
-    const why = !accepted ? `Abbinamento con ${PLATFORM[twin.platform]} solo possibile: conferma in «Da controllare» che sia lo stesso oggetto`
-      : reason === 'vinted-closed' ? 'Su Vinted non c\'è più ma non risulta venduto: controlla prima di cancellarlo da eBay' : '';
-    items.push({ listing: l, on: l.platform, twin, reason, sure: !why, why, since: twin.availability?.since || twin.availability?.checkedAt || null });
+    const kind = twin ? 'gone' : 'only';
+    const reason = twin ? reasonFor(twin) : `not-on-${other}`;
+    if (keep.has(l.id)) { kept.push({ listing: l, twin, reason, kind }); continue; }
+    let why = '';
+    if (!twin) {
+      why = l.platform === 'ebay'
+        ? 'Su Vinted non c\'è un annuncio uguale: se l\'hai venduto su Vinted cancellalo da eBay; se vuoi venderlo anche su Vinted usa «Prepara da eBay»; se deve restare solo su eBay premi «Tieni».'
+        : 'Su eBay non c\'è un annuncio uguale: se l\'hai venduto su eBay cancellalo da Vinted; se deve restare solo su Vinted premi «Tieni».';
+    } else if (!accepted) {
+      why = `Abbinamento con ${PLATFORM[twin.platform]} solo possibile: conferma in «Da controllare» che sia lo stesso oggetto`;
+    } else if (reason.endsWith('-missing')) {
+      why = `Su ${PLATFORM[twin.platform]} non c'è più: probabilmente venduto. Se invece è un errore di lettura, controlla il tuo profilo ${PLATFORM[twin.platform]}.`;
+    } else if (reason === 'vinted-closed') {
+      why = 'Su Vinted non c\'è più ma non risulta venduto: controlla prima di cancellarlo da eBay';
+    }
+    const since = twin ? (twin.availability?.since || twin.availability?.checkedAt || null) : null;
+    items.push({ listing: l, on: l.platform, twin, reason, kind, sure: !!twin && !!accepted && (!why || reason.endsWith('-missing')), why, since });
   }
-  // Prima i sicuri, poi Vinted, poi i venduti, poi per titolo.
-  const rank = { 'ebay-sold': 0, 'ebay-closed': 1, 'vinted-sold': 0, 'vinted-closed': 1 };
-  items.sort((a, b) => (b.sure - a.sure) || ((a.on === 'ebay') - (b.on === 'ebay')) || (rank[a.reason] - rank[b.reason])
-    || String(a.listing.title || '').localeCompare(String(b.listing.title || ''), 'it'));
+  // Prima Vinted, prima i doppi spariti, prima i venduti, poi per titolo.
+  const rank = (r) => (r.endsWith('-sold') ? 0 : r.endsWith('-missing') ? 1 : r.endsWith('-closed') ? 2 : 3);
+  items.sort((a, b) => ((a.on === 'ebay') - (b.on === 'ebay')) || ((a.kind === 'only') - (b.kind === 'only')) || (b.sure - a.sure)
+    || (rank(a.reason) - rank(b.reason)) || String(a.listing.title || '').localeCompare(String(b.listing.title || ''), 'it'));
   return {
     items, verify, kept,
     sure: items.filter((x) => x.sure).length,
     vinted: items.filter((x) => x.on === 'vinted').length,
     ebay: items.filter((x) => x.on === 'ebay').length,
+    gone: items.filter((x) => x.kind === 'gone').length,
+    only: items.filter((x) => x.kind === 'only').length,
   };
 }
-
 /** Lo stesso calcolo dell'app (state.js), partendo dai dati dell'archivio: serve all'estensione. */
 export function toDeleteFromData({ listings, matches, thresholds, keep = [], now = Date.now() }) {
   const ids = new Set(listings.map((l) => l.id));

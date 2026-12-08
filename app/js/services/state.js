@@ -92,7 +92,7 @@ export function derive() {
   }
   const closedOnOneSideIds = new Set(closedOnOneSide.map((x) => x.open.id));
 
-  // Venduti da una parte e ancora in vendita dall'altra: da cancellare.
+  // In vendita da una parte e non dall'altra: da cancellare (to-delete.js).
   const profiles = profilesOf(state.settings);
   const fresh = Object.fromEntries(['ebay', 'vinted'].map((p) => [p, readFreshness({
     platform: p, lastCompleteRead: state.lastCompleteRead, hasProfile: profiles[p].length > 0, lastImportAt: lastImportAt(state.imports, p),

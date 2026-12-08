@@ -29,7 +29,7 @@ export const SECTIONS = [
 /** Titolo della scheda e riga sotto il titolo, per ogni pagina. */
 export const PAGES = {
   dashboard: { tab: 'Home', sub: 'Cosa fare adesso e come stanno i tuoi annunci' },
-  'da-cancellare': { tab: 'Da cancellare', sub: 'Venduti da una parte e ancora in vendita dall\'altra: cancellali dove sono ancora online' },
+  'da-cancellare': { tab: 'Da cancellare', sub: 'In vendita da una parte e non dall\'altra: cancellali dove sono ancora online' },
   verificare: { tab: 'Da controllare', sub: 'Potrebbero essere lo stesso oggetto: guarda le foto e decidi tu' },
   annunci: { tab: 'Tutti', sub: 'Tutti i tuoi annunci eBay e Vinted, con filtri e ricerca' },
   duplicati: { tab: 'Doppi', sub: 'Lo stesso oggetto su eBay e su Vinted' },

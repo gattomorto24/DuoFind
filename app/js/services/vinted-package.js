@@ -80,7 +80,7 @@ export function queueItemFromListing(l, now = new Date().toISOString()) {
 }
 
 /** Annuncio non più in vendita su eBay (venduto, terminato, rimosso). */
-export const isClosed = (l) => FINAL_STATES.has(l.availability?.state);
+export const isClosed = (l) => FINAL_STATES.has(l.availability?.state) || l.availability?.state === 'missing';
 
 /**
  * Annunci che si possono proporre per Vinted: eBay, non abbinati a un annuncio

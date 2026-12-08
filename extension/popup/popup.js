@@ -42,15 +42,14 @@ async function loadStatus() {
     $('#last').textContent = s.lastUpdate ? `Aggiornato ${rel(s.lastUpdate)} · si aggiorna da solo` : 'Si aggiorna da solo';
     $('#v-pending').textContent = s.vintedPending;
     $('#v-publish').disabled = !s.vintedPending;
-    // Venduti da una parte e ancora in vendita dall'altra.
+    // In vendita da una parte e non dall'altra.
     const del = s.toDelete;
     $('#del').hidden = !del?.total;
     if (del?.total) {
       $('#del-n').textContent = del.total;
       $('#del-text').textContent = del.total === 1 ? 'annuncio da cancellare' : 'annunci da cancellare';
       const where = [del.vinted ? `${del.vinted} su Vinted` : '', del.ebay ? `${del.ebay} su eBay` : ''].filter(Boolean).join(' · ');
-      const unsure = del.total - del.sure;
-      $('#del-sub').textContent = `${where}: venduti da una parte, ancora in vendita dall'altra${unsure ? ` · ${unsure} da confermare` : ''}.`;
+      $('#del-sub').textContent = `${where}: in vendita da una parte e non dall'altra${del.gone ? ` · ${del.gone} con il doppio sparito o venduto` : ''}.`;
     }
   } catch (e) {
     $('#last').innerHTML = `<span class="pill err">Errore</span> ${esc(e.message)}`;

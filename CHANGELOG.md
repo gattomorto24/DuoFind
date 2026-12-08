@@ -2,6 +2,17 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.0.1
+
+- **«Da cancellare» ora guarda cosa c'è adesso da una parte e non dall'altra**, invece di cercare i venduti. Prima l'elenco poteva restare vuoto anche quando non doveva.
+- Due elenchi: **Da cancellare su Vinted** (in vendita su Vinted ma non su eBay) e **Da cancellare su eBay** (in vendita su eBay ma non su Vinted).
+- In cima a ogni elenco ci sono gli annunci che c'erano anche dall'altra parte e lì sono spariti o venduti. Sotto ci sono quelli che dall'altra parte non ci sono mai stati.
+- **Spunte per escludere**: gli annunci che vendi solo su Vinted (o solo su eBay) si spuntano uno per uno, o tutti insieme con «Seleziona tutti». Poi premi «Escludi, solo su Vinted»: non compaiono più. Li ritrovi in «Tenuti» e puoi rimetterli nell'elenco quando vuoi.
+- **DuoFind ricorda gli annunci che ha visto nei tuoi profili.** Se a un aggiornamento un annuncio non c'è più, il suo stato passa da «Attivo» a **«Forse venduto»** (probabilmente venduto o mancante). Se poi la pagina dell'annuncio dice di più (venduto, rimosso, ancora in vendita), DuoFind lo aggiorna. Se non dice nulla, resta «Forse venduto».
+- Gli annunci «Forse venduto» restano in memoria per 30 giorni, o finché il loro doppio è in vendita. In Annunci c'è il filtro «Online: forse venduti».
+- Un annuncio eBay «Forse venduto» non viene proposto per Vinted.
+- Impostazioni › Aggiornamenti: l'icona del messaggio d'errore ha di nuovo la sua misura.
+
 ## 2.0.0
 
 - **Interfaccia tutta nuova.** A sinistra una barra scura con le sezioni principali: Home, Da fare, Annunci, Vinted, e in basso Importa e Impostazioni. Sulla finestra stretta la barra va in fondo allo schermo.

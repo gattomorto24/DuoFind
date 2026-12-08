@@ -194,6 +194,16 @@ const detailFor = (platform, state, labels) => {
   return `${NAME[platform]}: in vendita nel profilo ${where}`;
 };
 
+// Già «Forse venduto» (resta la data di quando è sparito), oppure trovato
+// nascosto o esaurito dalla pagina dell'annuncio.
+const markedMissingBefore = (l) => {
+  const a = l.availability || {};
+  if (a.state === 'missing') return true;
+  if ((a.state === 'hidden' || a.state === 'outofstock') && a.method !== 'profile') return true;
+  // La pagina dell'annuncio l'ha trovato in vendita nelle ultime 24 ore.
+  return a.state === 'active' && a.method === 'page' && Date.now() - (Date.parse(a.checkedAt || '') || 0) < 24 * 3600 * 1000;
+};
+
 /**
  * Legge i profili configurati e aggiorna l'archivio.
  * @returns {Promise<{at: string, platforms: object, missing: object[], stops: object}>}
@@ -259,6 +269,13 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
       const missing = listings.filter((l) => l.platform === platform && checkTarget(l) && !seen.has(l.id) && !FINAL_STATES.has(l.availability?.state));
       res.missing = missing.length;
       report.missing.push(...missing);
+      // DuoFind sa che c'erano: ora sono «Forse venduto» finché la pagina
+      // dell'annuncio non dice di più. Non quelli che la pagina ha già
+      // trovato nascosti o esauriti (nel profilo pubblico non compaiono).
+      await repo.setAvailability(missing.filter((l) => !markedMissingBefore(l)).map((l) => [l.id, {
+        state: 'missing', detail: `Non c'è più nel profilo ${labels.join(', ')}: probabilmente venduto o mancante`,
+        checkedAt: now, method: 'profile-missing', evidence: ['elenco del profilo letto per intero'],
+      }]), { notify: false });
     }
     report.platforms[platform] = res;
   }
@@ -282,6 +299,8 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
  * Controllo di sicurezza: se per una piattaforma gli annunci da eliminare
  * superano la quota impostata, l'eliminazione aspetta una conferma.
  */
+const MISSING_KEEP_DAYS = 30;
+
 export function closedToDelete({ listings, matches, settings, force = false }) {
   const t = settings.thresholds;
   const twin = new Map();
@@ -291,10 +310,14 @@ export function closedToDelete({ listings, matches, settings, force = false }) {
   }
   const byId = new Map(listings.map((l) => [l.id, l]));
   const candidates = []; const kept = [];
+  const old = (l) => Date.now() - (Date.parse(l.availability?.since || l.availability?.checkedAt || '') || Date.now()) > MISSING_KEEP_DAYS * 86400000;
+  const gone = (x) => FINAL_STATES.has(x?.availability?.state) || x?.availability?.state === 'missing';
   for (const l of listings) {
-    if (!FINAL_STATES.has(l.availability?.state)) continue;
+    const st = l.availability?.state;
+    // «Forse venduto»: resta in memoria per un po' (serve a «Da cancellare»).
+    if (!FINAL_STATES.has(st) && !(st === 'missing' && old(l))) continue;
     const other = byId.get(twin.get(l.id));
-    if (other && !FINAL_STATES.has(other.availability?.state)) kept.push(l);
+    if (other && !gone(other)) kept.push(l);
     else candidates.push(l);
   }
   const pct = Math.max(1, Number(settings?.sync?.safetyMax) || 20);

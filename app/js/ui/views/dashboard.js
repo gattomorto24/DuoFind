@@ -16,7 +16,7 @@ import { packageCandidates } from '../../services/vinted-package.js';
 import { openVintedPackage, publishOnVinted, openQueue } from '../vinted-package-ui.js';
 import { cleanupHomeCard } from './cleanup.js';
 
-const AV_ROWS = ['active', 'reserved', 'hidden', 'outofstock', 'sold', 'ended', 'removed', 'unknown', 'unchecked'];
+const AV_ROWS = ['active', 'reserved', 'hidden', 'outofstock', 'missing', 'sold', 'ended', 'removed', 'unknown', 'unchecked'];
 let detailsOpen = false; // il riquadro "Dettagli" resta aperto tra un aggiornamento e l'altro
 
 const tile = (href, label, value, sub = '', dot = '') => `<a class="tile big" href="${href}">

@@ -193,6 +193,12 @@ describe('Profili: sincronizzazione dell\'archivio', async (it) => {
     assert.equal(r.platforms.ebay.missing, 1);
     assert.equal(r.platforms.vinted.added, 1);
     assert.deepEqual(r.missing.map((l) => l.id).sort(), ['ebay:300000000099', 'vinted:5000009'], 'non quello già venduto');
+    const gone = await repo.getListing('ebay:300000000099');
+    assert.equal(gone.availability.state, 'missing', 'sparito dal profilo: «Forse venduto»');
+    assert.equal(gone.availability.method, 'profile-missing');
+    assert.equal(gone.availability.previous, 'active');
+    assert.equal((await repo.getListing('vinted:5000009')).availability.state, 'missing');
+    assert.equal(r.missing.find((l) => l.id === 'ebay:300000000099').availability.method, 'profile', 'la verifica della pagina parte subito');
     const e1 = await repo.getListing('ebay:300000000001');
     assert.equal(e1.photos.length, 2, 'foto già note conservate');
     assert.equal(e1.availability.state, 'active');
@@ -258,6 +264,22 @@ describe('Profili: pulizia degli annunci chiusi', async (it) => {
     assert.deepEqual(c.kept.map((l) => l.id), ['ebay:1'], 'il gemello Vinted è ancora in vendita');
     assert.deepEqual(c.del.map((l) => l.id).sort(), ['ebay:2', 'ebay:3', 'ebay:4', 'vinted:12']);
     assert.deepEqual(c.held, {});
+  });
+
+  it('«Forse venduto»: resta in memoria 30 giorni, il doppio in vendita lo tiene', () => {
+    const miss = (days) => ({ availability: { state: 'missing', checkedAt: hoursAgo(days * 24), since: hoursAgo(days * 24) } });
+    const listings = [
+      L('ebay', '1', miss(2)), L('vinted', '11', av('active')), // sparito da poco: resta
+      L('ebay', '2', miss(40)), // sparito da tanto, senza doppio: via
+      L('ebay', '3', miss(40)), L('vinted', '13', av('active')), // sparito da tanto, doppio in vendita: resta
+      L('ebay', '4', av('sold')), L('vinted', '14', miss(1)), // venduto, doppio sparito: via
+    ];
+    const matches = [
+      { aId: 'ebay:1', bId: 'vinted:11', score: 95 }, { aId: 'ebay:3', bId: 'vinted:13', score: 95 }, { aId: 'ebay:4', bId: 'vinted:14', score: 95 },
+    ];
+    const c = closedToDelete({ listings, matches, settings: SET({ sync: { safetyMax: 100 } }) });
+    assert.deepEqual(c.del.map((l) => l.id).sort(), ['ebay:2', 'ebay:4']);
+    assert.deepEqual(c.kept.map((l) => l.id), ['ebay:3']);
   });
 
   it('troppi annunci chiusi tutti insieme: aspetta la conferma', () => {

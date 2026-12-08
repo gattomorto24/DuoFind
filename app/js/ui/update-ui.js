@@ -289,7 +289,7 @@ export async function wireUpdatePanel(root) {
       box.innerHTML = `
       <div class="upd-status"><div class="upd-ver"><span class="muted small">Versione installata</span><b>${esc(u.current || '')}</b></div>
         <div class="grow"><p class="small" style="margin:0">${line}${u.checkedAt ? ` <span class="muted">Ultimo controllo: ${esc(fmtDateTime(u.checkedAt))}.</span>` : ''}</p>
-        ${u.lastError ? `<p class="small" style="color:var(--critical-text);margin:4px 0 0">${ICONS.alert}${esc(u.lastError)}</p>` : ''}
+        ${u.lastError ? `<p class="small upd-err" style="color:var(--critical-text);margin:4px 0 0">${ICONS.alert}${esc(u.lastError)}</p>` : ''}
         <p class="small muted" id="upd-folder" style="margin:4px 0 0">${folder}</p></div></div>
       <div class="toolbar" style="margin:14px 0 0">
         ${u.restartNeeded ? `<button class="btn primary" id="upd-restart-now">${ICONS.undo}Riavvia</button>` : `<button class="btn ${u.info?.newer ? 'primary' : ''}" id="upd-run-now" ${u.info?.newer ? '' : 'disabled'}>${ICONS.download}${u.info?.newer ? `Installa ${esc(u.info.version)}` : 'Installa aggiornamento'}</button>`}
@@ -309,7 +309,7 @@ export async function wireUpdatePanel(root) {
       </details>`;
     } else box.innerHTML = `
       <p class="small" style="margin-top:0">${line}${u.checkedAt ? ` <span class="muted">Ultimo controllo: ${esc(fmtDateTime(u.checkedAt))}.</span>` : ''}</p>
-      ${u.lastError ? `<p class="small" style="color:var(--critical-text)">${ICONS.alert}${esc(u.lastError)}</p>` : ''}
+      ${u.lastError ? `<p class="small upd-err" style="color:var(--critical-text)">${ICONS.alert}${esc(u.lastError)}</p>` : ''}
       <p class="small" id="upd-folder">${folder}</p>
       <label class="field">Repository GitHub (proprietario/nome)
         <input type="text" id="upd-repo" value="${esc(u.repo || '')}" placeholder="es. mario/duofind" autocomplete="off" spellcheck="false">

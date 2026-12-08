@@ -19,7 +19,7 @@ export const setStatusHooks = (hooks) => { refresh = hooks.refresh || refresh; o
 const LOCK = 'duofind-status-check';
 
 function countsText(counts) {
-  const order = ['active', 'reserved', 'hidden', 'outofstock', 'sold', 'ended', 'removed', 'unknown', 'blocked', 'ratelimited', 'error'];
+  const order = ['active', 'reserved', 'hidden', 'outofstock', 'missing', 'sold', 'ended', 'removed', 'unknown', 'blocked', 'ratelimited', 'error'];
   return order.filter((k) => counts[k]).map((k) => `${stateInfo(k).label} ${fmtNum(counts[k])}`).join(' · ');
 }
 
@@ -80,7 +80,7 @@ function toastUpdate(sum, { auto, cleanupBefore = 0 }) {
   if (toDelete && (!auto || toDelete > cleanupBefore)) {
     const c = state.view.cleanup;
     const where = [c.vinted ? `${fmtNum(c.vinted)} su Vinted` : '', c.ebay ? `${fmtNum(c.ebay)} su eBay` : ''].filter(Boolean).join(' e ');
-    toast(`${toDelete === 1 ? 'Un annuncio da cancellare' : `${fmtNum(toDelete)} annunci da cancellare`} (${where}): venduti da una parte, ancora in vendita dall'altra. Guarda «Da cancellare»`, 'err', 10000);
+    toast(`${toDelete === 1 ? 'Un annuncio da cancellare' : `${fmtNum(toDelete)} annunci da cancellare`} (${where}): in vendita da una parte e non dall'altra. Guarda «Da cancellare»`, 'err', 10000);
   }
 }
 

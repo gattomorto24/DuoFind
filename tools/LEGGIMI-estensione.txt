@@ -129,16 +129,20 @@ richieste", DuoFind si ferma e te lo dice: non aggira mai questi controlli.
 DA CANCELLARE
 
 La pagina "Da cancellare" (in Da fare, con il numero in rosso) elenca
-gli oggetti venduti (o chiusi) da una parte e ancora in vendita
-dall'altra, così non vendi due volte la stessa cosa. Lo stesso numero
-compare in cima alla Home e sull'icona dell'estensione.
-- "Da cancellare su Vinted": venduti, terminati, rimossi o esauriti su eBay
-  e ancora online su Vinted.
-- "Da cancellare su eBay": venduti su Vinted e ancora in vendita su eBay.
-- Contano solo gli annunci abbinati fra eBay e Vinted: quelli che hai solo
-  su Vinted o solo su eBay non compaiono mai.
-- "Da confermare": leggi la nota (per esempio: abbinamento solo possibile,
-  oppure annuncio sparito da Vinted senza risultare venduto).
+gli annunci che adesso sono in vendita da una parte e non dall'altra,
+così non vendi due volte la stessa cosa. Lo stesso numero compare in cima
+alla Home e sull'icona dell'estensione.
+- "Da cancellare su Vinted": in vendita su Vinted, ma non su eBay.
+- "Da cancellare su eBay": in vendita su eBay, ma non su Vinted.
+- In cima a ogni elenco: quelli che c'erano anche dall'altra parte e lì
+  sono spariti o venduti. Sotto: quelli che dall'altra parte non ci sono
+  mai stati. Se li vendi solo su una piattaforma, spuntali (o "Seleziona
+  tutti") e premi "Escludi": non compaiono più (li ritrovi in "Tenuti").
+- DuoFind ricorda gli annunci che ha visto nei tuoi profili: se a un
+  aggiornamento uno non c'è più, il suo stato diventa "Forse venduto"
+  (probabilmente venduto o mancante). Se non è così (per esempio l'hai
+  solo nascosto), premi "Tieni" sull'altro annuncio.
+- Leggi la nota quando c'è (per esempio: abbinamento solo possibile).
 - Se i dati di una piattaforma hanno più di 24 ore, premi "Verifica ora".
 - "Apri su Vinted" / "Apri su eBay" apre l'annuncio: lo cancelli tu. Poi
   premi "Ho cancellato": DuoFind controlla che non ci sia più e lo toglie.

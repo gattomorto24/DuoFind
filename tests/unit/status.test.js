@@ -114,6 +114,18 @@ describe('Stato online: lettura delle pagine', (it) => {
     assert.equal(d.since, '2026-12-03T10:00:00Z', 'stato invariato: data del cambio conservata');
     assert.ok(FINAL_STATES.has('sold') && FINAL_STATES.has('removed') && !FINAL_STATES.has('reserved'));
   });
+
+  it('«Forse venduto» resta se la pagina non dice nulla, cambia se la pagina lo dice', () => {
+    const m = nextAvailability({ state: 'active', checkedAt: '2026-12-01T10:00:00Z' }, { state: 'missing', checkedAt: '2026-12-02T10:00:00Z', method: 'profile-missing' });
+    assert.equal(m.state, 'missing');
+    assert.ok(!FINAL_STATES.has('missing'), 'non viene eliminato subito');
+    const u = nextAvailability(m, { state: 'unknown', detail: 'pagina senza stato', checkedAt: '2026-12-02T11:00:00Z' });
+    assert.equal(u.state, 'missing');
+    assert.equal(u.checkedAt, '2026-12-02T10:00:00Z');
+    assert.equal(u.lastCheck.state, 'unknown');
+    assert.equal(nextAvailability(u, { state: 'sold', checkedAt: '2026-12-02T12:00:00Z' }).state, 'sold');
+    assert.equal(nextAvailability(u, { state: 'active', checkedAt: '2026-12-02T12:00:00Z' }).state, 'active', 'la pagina dice che è in vendita');
+  });
 });
 
 // ---------------------------------------------------------------- Verifica di tutti gli annunci

@@ -118,6 +118,7 @@ export async function setPhotoResult(listingId, index, patch, thumbBlob) {
  * @param {Array<[string, object]>} entries coppie [id annuncio, esito]
  */
 export async function setAvailability(entries, { notify = true } = {}) {
+  if (!entries?.length) return new Map();
   const list = Array.isArray(entries[0]) ? entries : [entries];
   const out = new Map();
   await tx(['listings'], 'readwrite', (t) => {

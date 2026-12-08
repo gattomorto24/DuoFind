@@ -200,7 +200,7 @@ async function refreshActionBadge(count) {
     }
     await chrome.action.setBadgeText({ text: n ? String(n > 999 ? '999+' : n) : '' });
     await chrome.action.setBadgeBackgroundColor({ color: '#c62828' });
-    await chrome.action.setTitle({ title: n ? `DuoFind · ${n} ${n === 1 ? 'annuncio' : 'annunci'} da cancellare: venduti da una parte, in vendita dall'altra` : 'DuoFind' });
+    await chrome.action.setTitle({ title: n ? `DuoFind · ${n} ${n === 1 ? 'annuncio' : 'annunci'} da cancellare: in vendita da una parte e non dall'altra` : 'DuoFind' });
   } catch { /* non critico */ }
 }
 
@@ -245,7 +245,7 @@ async function cleanupCount(matches, settings) {
     listings, matches, thresholds: settings.thresholds,
     keep: [...(Array.isArray(keep) ? keep : []), ...(Array.isArray(legacyKeep) ? legacyKeep : [])],
   });
-  return { total: r.items.length, sure: r.sure, vinted: r.vinted, ebay: r.ebay };
+  return { total: r.items.length, sure: r.sure, vinted: r.vinted, ebay: r.ebay, gone: r.gone };
 }
 
 async function status() {

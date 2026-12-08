@@ -21,7 +21,7 @@ const queueBadge = (id) => {
 };
 const ui = { q: '', platform: '', esito: '', foto: '', stato: '', sort: 'updated', dir: -1, page: 0, selected: new Set() };
 
-const AV_ORDER = ['active', 'reserved', 'hidden', 'outofstock', 'unknown', 'sold', 'ended', 'removed'];
+const AV_ORDER = ['active', 'reserved', 'hidden', 'outofstock', 'missing', 'unknown', 'sold', 'ended', 'removed'];
 const avRank = (l) => (l.availability?.state ? AV_ORDER.indexOf(l.availability.state) : 99);
 
 const SORTS = {
@@ -36,6 +36,7 @@ const SORTS = {
 const STATO_FILTERS = {
   active: { label: 'Online: in vendita', test: (l) => STATES[l.availability?.state]?.live },
   closed: { label: 'Online: non più in vendita', test: (l) => FINAL_STATES.has(l.availability?.state) },
+  missing: { label: 'Online: forse venduti (spariti dal profilo)', test: (l) => l.availability?.state === 'missing' },
   attention: { label: 'Online: nascosti o esauriti', test: (l) => ['hidden', 'outofstock'].includes(l.availability?.state) },
   conflict: { label: 'Chiusi sull\'altra piattaforma', test: (l) => state.view.closedOnOneSideIds?.has(l.id) },
   unchecked: { label: 'Online: non verificati', test: (l) => !l.availability?.state },

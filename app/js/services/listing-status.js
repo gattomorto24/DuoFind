@@ -27,6 +27,8 @@ export const STATES = {
   sold: { label: 'Venduto', tone: 'off', live: false, final: true, hint: 'Venduto' },
   ended: { label: 'Terminato', tone: 'off', live: false, final: true, hint: 'Inserzione chiusa (venduta, scaduta o terminata dal venditore)' },
   removed: { label: 'Rimosso', tone: 'off', live: false, final: true, hint: 'La pagina dell\'annuncio non esiste più' },
+  // Era nel profilo e all'ultima lettura completa non c'era più (dalla 2.0.1).
+  missing: { label: 'Forse venduto', tone: 'warn', live: false, final: false, hint: 'Non c\'è più nel tuo profilo: probabilmente venduto o mancante' },
   unknown: { label: 'Non determinato', tone: 'err', live: false, final: false, hint: 'Pagina letta, ma lo stato non è riconoscibile' },
   // Esiti temporanei: non sostituiscono l'ultimo stato verificato.
   blocked: { label: 'Verifica richiesta', tone: 'err', transient: true, hint: 'Il sito ha chiesto una verifica anti-robot' },
@@ -46,6 +48,8 @@ export const stateInfo = (s) => STATES[s] || STATES.unknown;
 export function nextAvailability(prev, r) {
   const at = r.checkedAt || new Date().toISOString();
   if (isTransient(r.state)) return { ...(prev || { state: null }), lastError: { state: r.state, detail: r.detail || '', at } };
+  // Sparito dal profilo e pagina che non dice nulla: resta «Forse venduto».
+  if (r.state === 'unknown' && prev?.state === 'missing') return { ...prev, lastCheck: { state: 'unknown', detail: r.detail || '', at } };
   const changed = !prev || prev.state !== r.state;
   return {
     state: r.state,

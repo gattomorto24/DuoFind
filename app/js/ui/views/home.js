@@ -35,9 +35,8 @@ function tasksHtml() {
   if (c && v.ebay.length && v.vinted.length && c.items.length) {
     const n = c.items.length;
     const where = [c.vinted ? `${fmtNum(c.vinted)} su Vinted` : '', c.ebay ? `${fmtNum(c.ebay)} su eBay` : ''].filter(Boolean).join(' e ');
-    const unsure = n - c.sure;
     out.push(task({ tone: 'crit', icon: 'trash', count: n, title: many(n, 'Annuncio da cancellare', 'Annunci da cancellare'),
-      text: `${where}: venduti dall'altra parte, ancora in vendita qui.${unsure ? ` ${fmtNum(unsure)} da confermare.` : ''}`,
+      text: `${where}: in vendita da una parte e non dall'altra.${c.gone ? ` ${fmtNum(c.gone)} con il doppio sparito o venduto.` : ''}`,
       action: `<a class="btn primary" href="#/da-cancellare">${ICONS.trash}Vedi e cancella</a>` }));
   }
   if (v.review.length) {
