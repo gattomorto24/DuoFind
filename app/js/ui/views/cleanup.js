@@ -12,6 +12,9 @@ import { isModern } from '../ui-mode.js';
 import { menuHtml } from '../menu.js';
 
 const opened = new Set(); // annunci aperti in questa sessione
+// Quale elenco vedere: tutti e due, solo Vinted o solo eBay (resta salvato in questo browser).
+const SHOW_KEY = 'duofind.cleanupShow';
+const showOf = () => { try { const v = localStorage.getItem(SHOW_KEY); return ['both', 'vinted', 'ebay'].includes(v) ? v : 'both'; } catch { return 'both'; } };
 const ext = ICONS.external.replace('<svg', '<svg style="width:12px;height:12px;vertical-align:-1px"');
 const many = (n, one, more) => `${fmtNum(n)} ${n === 1 ? one : more}`;
 
@@ -144,6 +147,7 @@ export function renderCleanup(main, ctx) {
       <div class="row-actions" style="justify-content:center"><a class="btn primary" href="#/impostazioni">Profili</a><a class="btn ghost" href="#/importa">Importa file</a></div></div></div>`;
     return;
   }
+  const show = showOf();
   main.innerHTML = `<div class="cleanup-page">
     <section class="panel cleanup-intro">
       <p style="margin:0 0 10px">Annunci che <b>adesso sono in vendita da una parte e non dall'altra</b>. In cima a ogni elenco quelli che c'erano anche dall'altra parte e sono spariti (<b>Forse venduto</b>): cancellali, così non vendi due volte la stessa cosa. Apri l'annuncio, cancellalo, poi premi <b>Ho cancellato</b>: DuoFind controlla che non ci sia più.</p>
@@ -163,8 +167,11 @@ export function renderCleanup(main, ctx) {
       </div>
     </section>
 
-    ${platformGroup('vinted', c.items.filter((x) => x.on === 'vinted'))}
-    ${platformGroup('ebay', c.items.filter((x) => x.on === 'ebay'))}
+    <div class="row-actions cleanup-show"><span class="small muted">Mostra:</span>
+      <div class="seg" role="tablist">${[['both', `Tutti e due (${fmtNum(c.items.length)})`], ['vinted', `Da cancellare su Vinted (${fmtNum(c.vinted)})`], ['ebay', `Da cancellare su eBay (${fmtNum(c.ebay)})`]]
+    .map(([k, l]) => `<button data-show="${k}" class="${show === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    ${show !== 'ebay' ? platformGroup('vinted', c.items.filter((x) => x.on === 'vinted')) : ''}
+    ${show !== 'vinted' ? platformGroup('ebay', c.items.filter((x) => x.on === 'ebay')) : ''}
 
     ${c.kept.length ? `<details class="more"><summary>Tenuti (${fmtNum(c.kept.length)})</summary>
       <section class="panel"><p class="muted small" style="margin-top:0">Hai scelto di tenerli in vendita anche se dall'altra parte non ci sono: non compaiono negli elenchi.</p>
@@ -207,6 +214,8 @@ function wire(main, ctx) {
       guard(async () => { await setKeep(keep.dataset.keep, true, ctx); toast(`«${l?.title || 'Annuncio'}» resta su ${PLATFORM[l?.platform] || 'questa piattaforma'}: lo trovi in fondo, in «Tenuti»`, 'ok', 6000); });
       return;
     }
+    const sh = t.closest('[data-show]');
+    if (sh) { try { localStorage.setItem(SHOW_KEY, sh.dataset.show); } catch { /* niente */ } renderCleanup(main.parentElement, ctx); return; }
     const ex = t.closest('[data-exclude]');
     if (ex) {
       const on = ex.dataset.exclude;

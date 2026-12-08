@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DuoFind – annunci doppi eBay e Vinted",
   "short_name": "DuoFind",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Trova i tuoi annunci presenti sia su eBay sia su Vinted e prepara su Vinted quelli che mancano (con CronoBridge). Tutto resta sul tuo computer.",
   "minimum_chrome_version": "116",
   "icons": {

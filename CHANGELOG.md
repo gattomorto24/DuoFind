@@ -2,6 +2,10 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.0.2
+
+- **Da cancellare: scegli cosa vedere.** In cima alla pagina, «Mostra»: tutti e due gli elenchi, solo «Da cancellare su Vinted» (quelli che mancano su eBay) o solo «Da cancellare su eBay» (quelli che mancano su Vinted). Ogni scelta mostra quanti sono e resta salvata.
+
 ## 2.0.1
 
 - **«Da cancellare» ora guarda cosa c'è adesso da una parte e non dall'altra**, invece di cercare i venduti. Prima l'elenco poteva restare vuoto anche quando non doveva.
