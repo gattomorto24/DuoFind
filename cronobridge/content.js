@@ -922,6 +922,24 @@
     return Number.isFinite(actual) && Number.isFinite(wanted) && Math.abs(actual - wanted) < 0.01;
   }
 
+  let lastPrice = null;
+
+  // Il modulo di Vinted può perdere il prezzo quando si ridisegna (dopo
+  // categoria e condizioni) pur lasciandolo scritto nel campo: riscrivere lo
+  // stesso valore non basta, React non se ne accorgerebbe. Prima si svuota.
+  async function refreshPrice() {
+    const input = findPriceInput();
+    if (!input || !lastPrice) return false;
+    input.focus();
+    setNativeValue(input, "");
+    input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }));
+    await wait(120);
+    const ok = await setPriceVerified(...lastPrice);
+    input.dispatchEvent(new Event("blur", { bubbles: true }));
+    input.blur();
+    return ok;
+  }
+
   async function setPriceVerified(value, originalValue) {
     const wanted = parseLocalizedPrice(value || originalValue);
     if (!Number.isFinite(wanted) || wanted <= 0) return false;
@@ -1215,7 +1233,8 @@
       titleFixed = titleContainsValue(titleValue)
         ? true
         : await setTitleVerified(sentenceCaseOnly(titleValue));
-      const priceFixed = await setPriceVerified(priceValue, params.price || workingItem.originalPrice || workingItem.price);
+      lastPrice = [priceValue, params.price || workingItem.originalPrice || workingItem.price];
+      const priceFixed = await setPriceVerified(...lastPrice);
       const missingFields = collectCompletionMissing({
         title: titleFixed,
         description: descriptionFixed,
@@ -3414,10 +3433,12 @@
 
   // Condizione, marca, taglia, colore e pacco. Torna i nomi di quelli che non
   // è riuscito a scegliere: in quel caso l'annuncio non va pubblicato.
-  async function fillAutomaticDetails(item, { condition, parcel }) {
+  async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false }) {
     const params = getItemParametri(item);
     const failed = [];
-    if (byTestId("category-condition-single-list-input") && isEmptyMenu("category-condition-single-list") && !await pickCondition(condition)) failed.push("condizione");
+    const conditionId = "category-condition-single-list";
+    const conditionWrong = forceCondition && menuValue(conditionId) !== evaNormalize(condition);
+    if (byTestId(`${conditionId}-input`) && (isEmptyMenu(conditionId) || conditionWrong) && !await pickCondition(condition)) failed.push(`condizione (${condition})`);
     if (byTestId("brand-select-dropdown-input") && isEmptyMenu("brand-select-dropdown")) {
       const [brand] = sanitizeBrandValues(paramValues(params.brand).length ? paramValues(params.brand) : suggestCategoryDetails(item).brand);
       if (!await pickBrand(brand)) failed.push(`marca (${brand})`);
@@ -3464,6 +3485,7 @@
       photoCount: () => existingUploadedImageCount(),
       waitPhotos: (expected, previous = 0) => waitForUploadedImages(expected, null, previous),
       currentCategory,
+      refreshPrice,
       verify: verifyForm
     };
   }

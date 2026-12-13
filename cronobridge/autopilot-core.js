@@ -10,7 +10,7 @@
   const PARCELS = ["Piccolo", "Medio", "Grande"];
   const CONDITIONS = ["Nuovo con cartellino", "Nuovo senza cartellino", "Ottime", "Buone", "Discrete"];
   const LIMITS = [1, 3, 5, 10, 20, 30];
-  const PAUSES = [45, 90, 180, 300];
+  const PAUSES = [10, 20, 30, 45, 90, 180, 300];
   // Dopo tanti annunci di fila non riusciti ci si ferma: di solito vuol dire
   // che Vinted ha cambiato la pagina.
   const MAX_FAILURES_IN_A_ROW = 3;
@@ -31,7 +31,7 @@
     return {
       mode: MODES.includes(v.mode) ? v.mode : DEFAULT_OPTIONS.mode,
       limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 30) : DEFAULT_OPTIONS.limit,
-      pauseSec: Number.isFinite(pause) && pause > 0 ? Math.min(Math.max(pause, 45), 900) : DEFAULT_OPTIONS.pauseSec,
+      pauseSec: Number.isFinite(pause) && pause > 0 ? Math.min(Math.max(pause, 10), 900) : DEFAULT_OPTIONS.pauseSec,
       parcel: PARCELS.includes(v.parcel) ? v.parcel : DEFAULT_OPTIONS.parcel,
       defaultCondition: v.defaultCondition === undefined ? DEFAULT_OPTIONS.defaultCondition
         : CONDITIONS.includes(v.defaultCondition) ? v.defaultCondition : ""
@@ -113,6 +113,9 @@
   const isNewListingPath = path => /^\/items\/new\/?$/i.test(path);
   /** Dopo «Carica» Vinted porta all'annuncio o al tuo profilo. */
   const isSuccessPath = path => /^\/items\/\d+(?:-[^/]*)?\/?$/i.test(path) || /^\/member\/\d+/i.test(path);
+  // Profumi: l'utente vende solo profumi nuovi e sigillati.
+  const isPerfume = text => /\b(profum[oi]|fragranz[ae]|eau de (parfum|toilette|cologne))\b/i.test(String(text || ""));
+  const PERFUME_CONDITION = "Nuovo con cartellino";
   const isLoginPath = path => /^\/(?:member\/(?:register|signup|login|general\/login)|auth\/)/i.test(path);
   // «/session-refresh»: Vinted rinnova l'accesso e torna da solo. Si aspetta.
   const isSessionPath = path => /^\/session/i.test(path);
@@ -123,6 +126,6 @@
   globalThis.CronoBridgeAutopilotCore = {
     STATE_KEY, DAY_KEY, DAILY_CAP, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, MAX_FAILURES_IN_A_ROW,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, missingData,
-    nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, dayOf, usedToday
+    nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, dayOf, usedToday
   };
 })();

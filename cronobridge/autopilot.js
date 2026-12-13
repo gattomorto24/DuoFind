@@ -104,7 +104,7 @@
     const { queue = [], fixedCategoryPath = [] } = await chrome.storage.local.get(["queue", "fixedCategoryPath"]);
     const rules = typeof EVA_CATEGORY_RULES === "undefined" ? [] : EVA_CATEGORY_RULES;
     const category = core.categoryFor(item, fixedCategoryPath, rules);
-    const condition = core.conditionFor(item, state);
+    let condition = core.conditionFor(item, state);
     const prepared = {
       ...item,
       categoryPath: category || [],
@@ -142,7 +142,10 @@
     let missing = [];
     for (let pass = 0; pass < 3; pass++) {
       await wait(timing.settle);
-      if (form.currentCategory()) await form.details(prepared, { condition, parcel: state.parcel });
+      // Profumi (categoria scelta da noi o proposta da Vinted): sempre nuovi.
+      const perfume = core.isPerfume(form.currentCategory()) || core.isPerfume((category || []).join(" "));
+      if (perfume) condition = core.PERFUME_CONDITION;
+      if (form.currentCategory()) await form.details(prepared, { condition, parcel: state.parcel, forceCondition: perfume });
       if (hasPhotos && !form.photoCount()) await form.waitPhotos(sent);
       missing = form.verify();
       if (item.description && !report.descriptionFixed) missing.push("descrizione");
@@ -213,9 +216,15 @@
     // Ultimo controllo: «Ferma» può essere stato premuto nel frattempo.
     const current = await readState();
     if (!current?.running || current.runId !== state.runId) return null;
+    // Il prezzo si riscrive subito prima di «Carica»: Vinted può averlo perso.
+    if (window.CronoBridgeForm?.refreshPrice) {
+      await window.CronoBridgeForm.refreshPrice();
+      await wait(Math.min(800, timing.settle));
+    }
     const before = new Set(errorTexts());
     await writeState({ phase: "submitting", key: item.key });
     button.click();
+    let priceRetried = false;
 
     const started = Date.now();
     while (Date.now() - started < timing.afterSubmit) {
@@ -229,6 +238,16 @@
         return stop(blocked);
       }
       const errors = errorTexts().filter(text => !before.has(text));
+      // Errore sul prezzo: nulla è stato pubblicato, si riscrive e si riprova una volta.
+      if (!priceRetried && errors.some(text => /prezzo/i.test(text)) && window.CronoBridgeForm?.refreshPrice) {
+        priceRetried = true;
+        await window.CronoBridgeForm.refreshPrice();
+        await wait(Math.min(1500, timing.settle));
+        errors.forEach(text => before.add(text));
+        const again = await waitForButton(state.mode);
+        if (again) again.click();
+        continue;
+      }
       if (errors.length && core.isNewListingPath(path()) && Date.now() - started >= timing.errorGrace) {
         return block(now, item, `Vinted dice: ${[...new Set(errors)].slice(0, 3).join(" · ").slice(0, 240)}`);
       }

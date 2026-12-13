@@ -65,7 +65,7 @@ describe('Pilota automatico: regole', (it) => {
     assert.ok(!core.isSuccessPath('/member/register/select_type'));
     assert.ok(!core.isSuccessPath('/items/456/edit'));
     const o = core.normalizeOptions({ mode: 'boh', limit: 999, pauseSec: 1, parcel: 'Enorme' });
-    assert.deepEqual([o.mode, o.limit, o.pauseSec, o.parcel], ['check', 30, 45, 'Medio']);
+    assert.deepEqual([o.mode, o.limit, o.pauseSec, o.parcel], ['check', 30, 10, 'Medio']);
   });
   it('dall\'app: non ripubblica ciò che è già su Vinted o non è più in vendita', () => {
     const byId = new Map([['a', {}], ['b', {}], ['c', { availability: { state: 'sold' } }]]);
@@ -188,6 +188,19 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(s.done, 1, JSON.stringify(s.blocked));
     assert.equal(win.mock.published[0].category, 'Elettronica > Telefoni fissi');
     assert.equal(win.mock.published[0].condition, 'Buone');
+  }));
+  it('profumi: sempre «Nuovo con cartellino»', () => withPage('', async (win) => {
+    win.start([item(1, { title: 'Profumo di prova 100 ml' })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].category, 'Donna > Bellezza > Profumi');
+    assert.equal(win.mock.published[0].condition, 'Nuovo con cartellino');
+  }));
+  it('prezzo perso dal modulo: lo riscrive prima di «Carica»', () => withPage('?prezzo=perso', async (win) => {
+    win.start([item(1)]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published.length, 1);
   }));
   it('«Prova»: compila ma non preme «Carica»', () => withPage('', async (win) => {
     win.start([item(1)], { mode: 'check' });

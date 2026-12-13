@@ -45,12 +45,13 @@
           if (multi) { row.setAttribute('aria-checked', 'true'); button.textContent = row.textContent.trim(); return; }
           close();
           onPick ? onPick(row, button) : (button.textContent = row.querySelector('.web_ui__Cell__title').textContent);
+          window.mock.onPick?.();
         });
       });
       return box;
     }
 
-    function details(clothes) {
+    function details(clothes, conditions = ['Nuovo con cartellino', 'Nuovo senza cartellino', 'Ottime', 'Buone', 'Discrete']) {
       const d = $('#details');
       d.innerHTML = '';
       if (clothes) {
@@ -59,7 +60,7 @@
         d.append(menu('category-size-single-grid', 'Seleziona una taglia', () => ['S', 'M', 'L'].map((s) => cell(s, '', 'role="checkbox"')).join('')));
         d.append(menu('color-select-dropdown', 'Seleziona massimo 2 colori', () => ['Nero', 'Rosso', 'Multicolore'].map((c) => cell(c, '', 'role="checkbox"')).join(''), { multi: true }));
       }
-      d.append(menu('category-condition-single-list', '', () => ['Nuovo con cartellino', 'Nuovo senza cartellino', 'Ottime', 'Buone', 'Discrete'].map((c) => cell(c, 'spiegazione')).join('')));
+      d.append(menu('category-condition-single-list', '', () => conditions.map((c) => cell(c, 'spiegazione')).join('')));
       d.insertAdjacentHTML('beforeend', [1, 2, 3].map((n) => `<label><input type="radio" name="parcel" data-testid="package_type_selector_${n}--input" ${n === 2 ? 'checked' : ''}></label>`).join(''));
     }
 
@@ -102,15 +103,30 @@
       });
       // Vinted propone da sé la categoria dal titolo.
       $('[name="title"]').addEventListener('input', (e) => {
-        if (!/telefono/i.test(e.target.value)) return;
+        const guess = /telefono/i.test(e.target.value) ? ['Telefoni fissi', 'Elettronica > Telefoni fissi']
+          : /profumo/i.test(e.target.value) ? ['Profumi', 'Donna > Bellezza > Profumi'] : null;
+        if (!guess) return;
         setTimeout(() => {
-          $('[data-testid="catalog-select-dropdown-input"]').textContent = 'Telefoni fissi';
-          window.mock.category = 'Elettronica > Telefoni fissi';
-          details(false);
+          $('[data-testid="catalog-select-dropdown-input"]').textContent = guess[0];
+          window.mock.category = guess[1];
+          // Per i profumi Vinted accetta solo articoli nuovi e sigillati.
+          details(false, guess[0] === 'Profumi' ? ['Nuovo con cartellino'] : undefined);
         }, 300);
       });
+      // Il prezzo come lo vede React: cambia solo se il valore scritto è diverso
+      // dall'ultimo visto. Con ?prezzo=perso si perde scegliendo nei menu.
+      const price = $('[name="price"]');
+      let seen = '';
+      window.mock.priceState = '';
+      price.addEventListener('input', () => { if (price.value !== seen) { seen = price.value; window.mock.priceState = price.value; } });
+      if (query.get('prezzo') === 'perso') window.mock.onPick = () => { window.mock.priceState = ''; };
       $('[data-testid="upload-form-save-button"]').addEventListener('click', () => {
         window.mock.clicks++;
+        if (!(parseFloat(String(window.mock.priceState).replace(',', '.')) >= 1)) {
+          setTimeout(() => { $('#errors').innerHTML = '<div role="alert">Il campo prezzo deve essere maggiore o uguale a 1.0</div>'; }, 80);
+          return;
+        }
+        $('#errors').innerHTML = '';
         const value = (id) => $(`[data-testid="${id}-input"]`)?.textContent || '';
         const record = {
           title: $('[name="title"]').value,

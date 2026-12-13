@@ -2,6 +2,12 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.1.3
+
+- **Pilota automatico: pausa da 10 secondi.** Fra un annuncio e l'altro ora si può scegliere 10, 20 o 30 secondi (prima il minimo era 45).
+- **Profumi sempre «Nuovo con cartellino».** Quando la categoria è di profumi (scelta da DuoFind o proposta da Vinted), la condizione è sempre «Nuovo con cartellino», anche se eBay dice altro.
+- **Prezzo riscritto prima di «Carica».** Vinted poteva perdere il prezzo mentre si compilavano gli altri campi («Il campo prezzo deve essere maggiore o uguale a 1.0») pur mostrandolo nel campo. Ora il pilota lo riscrive subito prima di caricare e, se Vinted lo rifiuta lo stesso, lo riscrive e riprova una volta.
+
 ## 2.1.2
 
 - **Pilota automatico: foto.** Corretto l'errore che faceva risultare «0 foto inviate» (Vinted svuota il campo delle foto appena le riceve). Non dice più «Non compilati: foto» mentre le foto stanno ancora caricando: le ricontrolla finché il numero non smette di cambiare (fino a un minuto). Se Vinted ne scarta una, pubblica con le altre.
