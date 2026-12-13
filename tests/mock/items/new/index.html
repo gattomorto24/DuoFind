@@ -14,7 +14,7 @@
     // succede al «Carica» con ?esito=ok|errore|silenzio e ?captcha=1.
     const query = new URLSearchParams(location.search);
     window.mock = { clicks: 0, published: [], outcome: query.get('esito') || 'ok', store: {} };
-    window.__path = '/items/new';
+    window.__path = query.get('via') || '/items/new';
 
     const $ = (s) => document.querySelector(s);
     const CATALOG = [
@@ -115,6 +115,8 @@
       });
     }
     renderForm();
+    // Vinted rinnova la sessione e dopo un attimo torna al modulo.
+    if (query.get('via') === '/session-refresh') setTimeout(() => { window.__path = '/items/new'; }, 1500);
     if (query.get('captcha')) document.body.insertAdjacentHTML('beforeend', '<iframe title="captcha" width="300" height="200"></iframe>');
 
     // Estensione finta.
@@ -147,7 +149,7 @@
       },
     };
 
-    window.__cronoBridgeAutopilotTiming = { tick: 50, afterSubmit: 2500, errorGrace: 200, settle: 20, buttonWait: 500 };
+    window.__cronoBridgeAutopilotTiming = { tick: 50, afterSubmit: 2500, errorGrace: 200, settle: 20, buttonWait: 500, loginGrace: 600, sessionWait: 20000 };
     window.__cronoBridgeAutopilotPath = () => window.__path;
     window.__cronoBridgeAutopilotGo = () => { renderForm(); window.__path = '/items/new'; return 'stay'; };
 

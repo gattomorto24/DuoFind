@@ -2,6 +2,13 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.1.1
+
+- **Pilota automatico: non si ferma più dicendo che non hai fatto l'accesso** quando Vinted sta solo rinnovando la sessione.
+- **Compila appena arriva sul modulo**, ogni annuncio, anche se poi manca qualcosa; pubblica solo quando è tutto a posto.
+- Se eBay non dice la condizione, ora la scelta predefinita è «Buone» (si cambia nella finestra del pilota).
+- «Pubblica a mano» compila da solo anche gli annunci già compilati una volta.
+
 ## 2.1.0
 
 - **Pilota automatico** (Vinted › Pilota automatico): CronoBridge compila il modulo, controlla che sia tutto a posto, preme «Carica» e passa da solo all'annuncio successivo. Tre modi: **Prova** (non pubblica nulla), **Salva bozze**, **Pubblica**.

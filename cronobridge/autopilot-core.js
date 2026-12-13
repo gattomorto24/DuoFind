@@ -20,7 +20,8 @@
     limit: 5,
     pauseSec: 90,
     parcel: "Medio",
-    defaultCondition: ""
+    // Se eBay non la dice: la stessa di CronoBridge. "" = salta l'annuncio.
+    defaultCondition: "Buone"
   });
 
   function normalizeOptions(value = {}) {
@@ -32,7 +33,8 @@
       limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 30) : DEFAULT_OPTIONS.limit,
       pauseSec: Number.isFinite(pause) && pause > 0 ? Math.min(Math.max(pause, 45), 900) : DEFAULT_OPTIONS.pauseSec,
       parcel: PARCELS.includes(v.parcel) ? v.parcel : DEFAULT_OPTIONS.parcel,
-      defaultCondition: CONDITIONS.includes(v.defaultCondition) ? v.defaultCondition : ""
+      defaultCondition: v.defaultCondition === undefined ? DEFAULT_OPTIONS.defaultCondition
+        : CONDITIONS.includes(v.defaultCondition) ? v.defaultCondition : ""
     };
   }
 
@@ -111,7 +113,9 @@
   const isNewListingPath = path => /^\/items\/new\/?$/i.test(path);
   /** Dopo «Carica» Vinted porta all'annuncio o al tuo profilo. */
   const isSuccessPath = path => /^\/items\/\d+(?:-[^/]*)?\/?$/i.test(path) || /^\/member\/\d+/i.test(path);
-  const isLoginPath = path => /^\/(?:member\/(?:register|signup|login)|session|auth)/i.test(path) || /^\/member\/general\/login/i.test(path);
+  const isLoginPath = path => /^\/(?:member\/(?:register|signup|login|general\/login)|auth\/)/i.test(path);
+  // «/session-refresh»: Vinted rinnova l'accesso e torna da solo. Si aspetta.
+  const isSessionPath = path => /^\/session/i.test(path);
 
   const dayOf = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const usedToday = (record, now = new Date()) => (record?.date === dayOf(now) ? record.count || 0 : 0);
@@ -119,6 +123,6 @@
   globalThis.CronoBridgeAutopilotCore = {
     STATE_KEY, DAY_KEY, DAILY_CAP, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, MAX_FAILURES_IN_A_ROW,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, missingData,
-    nextIndex, isNewListingPath, isSuccessPath, isLoginPath, dayOf, usedToday
+    nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, dayOf, usedToday
   };
 })();

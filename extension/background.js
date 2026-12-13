@@ -690,7 +690,11 @@ async function openTool(page) {
     const { queue = [] } = await chrome.storage.local.get('queue');
     if (!queue.some((q) => q.status === 'pending')) throw new Error('Nessun annuncio in coda da pubblicare');
     if ((await autopilot.state()).running) throw new Error('Il pilota automatico sta lavorando: fermalo prima');
-    await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'preparing', cronoBridgeWindowsClosed: false });
+    // Senza questo, un annuncio già compilato una volta non si ricompila da solo.
+    const { cursor = 0 } = await chrome.storage.local.get('cursor');
+    const at = queue[cursor]?.status === 'pending' ? cursor : queue.findIndex((q) => q.status === 'pending');
+    queue[at] = { ...queue[at], lastPrepareSignature: '', lastPrepareStartedAt: '', lastPrepareCompletedAt: '' };
+    await chrome.storage.local.set({ queue, cursor: at, targetPlatform: 'vinted', workflowState: 'preparing', cronoBridgeWindowsClosed: false });
     await chrome.tabs.create({ url: 'https://www.vinted.it/items/new' });
     return { ok: true };
   }

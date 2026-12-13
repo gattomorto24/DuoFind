@@ -8,7 +8,7 @@ import { isClosed, KEY_PREFIX } from '../services/vinted-package.js';
 import '../../../cronobridge/autopilot-core.js';
 
 const core = globalThis.CronoBridgeAutopilotCore;
-const OPTIONS_KEY = 'duofind.autopilot';
+const OPTIONS_KEY = 'duofind.autopilot.v2';
 const MODE_LABELS = {
   check: ['Prova', 'Compila e controlla ogni annuncio, senza pubblicare nulla'],
   draft: ['Salva bozze', 'Salva su Vinted senza mettere in vendita (se il tuo account ha le bozze)'],

@@ -54,6 +54,11 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(core.nextIndex(q, { exclude: ['duofind:3'], seen: ['duofind:4'] }), 4);
   });
   it('pagina di successo e opzioni nei limiti', () => {
+    assert.ok(core.isSessionPath('/session-refresh'));
+    assert.ok(!core.isLoginPath('/session-refresh'));
+    assert.ok(core.isLoginPath('/member/register/select_type'));
+    assert.equal(core.normalizeOptions({}).defaultCondition, 'Buone');
+    assert.equal(core.normalizeOptions({ defaultCondition: '' }).defaultCondition, '');
     assert.ok(core.isSuccessPath('/member/123-nome'));
     assert.ok(core.isSuccessPath('/items/456-libro'));
     assert.ok(!core.isSuccessPath('/items/new'));
@@ -143,6 +148,25 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(shirt.size, 'M');
     assert.equal(shirt.condition, 'Buone');
     assert.ok(/taglia/.test(s.blocked[0].reason), 'senza taglia non si pubblica: ' + s.blocked[0].reason);
+  }));
+  it('il rinnovo della sessione non è una disconnessione', () => withPage('?via=/session-refresh', async (win) => {
+    win.start([item(1)]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, s.reason);
+  }));
+  it('sulla pagina di accesso invece si ferma', () => withPage('?via=/member/register/select_type', async (win) => {
+    win.start([item(1)]);
+    const s = await finished(win);
+    assert.ok(/accesso/.test(s.reason), s.reason);
+    assert.equal(win.mock.clicks, 0);
+  }));
+  it('senza categoria sicura compila lo stesso titolo e prezzo, ma non pubblica', () => withPage('', async (win) => {
+    win.start([item(1, { title: 'Oggetto misterioso di prova' })]);
+    const s = await finished(win);
+    assert.ok(/categoria/.test(s.blocked[0]?.reason), JSON.stringify(s.blocked));
+    const report = win.mock.store.queue[0].lastReport;
+    assert.ok(report.titleFixed && report.priceFixed, 'titolo e prezzo compilati: ' + JSON.stringify(report));
+    assert.equal(win.mock.clicks, 0);
   }));
   it('«Prova»: compila ma non preme «Carica»', () => withPage('', async (win) => {
     win.start([item(1)], { mode: 'check' });

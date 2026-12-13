@@ -20,11 +20,14 @@
 
   const PANEL_ID = "cbap-panel";
   // I test usano tempi brevi.
-  const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000 }, window.__cronoBridgeAutopilotTiming || {});
+  const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000, loginGrace: 8000, sessionWait: 60000 }, window.__cronoBridgeAutopilotTiming || {});
   // Il giro di cui questa scheda è la scheda del pilota ("" = nessuno).
   let ownerRun = "";
   let working = false;
   let leaving = false;
+  // Da quando la scheda è sulla pagina di accesso o di rinnovo sessione.
+  let loginSince = 0;
+  let sessionSince = 0;
   let dismissedRun = "";
 
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -90,22 +93,26 @@
 
   // ------------------------------------------------------------ Un annuncio
 
-  /** Compila il modulo. Torna "" se è tutto a posto, altrimenti il motivo. */
+  /**
+   * Compila il modulo appena c'è, con le stesse funzioni del tasto «Compila»,
+   * poi controlla. Torna null se si può pubblicare; altrimenti il motivo, con
+   * technical = true se è la pagina a non aver risposto (non i dati).
+   */
   async function fill(item, state, index) {
     const form = window.CronoBridgeForm;
     const { queue = [], fixedCategoryPath = [] } = await chrome.storage.local.get(["queue", "fixedCategoryPath"]);
     const rules = typeof EVA_CATEGORY_RULES === "undefined" ? [] : EVA_CATEGORY_RULES;
-    const missing = core.missingData(item, state, fixedCategoryPath, rules);
-    if (missing.length) return `Mancano: ${missing.join(", ")}`;
     const category = core.categoryFor(item, fixedCategoryPath, rules);
     const condition = core.conditionFor(item, state);
     const prepared = {
       ...item,
-      categoryPath: category,
+      categoryPath: category || [],
+      // La categoria di eBay non è una categoria di Vinted.
+      sourceCategory: category ? item.sourceCategory : "",
       parametri: {
         ...(item.parametri || {}),
-        categoryPath: category,
-        categoryFinal: category.join(" > "),
+        categoryPath: category || [],
+        categoryFinal: category ? category.join(" > ") : "",
         brand: item.parametri?.brand || item.brand || "",
         size: item.parametri?.size || item.size || "",
         color: item.parametri?.color || item.color || ""
@@ -115,19 +122,23 @@
     await chrome.storage.local.set({ queue, cursor: index });
 
     const report = await form.prepare(prepared);
-    if (!report) return "Il modulo di Vinted non è comparso";
-    const bad = [];
-    if (!report.titleFixed) bad.push("titolo");
-    if (!report.descriptionFixed) bad.push("descrizione");
-    if (!report.priceFixed) bad.push("prezzo");
-    if (!report.categorySelected) bad.push(`categoria «${category.join(" > ")}»`);
-    if (!report.imagesUploaded || report.imagesUploaded < (report.imagesAttached || 1)) bad.push("foto");
-    if (bad.length) return `Non compilati: ${bad.join(", ")}`;
+    if (!report) return { reason: "Il modulo di Vinted non è comparso", technical: true };
+    const page = [];
+    if (!report.titleFixed) page.push("titolo");
+    if (item.description && !report.descriptionFixed) page.push("descrizione");
+    if (!report.priceFixed) page.push("prezzo");
+    if (category && !report.categorySelected) page.push(`categoria «${category.join(" > ")}»`);
+    if (item.imageUrls?.length && (!report.imagesUploaded || report.imagesUploaded < (report.imagesAttached || 1))) page.push("foto");
 
     await wait(timing.settle);
-    const details = await form.details(prepared, { condition, parcel: state.parcel });
-    if (details.length) return `Da scegliere a mano: ${details.join(", ")}`;
-    return "";
+    const details = report.categorySelected ? await form.details(prepared, { condition, parcel: state.parcel }) : [];
+    if (page.length) return { reason: `Non compilati: ${page.join(", ")}`, technical: true };
+    const data = [];
+    if (!item.description) data.push("descrizione");
+    if (!item.imageUrls?.length && !item.archiveImageKeys?.length) data.push("foto");
+    if (!category) data.push("categoria (scegline una nella coda)");
+    data.push(...details);
+    return data.length ? { reason: `Da completare a mano: ${data.join(", ")}`, technical: false } : null;
   }
 
   async function markItem(key, patch) {
@@ -217,7 +228,19 @@
   async function step(state) {
     const blocked = blockedByVinted();
     if (blocked) return stop(blocked);
-    if (core.isLoginPath(path())) return stop("Non hai effettuato l'accesso a Vinted. Accedi, poi fai ripartire il pilota.");
+    // Rinnovo della sessione: Vinted torna da solo al modulo.
+    if (core.isSessionPath(path())) {
+      sessionSince ||= Date.now();
+      if (Date.now() - sessionSince < timing.sessionWait) return null;
+      return stop("Vinted non riesce a rinnovare l'accesso. Ricarica la pagina, accedi se te lo chiede e fai ripartire il pilota.");
+    }
+    sessionSince = 0;
+    if (core.isLoginPath(path())) {
+      loginSince ||= Date.now();
+      if (Date.now() - loginSince < timing.loginGrace) return null;
+      return stop("Non hai effettuato l'accesso a Vinted. Accedi, poi fai ripartire il pilota.");
+    }
+    loginSince = 0;
 
     if (state.phase === "submitting") {
       // La pagina è stata ricaricata dopo «Carica».
@@ -249,19 +272,19 @@
 
     const item = queue[index];
     const filling = await writeState({ phase: "filling", key: item.key, fresh: false });
-    let reason;
+    let problem;
     try {
-      reason = await fill(item, filling, index);
+      problem = await fill(item, filling, index);
     } catch (error) {
       console.warn("Pilota automatico:", error);
-      reason = `Errore: ${error?.message || error}`;
+      problem = { reason: `Errore: ${error?.message || error}`, technical: true };
     }
     const now = await readState();
     if (!now?.running || now.runId !== state.runId) return null;
     const stillBlocked = blockedByVinted();
     if (stillBlocked) return stop(stillBlocked);
     // Dati mancanti nell'annuncio non dicono nulla sulla pagina di Vinted.
-    if (reason) return block(now, item, reason, { fail: !reason.startsWith("Mancano:") });
+    if (problem) return block(now, item, problem.reason, { fail: problem.technical });
     if (now.mode === "check") return succeed(now, item.key);
     return submit(now, item);
   }
