@@ -1145,7 +1145,7 @@
     }
   }
 
-  async function prepare(item, category, fixedCategoryPath = []) {
+  async function prepare(item, category, fixedCategoryPath = [], options = {}) {
     if (currentPlatform.key === "subito") return prepareGenericMarketplace(item, fixedCategoryPath);
     if (currentPlatform.key === "facebook") return prepareGenericMarketplace(item, fixedCategoryPath);
     busy = true;
@@ -1193,10 +1193,12 @@
         : fixedCategoryPath.length
           ? fixedCategoryPath
         : (workingItem.categoryPath?.length ? workingItem.categoryPath : evaSuggestCategory(workingItem, category));
-      const categorySelected = await trySelectCategory(categoryPath, {
-        force: Boolean(paramCategoryPath.length || fixedCategoryPath.length),
-        attempts: paramCategoryPath.length || fixedCategoryPath.length ? 3 : 1
-      });
+      const categorySelected = options.keepCategory
+        ? Boolean(isModernVinted() && currentCategory())
+        : await trySelectCategory(categoryPath, {
+          force: Boolean(paramCategoryPath.length || fixedCategoryPath.length),
+          attempts: paramCategoryPath.length || fixedCategoryPath.length ? 3 : 1
+        });
       // Categoria e caricamento fotografie possono far ridisegnare il modulo.
       // Controlliamo la descrizione anche alla fine e la ripristiniamo solo se
       // Vinted l'ha svuotata o sostituita nel frattempo.
@@ -2373,13 +2375,16 @@
       } catch { /* una foto non valida non blocca le altre */ }
     }
     if (!transfer.files.length) return { found: uniqueSources.length, uploaded: 0 };
+    // Il numero si legge prima: Vinted svuota il campo appena riceve i file, e
+    // con lui la stessa lista di file (prima risultavano 0 foto inviate).
+    const sent = transfer.files.length;
     const filesSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "files")?.set;
     if (filesSetter) filesSetter.call(input, transfer.files);
     else input.files = transfer.files;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
-    const uploaded = await waitForUploadedImages(transfer.files.length, input, alreadyUploaded);
-    return { found: uniqueSources.length, attached: transfer.files.length, uploaded };
+    const uploaded = await waitForUploadedImages(sent, input, alreadyUploaded);
+    return { found: uniqueSources.length, attached: sent, uploaded };
   }
 
   function dedupeImageSources(sources = [], limit = 10) {
@@ -2849,18 +2854,25 @@
       .sort((a, b) => b.score - a.score)[0]?.el || null;
   }
 
+  // Più controlli nel tempo: si finisce quando ci sono tutte, oppure quando
+  // il numero non cambia più per qualche secondo (Vinted può scartarne una).
   async function waitForUploadedImages(expected, input = null, previousCount = 0) {
-    const until = Date.now() + 15000;
-    let bestCount = previousCount;
-    while (Date.now() < until) {
+    const t = window.__cronoBridgeAutopilotTiming || {};
+    const until = Date.now() + (t.uploadWait || 60000);
+    const tick = t.photoTick || 500;
+    const stableFor = t.photoStable || 8;
+    let last = -1;
+    let stable = 0;
+    for (;;) {
       const count = existingUploadedImageCount();
-      bestCount = Math.max(bestCount, count);
       const added = Math.max(0, count - previousCount);
       if (added >= expected) return expected;
-      if (input?.files?.length === 0 && added > 0) return Math.min(expected, added);
-      await wait(300);
+      stable = count === last ? stable + 1 : 0;
+      last = count;
+      if (added > 0 && stable >= stableFor) return added;
+      if (Date.now() > until) return added;
+      await wait(tick);
     }
-    return Math.min(expected, Math.max(0, bestCount - previousCount));
   }
 
   function setNativeValue(element, value) {
@@ -3405,13 +3417,13 @@
   async function fillAutomaticDetails(item, { condition, parcel }) {
     const params = getItemParametri(item);
     const failed = [];
-    if (byTestId("category-condition-single-list-input") && !await pickCondition(condition)) failed.push("condizione");
-    if (byTestId("brand-select-dropdown-input")) {
+    if (byTestId("category-condition-single-list-input") && isEmptyMenu("category-condition-single-list") && !await pickCondition(condition)) failed.push("condizione");
+    if (byTestId("brand-select-dropdown-input") && isEmptyMenu("brand-select-dropdown")) {
       const [brand] = sanitizeBrandValues(paramValues(params.brand).length ? paramValues(params.brand) : suggestCategoryDetails(item).brand);
       if (!await pickBrand(brand)) failed.push(`marca (${brand})`);
     }
-    if (sizeMenuId() && !await pickSize(paramValues(params.size)[0] || "")) failed.push("taglia");
-    if (byTestId("color-select-dropdown-input")) {
+    if (sizeMenuId() && isEmptyMenu(sizeMenuId()) && !await pickSize(paramValues(params.size)[0] || "")) failed.push("taglia");
+    if (byTestId("color-select-dropdown-input") && isEmptyMenu("color-select-dropdown")) {
       // Se il colore è obbligatorio e non entra, lo dirà Vinted al momento di caricare.
       await pickColors(sanitizeColorValues(paramValues(params.color).length ? paramValues(params.color) : suggestCategoryDetails(item).colors));
     }
@@ -3421,10 +3433,38 @@
     return failed;
   }
 
+  function isEmptyMenu(id) {
+    const value = menuValue(id);
+    return !value || value.startsWith("seleziona");
+  }
+
+  function currentCategory() {
+    return isEmptyMenu("catalog-select-dropdown") ? "" : cleanText(byTestId("catalog-select-dropdown-input").textContent);
+  }
+
+  // Controllo finale: legge il modulo così com'è adesso.
+  function verifyForm() {
+    const missing = [];
+    if (!cleanText(findTitleInput()?.value || "")) missing.push("titolo");
+    if (!(parseLocalizedPrice(findPriceInput()?.value || "") > 0)) missing.push("prezzo");
+    if (!existingUploadedImageCount()) missing.push("foto");
+    if (!currentCategory()) missing.push("categoria");
+    if (byTestId("category-condition-single-list-input") && isEmptyMenu("category-condition-single-list")) missing.push("condizioni");
+    if (byTestId("brand-select-dropdown-input") && isEmptyMenu("brand-select-dropdown")) missing.push("brand");
+    if (sizeMenuId() && isEmptyMenu(sizeMenuId())) missing.push("taglia");
+    const parcels = [...document.querySelectorAll('input[type="radio"][data-testid^="package_type_selector_"]')];
+    if (parcels.length && !parcels.some(r => r.checked)) missing.push("dimensione del pacco");
+    return missing;
+  }
+
   if (currentPlatform.key === "vinted") {
     window.CronoBridgeForm = {
-      prepare: item => prepare(item, "Varie", []),
-      details: fillAutomaticDetails
+      prepare: (item, options = {}) => prepare(item, "Varie", [], options),
+      details: fillAutomaticDetails,
+      photoCount: () => existingUploadedImageCount(),
+      waitPhotos: (expected, previous = 0) => waitForUploadedImages(expected, null, previous),
+      currentCategory,
+      verify: verifyForm
     };
   }
   function escapeHtml(value) { const div = document.createElement("div"); div.textContent = value || ""; return div.innerHTML; }

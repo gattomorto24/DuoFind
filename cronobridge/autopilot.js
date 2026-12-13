@@ -20,7 +20,7 @@
 
   const PANEL_ID = "cbap-panel";
   // I test usano tempi brevi.
-  const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000, loginGrace: 8000, sessionWait: 60000 }, window.__cronoBridgeAutopilotTiming || {});
+  const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000, loginGrace: 8000, sessionWait: 60000, categoryWait: 8000 }, window.__cronoBridgeAutopilotTiming || {});
   // Il giro di cui questa scheda è la scheda del pilota ("" = nessuno).
   let ownerRun = "";
   let working = false;
@@ -95,7 +95,8 @@
 
   /**
    * Compila il modulo appena c'è, con le stesse funzioni del tasto «Compila»,
-   * poi controlla. Torna null se si può pubblicare; altrimenti il motivo, con
+   * poi completa i campi che compaiono dopo la categoria e controlla tutto.
+   * Torna null se si può pubblicare; altrimenti il motivo, con
    * technical = true se è la pagina a non aver risposto (non i dati).
    */
   async function fill(item, state, index) {
@@ -121,24 +122,36 @@
     queue[index] = { ...queue[index], lastPrepareSignature: "" };
     await chrome.storage.local.set({ queue, cursor: index });
 
-    const report = await form.prepare(prepared);
+    // Senza una categoria sicura si tiene quella che Vinted propone da sé.
+    const report = await form.prepare(prepared, { keepCategory: !category });
     if (!report) return { reason: "Il modulo di Vinted non è comparso", technical: true };
-    const page = [];
-    if (!report.titleFixed) page.push("titolo");
-    if (item.description && !report.descriptionFixed) page.push("descrizione");
-    if (!report.priceFixed) page.push("prezzo");
-    if (category && !report.categorySelected) page.push(`categoria «${category.join(" > ")}»`);
-    if (item.imageUrls?.length && (!report.imagesUploaded || report.imagesUploaded < (report.imagesAttached || 1))) page.push("foto");
 
-    await wait(timing.settle);
-    const details = report.categorySelected ? await form.details(prepared, { condition, parcel: state.parcel }) : [];
-    if (page.length) return { reason: `Non compilati: ${page.join(", ")}`, technical: true };
-    const data = [];
-    if (!item.description) data.push("descrizione");
-    if (!item.imageUrls?.length && !item.archiveImageKeys?.length) data.push("foto");
-    if (!category) data.push("categoria (scegline una nella coda)");
-    data.push(...details);
-    return data.length ? { reason: `Da completare a mano: ${data.join(", ")}`, technical: false } : null;
+    // Foto: si ricontrolla finché il numero non smette di cambiare.
+    const hasPhotos = Boolean(item.imageUrls?.length || item.archiveImageKeys?.length);
+    const sent = report.imagesAttached || report.imagesUploaded || 0;
+    if (hasPhotos && form.photoCount() < sent) await form.waitPhotos(sent);
+
+    // La categoria di Vinted può arrivare qualche secondo dopo il titolo.
+    if (!category && !form.currentCategory()) {
+      const until = Date.now() + timing.categoryWait;
+      while (!form.currentCategory() && Date.now() < until) await wait(Math.min(500, timing.tick));
+    }
+
+    // Brand, condizioni, taglia, colori e pacco compaiono dopo la categoria:
+    // si compilano, si controlla il modulo e, se manca qualcosa, si ripassa.
+    let missing = [];
+    for (let pass = 0; pass < 3; pass++) {
+      await wait(timing.settle);
+      if (form.currentCategory()) await form.details(prepared, { condition, parcel: state.parcel });
+      if (hasPhotos && !form.photoCount()) await form.waitPhotos(sent);
+      missing = form.verify();
+      if (item.description && !report.descriptionFixed) missing.push("descrizione");
+      if (!missing.length) return null;
+    }
+    const technical = missing.some(m => ["titolo", "prezzo", "foto", "descrizione"].includes(m));
+    if (missing.includes("foto")) missing[missing.indexOf("foto")] = `foto (${form.photoCount()} caricate)`;
+    if (missing.includes("categoria")) missing[missing.indexOf("categoria")] = "categoria (scegline una nella coda)";
+    return { reason: `${technical ? "Non compilati" : "Da completare a mano"}: ${[...new Set(missing)].join(", ")}`, technical };
   }
 
   async function markItem(key, patch) {

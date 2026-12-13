@@ -104,7 +104,7 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     const s = await finished(win);
     assert.equal(s.done, 2, JSON.stringify(s.blocked));
     assert.equal(s.blocked.length, 1);
-    assert.ok(/condizione/.test(s.blocked[0].reason));
+    assert.ok(/condizion/.test(s.blocked[0].reason), s.blocked[0].reason);
     assert.equal(win.mock.clicks, 2);
     const [first] = win.mock.published;
     assert.equal(first.condition, 'Buone');
@@ -167,6 +167,27 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     const report = win.mock.store.queue[0].lastReport;
     assert.ok(report.titleFixed && report.priceFixed, 'titolo e prezzo compilati: ' + JSON.stringify(report));
     assert.equal(win.mock.clicks, 0);
+  }));
+  it('foto lente: aspetta che arrivino tutte, poi pubblica', () => withPage('?lente=1', async (win) => {
+    const urls = [1, 2, 3, 4, 5].map((n) => `https://i.ebayimg.com/images/g/p${n}/s-l1600.jpg`);
+    win.start([item(1, { imageUrls: urls })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].photos, 5);
+  }));
+  it('una foto scartata da Vinted non blocca la pubblicazione', () => withPage('?lente=1&scarta=1', async (win) => {
+    const urls = [1, 2, 3].map((n) => `https://i.ebayimg.com/images/g/q${n}/s-l1600.jpg`);
+    win.start([item(1, { imageUrls: urls })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].photos, 2);
+  }));
+  it('categoria proposta da Vinted: la tiene e compila le condizioni', () => withPage('', async (win) => {
+    win.start([item(1, { title: 'Telefono fisso anni 90 di prova' })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].category, 'Elettronica > Telefoni fissi');
+    assert.equal(win.mock.published[0].condition, 'Buone');
   }));
   it('«Prova»: compila ma non preme «Carica»', () => withPage('', async (win) => {
     win.start([item(1)], { mode: 'check' });

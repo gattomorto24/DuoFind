@@ -2,6 +2,13 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.1.2
+
+- **Pilota automatico: foto.** Corretto l'errore che faceva risultare «0 foto inviate» (Vinted svuota il campo delle foto appena le riceve). Non dice più «Non compilati: foto» mentre le foto stanno ancora caricando: le ricontrolla finché il numero non smette di cambiare (fino a un minuto). Se Vinted ne scarta una, pubblica con le altre.
+- **Categoria proposta da Vinted.** Quando CronoBridge non ha una categoria sicura, tiene quella che Vinted propone dal titolo e dalle foto.
+- **Brand, condizioni, taglia, colori e pacco** si compilano dopo la categoria, solo se sono ancora vuoti. Poi il pilota rilegge tutto il modulo e, se manca qualcosa, ripassa fino a tre volte prima di saltare l'annuncio.
+- Anche il tasto «Compila» aspetta tutte le foto.
+
 ## 2.1.1
 
 - **Pilota automatico: non si ferma più dicendo che non hai fatto l'accesso** quando Vinted sta solo rinnovando la sessione.

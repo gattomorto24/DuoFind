@@ -60,7 +60,7 @@
         d.append(menu('color-select-dropdown', 'Seleziona massimo 2 colori', () => ['Nero', 'Rosso', 'Multicolore'].map((c) => cell(c, '', 'role="checkbox"')).join(''), { multi: true }));
       }
       d.append(menu('category-condition-single-list', '', () => ['Nuovo con cartellino', 'Nuovo senza cartellino', 'Ottime', 'Buone', 'Discrete'].map((c) => cell(c, 'spiegazione')).join('')));
-      d.insertAdjacentHTML('beforeend', [1, 2, 3].map((n) => `<label><input type="radio" name="parcel" data-testid="package_type_selector_${n}--input"></label>`).join(''));
+      d.insertAdjacentHTML('beforeend', [1, 2, 3].map((n) => `<label><input type="radio" name="parcel" data-testid="package_type_selector_${n}--input" ${n === 2 ? 'checked' : ''}></label>`).join(''));
     }
 
     function renderForm() {
@@ -87,13 +87,27 @@
           },
         }));
       const file = $('[data-testid="add-photos-input"]');
+      // Come Vinted: il campo si svuota subito e le foto arrivano una alla
+      // volta (?lente=1). Con ?scarta=1 l'ultima viene rifiutata.
       file.addEventListener('change', () => {
-        [...file.files].forEach((f, i) => {
+        const files = [...file.files];
+        if (query.get('scarta')) files.pop();
+        file.value = '';
+        files.forEach((f, i) => setTimeout(() => {
           const img = document.createElement('img');
           img.dataset.testid = `media-select-photo-${i}--img`;
           img.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
-          $('[data-testid="media-upload-grid"]').append(img);
-        });
+          $('[data-testid="media-upload-grid"]')?.append(img);
+        }, query.get('lente') ? 400 * (i + 1) : 0));
+      });
+      // Vinted propone da sé la categoria dal titolo.
+      $('[name="title"]').addEventListener('input', (e) => {
+        if (!/telefono/i.test(e.target.value)) return;
+        setTimeout(() => {
+          $('[data-testid="catalog-select-dropdown-input"]').textContent = 'Telefoni fissi';
+          window.mock.category = 'Elettronica > Telefoni fissi';
+          details(false);
+        }, 300);
       });
       $('[data-testid="upload-form-save-button"]').addEventListener('click', () => {
         window.mock.clicks++;
@@ -149,7 +163,7 @@
       },
     };
 
-    window.__cronoBridgeAutopilotTiming = { tick: 50, afterSubmit: 2500, errorGrace: 200, settle: 20, buttonWait: 500, loginGrace: 600, sessionWait: 20000 };
+    window.__cronoBridgeAutopilotTiming = { tick: 50, afterSubmit: 2500, errorGrace: 200, settle: 20, buttonWait: 500, loginGrace: 600, sessionWait: 20000, categoryWait: 1500, uploadWait: 4000, photoTick: 100, photoStable: 5 };
     window.__cronoBridgeAutopilotPath = () => window.__path;
     window.__cronoBridgeAutopilotGo = () => { renderForm(); window.__path = '/items/new'; return 'stay'; };
 
