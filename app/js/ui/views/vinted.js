@@ -7,6 +7,7 @@ import { state } from '../../services/state.js';
 import { request, inExtension } from '../../services/extension-client.js';
 import { packageCandidates } from '../../services/vinted-package.js';
 import { openVintedPackage, publishOnVinted, openQueue, loadVintedQueue } from '../vinted-package-ui.js';
+import { openAutopilot, wireAutopilotStatus } from '../autopilot-ui.js';
 
 const TOOLS = [
   ['dashboard', 'list', 'Coda', 'Controlla e modifica gli annunci prima di pubblicarli'],
@@ -44,16 +45,18 @@ export function renderVinted(main, ctx) {
         <div><span class="value">${fmtNum(todo)}</span><span class="label">solo su eBay</span></div>
       </div>
       <div class="row-actions">
-        <button class="btn primary" data-publish ${q?.pending ? '' : 'disabled'}>${ICONS.send}Pubblica su Vinted</button>
+        <button class="btn primary" data-auto ${q?.pending ? '' : 'disabled'}>${ICONS.sparkle}Pilota automatico</button>
+        <button class="btn" data-publish ${q?.pending ? '' : 'disabled'}>${ICONS.send}Pubblica a mano</button>
         <button class="btn" data-prepare ${todo ? '' : 'disabled'}>${ICONS.plus}Prepara da eBay</button>
         <button class="btn ghost" data-queue>${ICONS.list}Vedi la coda</button>
       </div>
       <ol class="steps">
         <li><b>Prepara</b>: prendo foto e testi dagli annunci che hai solo su eBay.</li>
-        <li><b>Pubblica su Vinted</b>: si apre Vinted con il modulo già compilato.</li>
-        <li>Controlla, pubblica e premi <b>Avanti</b>: passo al successivo.</li>
+        <li><b>Pilota automatico</b>: compilo e pubblico gli annunci uno dopo l'altro; quelli a cui manca qualcosa li salto e ti dico perché.</li>
+        <li><b>Pubblica a mano</b>: apro il modulo compilato, controlli, pubblichi e premi <b>Avanti</b>.</li>
       </ol>
     </section>
+    <div id="autopilot-status"></div>
     <h2 class="section-title">${ICONS.tool} Strumenti CronoBridge</h2>
     <section class="tool-grid">
       ${TOOLS.map(([page, icon, title, sub]) => `<button class="tool" data-tool="${page}">${ICONS[icon]}<span><b>${title}</b><small>${sub}</small></span></button>`).join('')}
@@ -61,6 +64,8 @@ export function renderVinted(main, ctx) {
     </section>
     <p class="small muted wardrobe-link" id="wardrobe-link"></p>`;
   wireWardrobe(main, ctx);
+  wireAutopilotStatus(main.querySelector('#autopilot-status'), ctx);
+  main.querySelector('[data-auto]').addEventListener('click', () => openAutopilot(ctx));
   main.querySelector('[data-publish]').addEventListener('click', () => publishOnVinted());
   main.querySelector('[data-prepare]').addEventListener('click', () => openVintedPackage());
   main.querySelector('[data-queue]').addEventListener('click', () => openQueue());

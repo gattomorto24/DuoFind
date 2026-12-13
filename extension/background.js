@@ -28,6 +28,7 @@ import { checkTarget, classifyListingPage, VINTED_DOMAINS } from '../app/js/serv
 import { sellerSearchUrl, storeUrl } from '../app/js/import/ebay-seller.js';
 import { toDeleteFromData } from '../app/js/services/to-delete.js';
 import { vintedProfileUrl } from '../app/js/import/vinted-profile.js';
+import * as autopilot from '../cronobridge/autopilot-service.js';
 import { mergeQueue, queueSummary, EBAY_PHOTO } from '../app/js/services/vinted-package.js';
 import { STORE_NAMES, putMany, notifyChange } from '../app/js/db/db.js';
 import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, sorterItemId, listingRowFromSorter, publishedLinks, firstVintedProfile } from '../app/js/services/wardrobe-link.js';
@@ -570,11 +571,11 @@ async function openApp(hash = '') {
 
 // Chi può chiedere cosa.
 const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
-  'cbQueue', 'cbQueueAdd', 'openTool', 'bgRunNow', 'bgDone', 'bgState',
+  'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'bgRunNow', 'bgDone', 'bgState',
   'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen']);
 const FROM_PLATFORM_PAGE = new Set(['prefs', 'lookup', 'captureRecord', 'openApp']);
 const FROM_BRIDGE = new Set(['ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
-  'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool']);
+  'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry']);
 // Tutte le richieste di DuoFind; le altre (per esempio quelle di CronoBridge,
 // in maiuscolo) non ricevono risposta da qui: le gestisce il loro ascoltatore.
 const KNOWN = new Set([...FROM_EXTENSION, ...FROM_PLATFORM_PAGE, ...FROM_BRIDGE, 'ebayDesc']);
@@ -627,6 +628,10 @@ async function handle(msg, sender) {
     case 'cbQueue': return cbQueue();
     case 'cbQueueAdd': return cbQueueAdd(msg.items);
     case 'openTool': return openTool(msg.page);
+    case 'cbAutoState': return autopilot.state();
+    case 'cbAutoStart': return autopilot.start(msg.options, msg.exclude);
+    case 'cbAutoStop': return autopilot.stop();
+    case 'cbAutoRetry': return autopilot.retry();
     case 'bgRunNow': return startBackground({ manual: !!msg.manual });
     case 'bgDone': return finishBackground();
     case 'bgState': return backgroundState();
@@ -684,6 +689,7 @@ async function openTool(page) {
   if (page === 'vinted') {
     const { queue = [] } = await chrome.storage.local.get('queue');
     if (!queue.some((q) => q.status === 'pending')) throw new Error('Nessun annuncio in coda da pubblicare');
+    if ((await autopilot.state()).running) throw new Error('Il pilota automatico sta lavorando: fermalo prima');
     await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'preparing', cronoBridgeWindowsClosed: false });
     await chrome.tabs.create({ url: 'https://www.vinted.it/items/new' });
     return { ok: true };

@@ -893,3 +893,15 @@
   min-height: 42px !important;
   font-weight: 850 !important;
 }
+
+/* Pilota automatico */
+#cbap-panel { position: fixed; z-index: 2147483646; right: 18px; bottom: 18px; width: min(320px, calc(100vw - 36px)); max-height: 70vh; overflow: auto;
+  padding: 14px; border-radius: 16px; background: #10181d; color: #e8f4f6; font: 13px/1.4 system-ui, sans-serif; box-shadow: 0 18px 50px rgba(0,0,0,.4); }
+#cbap-panel p { margin: 6px 0; }
+#cbap-panel .cbap-count { font-size: 17px; font-weight: 700; }
+#cbap-panel .cbap-note { color: #9fb6bd; font-size: 12px; }
+#cbap-panel ul { margin: 8px 0; padding: 0; list-style: none; }
+#cbap-panel li { padding: 6px 0; border-top: 1px solid rgba(255,255,255,.1); }
+#cbap-panel li span, #cbap-panel li small { display: block; }
+#cbap-panel li small { color: #ffd28a; }
+#cbap-panel button { width: 100%; margin-top: 8px; padding: 9px; border: 0; border-radius: 10px; background: #2b4753; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }

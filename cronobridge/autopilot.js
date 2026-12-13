@@ -1,0 +1,333 @@
+// Pilota automatico di CronoBridge, nella pagina di Vinted: compila il
+// modulo, controlla che sia tutto a posto, preme «Carica» (o «Salva bozza»),
+// aspetta l'esito e passa al successivo.
+//
+// Regole fisse:
+//  - davanti a una verifica anti-robot, a «troppe richieste» o alla pagina di
+//    accesso si ferma; non le risolve e non le aggira;
+//  - se l'esito di una pubblicazione non è chiaro si ferma, e quell'annuncio
+//    non viene più ripubblicato da solo (niente doppioni);
+//  - un annuncio a cui manca qualcosa si salta, con il motivo;
+//  - lavora solo nella scheda che ha aperto DuoFind.
+//
+// Il modulo di Vinted si compila con le funzioni di content.js
+// (window.CronoBridgeForm).
+(() => {
+  if (window.__cronoBridgeAutopilotLoaded) return;
+  window.__cronoBridgeAutopilotLoaded = true;
+  const core = globalThis.CronoBridgeAutopilotCore;
+  if (!core || (!window.__cronoBridgeAutopilotTiming && !/(^|\.)vinted\.(it|com)$/i.test(location.hostname))) return;
+
+  const PANEL_ID = "cbap-panel";
+  // I test usano tempi brevi.
+  const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000 }, window.__cronoBridgeAutopilotTiming || {});
+  // Il giro di cui questa scheda è la scheda del pilota ("" = nessuno).
+  let ownerRun = "";
+  let working = false;
+  let leaving = false;
+  let dismissedRun = "";
+
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  const path = () => window.__cronoBridgeAutopilotPath?.() ?? location.pathname;
+  // Dopo un cambio pagina questa copia dello script non deve più fare nulla.
+  const go = url => {
+    leaving = true;
+    if (window.__cronoBridgeAutopilotGo) leaving = window.__cronoBridgeAutopilotGo(url) !== "stay";
+    else location.assign(url);
+  };
+  const visible = el => Boolean(el && el.getClientRects().length);
+  const ours = el => Boolean(el.closest(`#${PANEL_ID},#eva-panel,#eva-queue-panel`));
+  const escapeHtml = value => { const d = document.createElement("div"); d.textContent = value ?? ""; return d.innerHTML; };
+
+  const readState = async () => (await chrome.storage.local.get(core.STATE_KEY))[core.STATE_KEY] || null;
+  async function writeState(patch) {
+    const state = { ...(await readState() || {}), ...patch };
+    await chrome.storage.local.set({ [core.STATE_KEY]: state });
+    return state;
+  }
+  const stop = (reason, patch = {}) => writeState({ running: false, reason, phase: "idle", finishedAt: new Date().toISOString(), ...patch });
+
+  // ------------------------------------------------------------ La pagina
+
+  /** Verifica anti-robot o blocco per troppe richieste: ci si ferma. */
+  function blockedByVinted() {
+    const frame = [...document.querySelectorAll('iframe[src*="captcha" i], iframe[src*="datadome" i], iframe[title*="captcha" i], #px-captcha, [class*="captcha" i]')].find(visible);
+    if (frame) return "Vinted chiede una verifica anti-robot. Risolvila tu, poi fai ripartire il pilota.";
+    const title = `${document.title} ${document.querySelector("h1")?.textContent || ""}`;
+    if (/too many requests|troppe richieste|access denied|accesso negato|verifica di essere|are you a (human|robot)/i.test(title)) {
+      return "Vinted ha chiesto di rallentare o ha bloccato la pagina. Riprova più tardi.";
+    }
+    return "";
+  }
+
+  function errorTexts() {
+    return [...document.querySelectorAll('[data-testid$="--validation-error"], [data-testid$="-error"], .c-input__validation, [class*="validation--warning" i], [class*="validation--error" i], [role="alert"]')]
+      .filter(el => visible(el) && !ours(el))
+      .map(el => el.textContent.replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+  }
+
+  const openDialog = () => [...document.querySelectorAll('[role="dialog"], [data-testid*="modal" i]')].find(el => visible(el) && !ours(el) && el.textContent.trim());
+
+  function submitButton(mode) {
+    const testId = mode === "draft" ? "upload-form-save-draft-button" : "upload-form-save-button";
+    const direct = document.querySelector(`[data-testid="${testId}"]`);
+    if (visible(direct)) return direct;
+    const texts = mode === "draft" ? ["salva bozza", "salva come bozza", "save draft"] : ["carica", "upload", "pubblica"];
+    return [...document.querySelectorAll("main button, form button")]
+      .find(b => visible(b) && !ours(b) && texts.includes(core.normalize(b.textContent))) || null;
+  }
+
+  async function waitForButton(mode) {
+    const until = Date.now() + timing.buttonWait;
+    for (;;) {
+      const button = submitButton(mode);
+      if (button && !button.disabled && button.getAttribute("aria-disabled") !== "true") return button;
+      if (Date.now() > until) return null;
+      await wait(Math.min(500, timing.tick));
+    }
+  }
+
+  // ------------------------------------------------------------ Un annuncio
+
+  /** Compila il modulo. Torna "" se è tutto a posto, altrimenti il motivo. */
+  async function fill(item, state, index) {
+    const form = window.CronoBridgeForm;
+    const { queue = [], fixedCategoryPath = [] } = await chrome.storage.local.get(["queue", "fixedCategoryPath"]);
+    const rules = typeof EVA_CATEGORY_RULES === "undefined" ? [] : EVA_CATEGORY_RULES;
+    const missing = core.missingData(item, state, fixedCategoryPath, rules);
+    if (missing.length) return `Mancano: ${missing.join(", ")}`;
+    const category = core.categoryFor(item, fixedCategoryPath, rules);
+    const condition = core.conditionFor(item, state);
+    const prepared = {
+      ...item,
+      categoryPath: category,
+      parametri: {
+        ...(item.parametri || {}),
+        categoryPath: category,
+        categoryFinal: category.join(" > "),
+        brand: item.parametri?.brand || item.brand || "",
+        size: item.parametri?.size || item.size || "",
+        color: item.parametri?.color || item.color || ""
+      }
+    };
+    queue[index] = { ...queue[index], lastPrepareSignature: "" };
+    await chrome.storage.local.set({ queue, cursor: index });
+
+    const report = await form.prepare(prepared);
+    if (!report) return "Il modulo di Vinted non è comparso";
+    const bad = [];
+    if (!report.titleFixed) bad.push("titolo");
+    if (!report.descriptionFixed) bad.push("descrizione");
+    if (!report.priceFixed) bad.push("prezzo");
+    if (!report.categorySelected) bad.push(`categoria «${category.join(" > ")}»`);
+    if (!report.imagesUploaded || report.imagesUploaded < (report.imagesAttached || 1)) bad.push("foto");
+    if (bad.length) return `Non compilati: ${bad.join(", ")}`;
+
+    await wait(timing.settle);
+    const details = await form.details(prepared, { condition, parcel: state.parcel });
+    if (details.length) return `Da scegliere a mano: ${details.join(", ")}`;
+    return "";
+  }
+
+  async function markItem(key, patch) {
+    const { queue = [] } = await chrome.storage.local.get("queue");
+    const i = queue.findIndex(q => q.key === key);
+    if (i < 0) return null;
+    queue[i] = { ...queue[i], ...patch };
+    await chrome.storage.local.set({ queue });
+    return { item: queue[i], index: i };
+  }
+
+  async function block(state, item, reason, { fail = true } = {}) {
+    // «Prova»: si annota solo l'esito, l'annuncio resta da pubblicare.
+    await markItem(item.key, state.mode === "check" ? { autoCheck: reason } : { autoError: reason });
+    const failures = (state.failures || 0) + (fail ? 1 : 0);
+    const patch = {
+      failures,
+      seen: [...(state.seen || []), item.key],
+      blocked: [...(state.blocked || []), { key: item.key, title: item.title || item.itemId || "", reason }],
+      phase: "waiting",
+      key: "",
+      nextAt: Date.now() + (window.__cronoBridgeAutopilotTiming ? 0 : 5000)
+    };
+    if (failures >= core.MAX_FAILURES_IN_A_ROW) {
+      return stop(`${failures} annunci di fila non riusciti: mi fermo. L'ultimo motivo: ${reason}`, patch);
+    }
+    return writeState(patch);
+  }
+
+  async function succeed(state, key) {
+    const completedAt = new Date().toISOString();
+    if (state.mode !== "check") {
+      const status = state.mode === "draft" ? "skipped" : "published";
+      const marked = await markItem(key, { status, completedAt, autoError: "", autoCheck: "", draft: state.mode === "draft" });
+      if (marked && state.mode === "publish" && window.CronoBridgeArchive?.saveArchiveRecord) {
+        await window.CronoBridgeArchive.saveArchiveRecord(marked.item, { platform: "vinted", status, index: marked.index, completedAt, listingUrl: location.href });
+      }
+      const record = (await chrome.storage.local.get(core.DAY_KEY))[core.DAY_KEY];
+      await chrome.storage.local.set({ [core.DAY_KEY]: { date: core.dayOf(), count: core.usedToday(record) + 1 } });
+    }
+    return writeState({
+      done: (state.done || 0) + 1,
+      failures: 0,
+      seen: [...(state.seen || []), key],
+      phase: "waiting",
+      key: "",
+      nextAt: Date.now() + (state.mode === "check" ? 5 : state.pauseSec) * (window.__cronoBridgeAutopilotTiming ? 0 : 1000)
+    });
+  }
+
+  const UNCERTAIN = "Esito incerto: controlla sul tuo profilo Vinted se è stato pubblicato";
+
+  async function submit(state, item) {
+    const button = await waitForButton(state.mode);
+    if (!button) {
+      if (state.mode === "draft") return stop("Su questo modulo Vinted non c'è «Salva bozza». Usa «Prova» o «Pubblica».");
+      return block(state, item, "Il tasto «Carica» non c'è o resta spento");
+    }
+    // Ultimo controllo: «Ferma» può essere stato premuto nel frattempo.
+    const current = await readState();
+    if (!current?.running || current.runId !== state.runId) return null;
+    const before = new Set(errorTexts());
+    await writeState({ phase: "submitting", key: item.key });
+    button.click();
+
+    const started = Date.now();
+    while (Date.now() - started < timing.afterSubmit) {
+      await wait(Math.min(500, timing.tick));
+      const now = await readState();
+      if (!now || now.runId !== state.runId) return null;
+      if (core.isSuccessPath(path())) return succeed(now, item.key);
+      const blocked = blockedByVinted();
+      if (blocked) {
+        await markItem(item.key, { autoError: UNCERTAIN });
+        return stop(blocked);
+      }
+      const errors = errorTexts().filter(text => !before.has(text));
+      if (errors.length && core.isNewListingPath(path()) && Date.now() - started >= timing.errorGrace) {
+        return block(now, item, `Vinted dice: ${[...new Set(errors)].slice(0, 3).join(" · ").slice(0, 240)}`);
+      }
+    }
+    await markItem(item.key, { autoError: UNCERTAIN });
+    const dialog = openDialog();
+    return stop(`${UNCERTAIN}${dialog ? " (Vinted ha aperto una finestra)" : ""}.`, { seen: [...(state.seen || []), item.key] });
+  }
+
+  async function step(state) {
+    const blocked = blockedByVinted();
+    if (blocked) return stop(blocked);
+    if (core.isLoginPath(path())) return stop("Non hai effettuato l'accesso a Vinted. Accedi, poi fai ripartire il pilota.");
+
+    if (state.phase === "submitting") {
+      // La pagina è stata ricaricata dopo «Carica».
+      if (core.isSuccessPath(path())) return succeed(state, state.key);
+      await markItem(state.key, { autoError: UNCERTAIN });
+      return stop(`${UNCERTAIN}.`);
+    }
+    if (state.phase === "waiting") {
+      if (Date.now() < (state.nextAt || 0)) return null;
+      // Modulo nuovo e pulito per il prossimo annuncio.
+      await writeState({ phase: "idle", fresh: true });
+      return go("https://www.vinted.it/items/new");
+    }
+
+    const { queue = [] } = await chrome.storage.local.get("queue");
+    const index = core.nextIndex(queue, state);
+    if (state.done >= state.limit) return stop("");
+    if (index < 0) return stop("");
+    if (state.mode !== "check") {
+      const record = (await chrome.storage.local.get(core.DAY_KEY))[core.DAY_KEY];
+      if (core.usedToday(record) >= core.DAILY_CAP) return stop(`Raggiunto il limite di ${core.DAILY_CAP} annunci al giorno. Riprendi domani.`);
+    }
+    if (!core.isNewListingPath(path())) return go("https://www.vinted.it/items/new");
+    // Un modulo già usato (pagina non ricaricata, o ricaricata a metà) si riapre pulito.
+    if (state.phase === "filling" || (!state.fresh && state.seen?.length)) {
+      await writeState({ phase: "idle", fresh: true });
+      return go("https://www.vinted.it/items/new");
+    }
+
+    const item = queue[index];
+    const filling = await writeState({ phase: "filling", key: item.key, fresh: false });
+    let reason;
+    try {
+      reason = await fill(item, filling, index);
+    } catch (error) {
+      console.warn("Pilota automatico:", error);
+      reason = `Errore: ${error?.message || error}`;
+    }
+    const now = await readState();
+    if (!now?.running || now.runId !== state.runId) return null;
+    const stillBlocked = blockedByVinted();
+    if (stillBlocked) return stop(stillBlocked);
+    // Dati mancanti nell'annuncio non dicono nulla sulla pagina di Vinted.
+    if (reason) return block(now, item, reason, { fail: !reason.startsWith("Mancano:") });
+    if (now.mode === "check") return succeed(now, item.key);
+    return submit(now, item);
+  }
+
+  // ------------------------------------------------------------ Riquadro
+
+  const MODE_TEXT = { check: "Prova (non pubblica)", draft: "Salva bozze", publish: "Pubblica" };
+  let lastHtml = "";
+
+  function render(state) {
+    let panel = document.getElementById(PANEL_ID);
+    if (!state || ownerRun !== state.runId || (!state.running && dismissedRun === state.runId)) { panel?.remove(); lastHtml = ""; return; }
+    if (!panel) {
+      panel = document.createElement("aside");
+      panel.id = PANEL_ID;
+      document.documentElement.append(panel);
+      lastHtml = "";
+      panel.addEventListener("click", async event => {
+        const action = event.target.closest("[data-cbap]")?.dataset.cbap;
+        if (action === "stop") await stop("Fermato da te.");
+        if (action === "close") { dismissedRun = (await readState())?.runId || ""; panel.remove(); }
+      });
+    }
+    const seconds = Math.max(0, Math.ceil(((state.nextAt || 0) - Date.now()) / 1000));
+    const doing = !state.running ? (state.reason || "Finito.")
+      : state.phase === "waiting" ? `Prossimo annuncio fra ${seconds} s`
+        : state.phase === "submitting" ? "Aspetto la risposta di Vinted…"
+          : state.phase === "filling" ? "Compilo il modulo…" : "Preparo il prossimo…";
+    const blocked = state.blocked || [];
+    const html = `
+      <b>Pilota automatico · ${MODE_TEXT[state.mode] || ""}</b>
+      <p class="cbap-count">${state.done || 0} di ${state.limit} ${state.mode === "check" ? "provati" : state.mode === "draft" ? "in bozza" : "pubblicati"}${blocked.length ? ` · ${blocked.length} saltati` : ""}</p>
+      <p>${escapeHtml(doing)}</p>
+      ${blocked.length ? `<ul>${blocked.slice(-4).map(b => `<li><span>${escapeHtml(b.title.slice(0, 50))}</span><small>${escapeHtml(b.reason)}</small></li>`).join("")}</ul>` : ""}
+      ${state.running ? `<p class="cbap-note">Lascia aperta questa scheda e non scrivere nel modulo.</p><button type="button" data-cbap="stop">Ferma</button>` : `<button type="button" data-cbap="close">Chiudi</button>`}`;
+    if (html !== lastHtml) { panel.innerHTML = html; lastHtml = html; }
+  }
+
+  // ------------------------------------------------------------ Giro
+
+  async function tick() {
+    if (!globalThis.chrome?.runtime?.id) return clearInterval(timer);
+    const state = await readState();
+    if (state?.running && ownerRun !== state.runId) await hello(state);
+    render(state);
+    if (!state?.running || ownerRun !== state.runId || working || leaving) return null;
+    working = true;
+    try {
+      await step(state);
+    } catch (error) {
+      console.warn("Pilota automatico:", error);
+      await stop(`Errore del pilota: ${error?.message || error}`);
+    } finally {
+      working = false;
+      render(await readState());
+    }
+    return null;
+  }
+
+  async function hello(state) {
+    const answer = await chrome.runtime.sendMessage({ type: "CB_AUTO_HELLO" }).catch(() => null);
+    if (answer?.owner) ownerRun = state.runId;
+  }
+
+  // Dopo la pubblicazione la scheda è su un'altra pagina: serve sapere se è
+  // ancora la scheda del pilota per mostrare il riepilogo.
+  readState().then(state => state && hello(state)).catch(() => {});
+  const timer = setInterval(() => tick().catch(error => console.warn("Pilota automatico:", error)), timing.tick);
+})();

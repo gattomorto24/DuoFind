@@ -42,7 +42,7 @@ export const MOVED_KEY = 'duofindMoved';
 export const IMPORTING_KEY = 'duofindImporting';
 export const JUST_MOVED_KEY = 'duofindJustMoved';
 // Restano alla copia vecchia: stato di questa copia, non dati dell'utente.
-export const STORAGE_SKIP = new Set([MOVED_KEY, IMPORTING_KEY, JUST_MOVED_KEY, 'duofindJustUpdated', 'cronoBridgeVintedSorterSourceTabId']);
+export const STORAGE_SKIP = new Set([MOVED_KEY, IMPORTING_KEY, JUST_MOVED_KEY, 'duofindJustUpdated', 'cronoBridgeVintedSorterSourceTabId', 'cronoBridgeAutopilot']);
 const META_SKIP = new Set(['trasloco']);
 // Nella copia nuova prima i dati, per ultimi impostazioni e profili.
 export const IMPORT_ORDER = ['decisions', 'imports', 'listings', 'matches', 'items', 'images', 'meta', 'settings'];

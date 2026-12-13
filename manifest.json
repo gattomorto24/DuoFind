@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DuoFind – annunci doppi eBay e Vinted",
   "short_name": "DuoFind",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "description": "Trova i tuoi annunci presenti sia su eBay sia su Vinted e prepara su Vinted quelli che mancano (con CronoBridge). Tutto resta sul tuo computer.",
   "minimum_chrome_version": "116",
   "icons": {
@@ -59,7 +59,7 @@
     },
     {
       "matches": ["https://www.vinted.it/*", "https://*.vinted.it/*", "https://www.vinted.com/*", "https://*.vinted.com/*", "https://*.subito.it/*", "https://*.facebook.com/*"],
-      "js": ["cronobridge/category-rules.js", "cronobridge/archive-db.js", "cronobridge/archive-sync.js", "cronobridge/content.js"],
+      "js": ["cronobridge/category-rules.js", "cronobridge/archive-db.js", "cronobridge/archive-sync.js", "cronobridge/content.js", "cronobridge/autopilot-core.js", "cronobridge/autopilot.js"],
       "css": ["cronobridge/content.css"],
       "run_at": "document_idle"
     },

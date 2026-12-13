@@ -6,6 +6,10 @@ Trova i tuoi annunci presenti sia su **eBay** sia su **Vinted**, controlla se so
 
 Tutto resta sul tuo computer: nessun account, nessun server, nessuna password. DuoFind legge solo le pagine pubbliche dei tuoi annunci e dei tuoi profili; davanti a una verifica anti-robot o a un «troppe richieste» si ferma e te lo dice.
 
+## Pilota automatico
+
+**Vinted › Pilota automatico** lavora la coda di CronoBridge in una scheda di Vinted: compila, controlla, pubblica (o salva la bozza, o solo «Prova») e passa al successivo, con una pausa fra uno e l'altro. Salta gli annunci a cui manca qualcosa e si ferma davanti a una verifica anti-robot, alla pagina di accesso o a un esito non chiaro; non aggira nessun controllo. Le regole di Vinted non permettono gli strumenti automatici: l'account può essere limitato, il rischio è di chi lo usa. Codice: [`cronobridge/autopilot.js`](cronobridge/autopilot.js), [`autopilot-core.js`](cronobridge/autopilot-core.js), [`autopilot-service.js`](cronobridge/autopilot-service.js).
+
 ## Interfaccia
 
 Dalla 2.0 DuoFind ha un'interfaccia nuova:
@@ -73,7 +77,7 @@ Nessuna dipendenza da installare: JavaScript puro (moduli ES), PowerShell 5.1 di
 |---|---|
 | `app/` | l'applicazione (interfaccia, motore di confronto, archivio IndexedDB) |
 | `extension/` | service worker, popup e script delle pagine eBay/Vinted |
-| `cronobridge/` | CronoBridge: compilazione assistita degli annunci su Vinted (la pubblicazione la fai tu) |
+| `cronobridge/` | CronoBridge: compilazione degli annunci su Vinted, a mano o con il pilota automatico |
 | `tests/` | test automatici, solo con dati inventati |
 | `tools/` | test, pacchetto, release, aggiornamento |
 

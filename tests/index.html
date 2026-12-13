@@ -31,6 +31,7 @@
     import './unit/self-update.test.js';
     import './unit/move-folder.test.js';
     import './unit/ui.test.js';
+    import './unit/autopilot.test.js';
     const filter = new URLSearchParams(location.search).get('solo') || '';
     const r = await run(document.getElementById('out'), { filter });
     const s = document.getElementById('summary');

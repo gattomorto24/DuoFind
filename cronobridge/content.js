@@ -178,8 +178,10 @@
 
   async function boot() {
     if (!hasExtensionContext()) return;
-    const data = await chrome.storage.local.get(["queue", "cursor", "workflowState", "fixedCategoryPath", "fixedIsbn", "targetPlatform", "cronoBridgeWindowsClosed", "cronoBridgeWindowState", "cronoBridgePreferences"]);
+    const data = await chrome.storage.local.get(["queue", "cursor", "workflowState", "fixedCategoryPath", "fixedIsbn", "targetPlatform", "cronoBridgeWindowsClosed", "cronoBridgeWindowState", "cronoBridgePreferences", "cronoBridgeAutopilot"]);
     if (panelsSuppressed || data.cronoBridgeWindowsClosed) return removePanels();
+    // Con il pilota automatico i riquadri manuali («Avanti») si nascondono.
+    if (data.cronoBridgeAutopilot?.running) return removePanels();
     if (data.targetPlatform && data.targetPlatform !== currentPlatform.key) return removePanels();
     const queue = data.queue || [];
     if (!queue.length) return removePanels();
@@ -1221,21 +1223,24 @@
       }, {
         includeVisibleRequired: false
       });
+      const report = {
+        finished: true,
+        titleFixed,
+        descriptionFixed,
+        imagesFound: imageResult.found,
+        imagesAttached: imageResult.attached || 0,
+        imagesUploaded: imageResult.uploaded,
+        categorySelected,
+        priceFixed,
+        missingFields
+      };
       await updateCurrentItem({
-        lastReport: {
-          finished: true,
-          titleFixed,
-          descriptionFixed,
-          imagesFound: imageResult.found,
-          imagesUploaded: imageResult.uploaded,
-          categorySelected,
-          priceFixed,
-          missingFields
-        },
+        lastReport: report,
         lastCategoryDetailsReport: null,
         lastPrepareCompletedAt: new Date().toISOString()
       });
       showPanelNotice(currentPlatform.doneText);
+      return report;
     } finally {
       busy = false;
       if (retryWhenReady) setTimeout(safeBoot, 1400);
@@ -2422,6 +2427,7 @@
       const grid = document.querySelector('[data-testid="media-upload-grid"]');
       if (!grid) return 0;
       return Math.max(
+        grid.querySelectorAll('img[data-testid^="media-select-photo-"]').length,
         grid.querySelectorAll('img[src^="blob:"], img[src^="data:image"], [data-testid*="media-preview"], [data-testid*="uploaded"]').length,
         grid.querySelectorAll('button[aria-label*="rimuovi" i], button[aria-label*="remove" i]').length
       );
@@ -2470,6 +2476,7 @@
   async function trySelectCategory(categoryPath, options = {}) {
     const path = normalizeCategoryPath(categoryPath);
     if (!path.length) return false;
+    if (isModernVinted()) return pickCategory(path);
     const trigger = await waitForVintedCategoryTrigger(4500);
     if (!trigger) return false;
     if (!options.force && categorySelectionMatches(trigger, path)) return true;
@@ -2608,6 +2615,7 @@
 
   async function trySelectCondition(value, options = {}) {
     if (!value) return false;
+    if (isModernVinted()) return pickCondition(vintedConditionCandidates(value)[0]);
     const attempts = options.attempts || 1;
     const wantedValues = vintedConditionCandidates(value);
     for (let attempt = 0; attempt < attempts; attempt++) {
@@ -3250,6 +3258,175 @@
     return explicit?.textContent || el.closest("label")?.textContent || "";
   }
   function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+  // ---------------------------------------------- Modulo di Vinted di oggi
+  // Visto sul sito il 2026-12-13: ogni menu è un <button data-testid="X-input">
+  // che si apre solo con la sequenza completa del clic (un .click() da solo
+  // non basta) e mostra "X-content"; la scelta va fatta sull'elemento con
+  // role="radio"/"checkbox" dentro la riga, non sulla riga.
+
+  const byTestId = id => document.querySelector(`[data-testid="${id}"]`);
+  const isModernVinted = () => byTestId("catalog-select-dropdown-input")?.tagName === "BUTTON";
+  const menuContent = id => { const el = byTestId(`${id}-content`); return el?.getClientRects().length ? el : null; };
+  const menuValue = id => evaNormalize(byTestId(`${id}-input`)?.textContent || "");
+  const rowTitle = row => evaNormalize(row.querySelector('[class*="Cell__title"]')?.textContent || row.innerText.split("\n")[0]);
+  const rowBody = row => evaNormalize(row.querySelector('[class*="Cell__body"]')?.textContent || "");
+  const menuRows = content => [...content.querySelectorAll('[role="radio"], [role="checkbox"]')];
+
+  async function waitFor(read, timeout = 3000) {
+    const until = Date.now() + timeout;
+    for (;;) {
+      const value = read();
+      if (value || Date.now() > until) return value || null;
+      await wait(100);
+    }
+  }
+
+  async function openMenu(id) {
+    if (menuContent(id)) return menuContent(id);
+    const button = byTestId(`${id}-input`);
+    if (!button) return null;
+    button.scrollIntoView({ block: "center", behavior: "instant" });
+    clickLikeHuman(button);
+    return waitFor(() => menuContent(id));
+  }
+
+  async function closeMenu(id) {
+    if (!menuContent(id)) return;
+    clickLikeHuman(byTestId(`${id}-input`));
+    await waitFor(() => !menuContent(id), 1500);
+  }
+
+  function searchMenu(selector, text) {
+    const input = document.querySelector(selector);
+    if (!input) return;
+    setNativeValue(input, text);
+    input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+  }
+
+  // Categoria: si cerca l'ultima voce e si prende quella col percorso giusto.
+  async function pickCategory(path) {
+    const id = "catalog-select-dropdown";
+    if (!await openMenu(id)) return false;
+    const leaf = evaNormalize(path.at(-1));
+    const parents = evaNormalize(path.slice(0, -1).join(" "));
+    searchMenu("#catalog-search-input", path.at(-1));
+    const matches = () => menuContent(id) ? menuRows(menuContent(id)).filter(row => rowTitle(row) === leaf) : [];
+    let choice = await waitFor(() => matches().find(row => rowBody(row) === parents), 5000);
+    // Percorso scritto un po' diverso: va bene solo se la voce è una sola, nello stesso reparto.
+    if (!choice && path.length > 1) {
+      const same = matches();
+      if (same.length === 1 && rowBody(same[0]).startsWith(evaNormalize(path[0]))) choice = same[0];
+    }
+    if (!choice) { await closeMenu(id); return false; }
+    choice.click();
+    return Boolean(await waitFor(() => menuValue(id) === leaf, 3000));
+  }
+
+  async function pickCondition(value) {
+    const id = "category-condition-single-list";
+    const content = await openMenu(id);
+    const wanted = evaNormalize(value);
+    const row = content && menuRows(content).find(r => rowTitle(r) === wanted);
+    if (!row) { await closeMenu(id); return false; }
+    row.click();
+    return Boolean(await waitFor(() => menuValue(id) === wanted, 2000));
+  }
+
+  // Marca: quella in elenco, altrimenti «Utilizza … come brand»; senza marca,
+  // «Annuncio senza brand».
+  async function pickBrand(brand) {
+    const id = "brand-select-dropdown";
+    if (!await openMenu(id)) return false;
+    const wanted = evaNormalize(brand);
+    const none = !wanted || /^(senza marca|no brand|nessun brand|unbranded|altro)$/.test(wanted);
+    searchMenu("#brand-search-input", none ? "Senza marca" : brand);
+    const find = () => {
+      const content = menuContent(id);
+      if (!content) return null;
+      if (none) return content.querySelector("#empty-brand");
+      const custom = content.querySelector("#custom-select-brand");
+      return menuRows(content).find(r => rowTitle(r) === wanted)
+        || (custom && evaNormalize(custom.textContent).includes(wanted) ? custom : null);
+    };
+    const row = await waitFor(find, 5000);
+    if (!row) { await closeMenu(id); return false; }
+    row.click();
+    await wait(400);
+    await closeMenu(id);
+    return Boolean(menuValue(id)) && !menuValue(id).startsWith("seleziona");
+  }
+
+  const sizeMenuId = () => document.querySelector('button[data-testid^="category-size-"][data-testid$="-input"]')?.dataset.testid.replace(/-input$/, "") || "";
+
+  async function pickSize(size) {
+    const id = sizeMenuId();
+    const content = await openMenu(id);
+    const wanted = evaNormalize(size);
+    const row = content && wanted && menuRows(content).find(r => {
+      const title = r.querySelector('[class*="Cell__title"]')?.textContent || r.innerText.split("\n")[0];
+      return [title, ...title.split("/")].some(part => evaNormalize(part) === wanted);
+    });
+    if (!row) { await closeMenu(id); return false; }
+    row.click();
+    await wait(400);
+    await closeMenu(id);
+    return !menuValue(id).startsWith("seleziona");
+  }
+
+  async function pickColors(colors) {
+    const id = "color-select-dropdown";
+    const content = await openMenu(id);
+    if (!content) return false;
+    let chosen = 0;
+    for (const color of colors.slice(0, 2)) {
+      const row = menuContent(id) && menuRows(menuContent(id)).find(r => rowTitle(r) === evaNormalize(color));
+      if (!row) continue;
+      if (row.getAttribute("aria-checked") !== "true") row.click();
+      chosen++;
+      await wait(300);
+    }
+    await closeMenu(id);
+    return chosen > 0;
+  }
+
+  async function selectParcel(parcel) {
+    const code = { Piccolo: 1, Medio: 2, Grande: 3 }[parcel] || 2;
+    const radio = byTestId(`package_type_selector_${code}--input`);
+    // Alcune categorie non chiedono il pacco.
+    if (!radio) return document.querySelector('[data-testid^="package_type_selector_"]') ? false : null;
+    radio.click();
+    await wait(300);
+    return radio.checked;
+  }
+
+  // Condizione, marca, taglia, colore e pacco. Torna i nomi di quelli che non
+  // è riuscito a scegliere: in quel caso l'annuncio non va pubblicato.
+  async function fillAutomaticDetails(item, { condition, parcel }) {
+    const params = getItemParametri(item);
+    const failed = [];
+    if (byTestId("category-condition-single-list-input") && !await pickCondition(condition)) failed.push("condizione");
+    if (byTestId("brand-select-dropdown-input")) {
+      const [brand] = sanitizeBrandValues(paramValues(params.brand).length ? paramValues(params.brand) : suggestCategoryDetails(item).brand);
+      if (!await pickBrand(brand)) failed.push(`marca (${brand})`);
+    }
+    if (sizeMenuId() && !await pickSize(paramValues(params.size)[0] || "")) failed.push("taglia");
+    if (byTestId("color-select-dropdown-input")) {
+      // Se il colore è obbligatorio e non entra, lo dirà Vinted al momento di caricare.
+      await pickColors(sanitizeColorValues(paramValues(params.color).length ? paramValues(params.color) : suggestCategoryDetails(item).colors));
+    }
+    const isbn = document.querySelector('[data-testid="isbn--input"]');
+    if (isbn && params.isbn) writeInputLikeUser(isbn, params.isbn);
+    if (await selectParcel(parcel) === false) failed.push("dimensione del pacco");
+    return failed;
+  }
+
+  if (currentPlatform.key === "vinted") {
+    window.CronoBridgeForm = {
+      prepare: item => prepare(item, "Varie", []),
+      details: fillAutomaticDetails
+    };
+  }
   function escapeHtml(value) { const div = document.createElement("div"); div.textContent = value || ""; return div.innerHTML; }
   function escapeAttr(value) { return escapeHtml(value).replaceAll('"', "&quot;"); }
 })();

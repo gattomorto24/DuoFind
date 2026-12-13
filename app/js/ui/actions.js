@@ -9,6 +9,7 @@ import { request, inExtension } from '../services/extension-client.js';
 import { canPickFolder } from '../services/self-update.js';
 import { openProfilesDialog } from './profiles.js';
 import { publishOnVinted, openVintedPackage, openQueue } from './vinted-package-ui.js';
+import { openAutopilot } from './autopilot-ui.js';
 import { openSidePanel } from './views/vinted.js';
 import { backupNow, exportListings, copyPhotosToFolder, rehashAll } from './data-actions.js';
 import { openMoveWizard } from './move-folder-ui.js';
@@ -48,6 +49,7 @@ export function buildActions(ctx) {
     { id: 'profiles', group: 'sync', icon: 'link', label: 'I tuoi profili', sub: 'Collega o cambia i profili eBay e Vinted', keywords: 'profilo collega account negozio', run: () => openProfilesDialog(), menu: true },
     { id: 'import', group: 'sync', icon: 'upload', label: 'Importa file', sub: 'CSV di eBay, archivio Vinted, link', keywords: 'importa csv zip file link manuale', run: go('#/importa'), menu: true },
     // Vinted · CronoBridge
+    { id: 'autopilot', group: 'vinted', icon: 'sparkle', label: 'Pilota automatico', sub: 'Pubblica la coda un annuncio dopo l\'altro', keywords: 'pilota automatico pubblica tutti vinted coda', run: () => openAutopilot(ctx), disabled: noExt || (q?.pending ? '' : 'La coda è vuota'), menu: true },
     { id: 'publish', group: 'vinted', icon: 'send', label: 'Pubblica su Vinted', sub: q?.pending ? `${q.pending} pronti nella coda` : 'Nessun annuncio in coda', keywords: 'pubblica vinted cronobridge coda', run: () => publishOnVinted(), disabled: noExt || (q?.pending ? '' : 'La coda è vuota'), menu: true },
     { id: 'prepare', group: 'vinted', icon: 'plus', label: 'Prepara da eBay', sub: 'Foto e testi dagli annunci solo su eBay', keywords: 'prepara pacchetto vinted ebay', run: () => openVintedPackage(), disabled: noExt, menu: true },
     { id: 'queue', group: 'vinted', icon: 'list', label: 'Coda di pubblicazione', sub: 'Controlla e modifica prima di pubblicare', keywords: 'coda cronobridge', run: () => openQueue(), disabled: noExt, menu: true },

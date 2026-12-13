@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <title>Vinted finto (per i test del pilota automatico)</title>
+</head>
+<body>
+  <main id="main"></main>
+  <script>
+    // Modulo «Vendi» finto, con la struttura vista su Vinted il 2026-12-13:
+    // menu che si aprono solo con la sequenza completa del clic, scelte sugli
+    // elementi role="radio"/"checkbox" (la riga <li> non fa nulla), pacco a
+    // scelta singola. Nessuna rete e nessun dato vero. Il test decide cosa
+    // succede al «Carica» con ?esito=ok|errore|silenzio e ?captcha=1.
+    const query = new URLSearchParams(location.search);
+    window.mock = { clicks: 0, published: [], outcome: query.get('esito') || 'ok', store: {} };
+    window.__path = '/items/new';
+
+    const $ = (s) => document.querySelector(s);
+    const CATALOG = [
+      ['Narrativa', 'Libri e media > Libri'],
+      ['T-shirt', 'Donna > Vestiti > Top e t-shirt'],
+      ['T-shirt', 'Uomo > Vestiti > Camicie e t-shirt'],
+    ];
+    const cell = (title, body = '', attrs = 'role="radio"') => `<li><div ${attrs} tabindex="0"><div class="web_ui__Cell__title">${title}</div>${body ? `<div class="web_ui__Cell__body">${body.replace(/>/g, '&gt;')}</div>` : ''}</div></li>`;
+
+    // Un menu come quelli di Vinted.
+    function menu(id, label, rows, { onPick, search, multi } = {}) {
+      const box = document.createElement('div');
+      box.innerHTML = `<button type="button" data-testid="${id}-input">${label}</button>`;
+      const button = box.firstChild;
+      const close = () => box.querySelector(`[data-testid="${id}-content"]`)?.remove();
+      button.addEventListener('mousedown', () => {
+        if (box.querySelector(`[data-testid="${id}-content"]`)) { close(); return; }
+        const content = document.createElement('div');
+        content.dataset.testid = `${id}-content`;
+        const draw = (text) => { content.querySelector('ul').innerHTML = rows(text); };
+        content.innerHTML = `${search ? `<input id="${search}">` : ''}<ul></ul>`;
+        box.append(content);
+        draw('');
+        content.querySelector('input')?.addEventListener('input', (e) => setTimeout(() => draw(e.target.value), 150));
+        content.addEventListener('click', (e) => {
+          const row = e.target.closest('[role="radio"], [role="checkbox"]');
+          if (!row) return;
+          if (multi) { row.setAttribute('aria-checked', 'true'); button.textContent = row.textContent.trim(); return; }
+          close();
+          onPick ? onPick(row, button) : (button.textContent = row.querySelector('.web_ui__Cell__title').textContent);
+        });
+      });
+      return box;
+    }
+
+    function details(clothes) {
+      const d = $('#details');
+      d.innerHTML = '';
+      if (clothes) {
+        d.append(menu('brand-select-dropdown', 'Seleziona un brand', (q) => (q === 'Nike' ? cell('Nike') : '')
+          + cell('Annuncio senza brand', '', 'role="radio" id="empty-brand"') + (q ? cell(`Utilizza "${q}" come brand`, '', 'role="radio" id="custom-select-brand"') : ''), { search: 'brand-search-input' }));
+        d.append(menu('category-size-single-grid', 'Seleziona una taglia', () => ['S', 'M', 'L'].map((s) => cell(s, '', 'role="checkbox"')).join('')));
+        d.append(menu('color-select-dropdown', 'Seleziona massimo 2 colori', () => ['Nero', 'Rosso', 'Multicolore'].map((c) => cell(c, '', 'role="checkbox"')).join(''), { multi: true }));
+      }
+      d.append(menu('category-condition-single-list', '', () => ['Nuovo con cartellino', 'Nuovo senza cartellino', 'Ottime', 'Buone', 'Discrete'].map((c) => cell(c, 'spiegazione')).join('')));
+      d.insertAdjacentHTML('beforeend', [1, 2, 3].map((n) => `<label><input type="radio" name="parcel" data-testid="package_type_selector_${n}--input"></label>`).join(''));
+    }
+
+    function renderForm() {
+      document.getElementById('main').innerHTML = `
+        <form onsubmit="return false">
+          <input type="file" accept="image/*" multiple data-testid="add-photos-input">
+          <div data-testid="media-upload-grid"></div>
+          <input data-testid="title--input" name="title">
+          <textarea data-testid="description--input" name="description"></textarea>
+          <div id="category"></div>
+          <div id="details"></div>
+          <input data-testid="price-input--input" name="price">
+          <div id="errors"></div>
+          <button type="button" data-testid="upload-form-save-draft-button">Salva bozza</button>
+          <button type="button" data-testid="upload-form-save-button">Carica</button>
+        </form>`;
+      $('#category').append(menu('catalog-select-dropdown', 'Seleziona una categoria',
+        (q) => CATALOG.filter(([t]) => t.toLowerCase().includes(q.toLowerCase())).map(([t, b]) => cell(t, b)).join(''), {
+          search: 'catalog-search-input',
+          onPick: (row, button) => {
+            button.textContent = row.querySelector('.web_ui__Cell__title').textContent;
+            window.mock.category = `${row.querySelector('.web_ui__Cell__body').textContent} > ${button.textContent}`;
+            details(/T-shirt/.test(button.textContent));
+          },
+        }));
+      const file = $('[data-testid="add-photos-input"]');
+      file.addEventListener('change', () => {
+        [...file.files].forEach((f, i) => {
+          const img = document.createElement('img');
+          img.dataset.testid = `media-select-photo-${i}--img`;
+          img.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+          $('[data-testid="media-upload-grid"]').append(img);
+        });
+      });
+      $('[data-testid="upload-form-save-button"]').addEventListener('click', () => {
+        window.mock.clicks++;
+        const value = (id) => $(`[data-testid="${id}-input"]`)?.textContent || '';
+        const record = {
+          title: $('[name="title"]').value,
+          price: $('[name="price"]').value,
+          condition: value('category-condition-single-list'),
+          category: window.mock.category,
+          brand: value('brand-select-dropdown'),
+          size: value('category-size-single-grid'),
+          photos: document.querySelectorAll('[data-testid="media-upload-grid"] img').length,
+          parcel: $('[data-testid="package_type_selector_2--input"]')?.checked,
+        };
+        setTimeout(() => {
+          if (window.mock.outcome === 'ok') { window.mock.published.push(record); window.__path = `/member/${1000 + window.mock.clicks}`; }
+          if (window.mock.outcome === 'errore') $('#errors').innerHTML = '<div role="alert">La marca è obbligatoria</div>';
+        }, 80);
+      });
+    }
+    renderForm();
+    if (query.get('captcha')) document.body.insertAdjacentHTML('beforeend', '<iframe title="captcha" width="300" height="200"></iframe>');
+
+    // Estensione finta.
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const copy = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+    window.chrome = {
+      storage: {
+        local: {
+          async get(keys) {
+            const list = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : Object.keys(window.mock.store);
+            return Object.fromEntries(list.filter((k) => k in window.mock.store).map((k) => [k, copy(window.mock.store[k])]));
+          },
+          async set(values) { Object.assign(window.mock.store, copy(values)); },
+        },
+        onChanged: { addListener() {} },
+      },
+      runtime: {
+        id: 'mock',
+        onMessage: { addListener() {} },
+        async sendMessage(msg) {
+          if (msg.type === 'CB_AUTO_HELLO') return { owner: true };
+          if (msg.type === 'FETCH_IMAGE') {
+            const bytes = Uint8Array.from(atob(PNG), (c) => c.charCodeAt(0));
+            // Foto diverse fra loro, se no CronoBridge le considera doppie.
+            const all = new Uint8Array([...bytes, ...new TextEncoder().encode(msg.url)]);
+            return { ok: true, type: 'image/png', name: 'foto.png', dataUrl: `data:image/png;base64,${btoa(String.fromCharCode(...all))}` };
+          }
+          return { ok: false };
+        },
+      },
+    };
+
+    window.__cronoBridgeAutopilotTiming = { tick: 50, afterSubmit: 2500, errorGrace: 200, settle: 20, buttonWait: 500 };
+    window.__cronoBridgeAutopilotPath = () => window.__path;
+    window.__cronoBridgeAutopilotGo = () => { renderForm(); window.__path = '/items/new'; return 'stay'; };
+
+    window.start = (queue, options = {}) => {
+      window.mock.store.queue = queue;
+      window.mock.store.cronoBridgeAutopilot = {
+        running: true, runId: 'test', mode: 'publish', limit: 10, pauseSec: 45, parcel: 'Medio', defaultCondition: '',
+        exclude: [], seen: [], blocked: [], done: 0, failures: 0, phase: 'idle', fresh: true, ...options,
+      };
+    };
+  </script>
+  <script src="../../../../cronobridge/category-rules.js"></script>
+  <script src="../../../../cronobridge/archive-sync.js"></script>
+  <script src="../../../../cronobridge/content.js"></script>
+  <script src="../../../../cronobridge/autopilot-core.js"></script>
+  <script src="../../../../cronobridge/autopilot.js"></script>
+</body>
+</html>

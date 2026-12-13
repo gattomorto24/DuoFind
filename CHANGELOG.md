@@ -2,6 +2,16 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.1.0
+
+- **Pilota automatico** (Vinted › Pilota automatico): CronoBridge compila il modulo, controlla che sia tutto a posto, preme «Carica» e passa da solo all'annuncio successivo. Tre modi: **Prova** (non pubblica nulla), **Salva bozze**, **Pubblica**.
+- Sceglie anche condizione, marca, taglia, colore e dimensione del pacco.
+- Salta, dicendo perché, gli annunci senza foto, descrizione, prezzo, condizione o una categoria sicura. Non ripubblica quelli già su Vinted né quelli non più in vendita.
+- Si ferma davanti a una verifica anti-robot, se non sei collegato a Vinted, se l'esito di una pubblicazione non è chiaro o dopo tre annunci di fila non riusciti. Al massimo 50 al giorno.
+- **Modulo di Vinted aggiornato**: categoria, condizione, marca, taglia, colore e pacco si compilano di nuovo (anche con «Pubblica a mano»), e le categorie suggerite usano i nomi attuali di Vinted.
+- **Inizia da «Prova»**: la compilazione è controllata sul modulo di Vinted, ma la pubblicazione automatica non è ancora stata verificata con un annuncio vero. La prima volta fai un solo annuncio.
+- Attenzione: le regole di Vinted non permettono gli strumenti automatici; l'account può essere limitato.
+
 ## 2.0.2
 
 - **Da cancellare: scegli cosa vedere.** In cima alla pagina, «Mostra»: tutti e due gli elenchi, solo «Da cancellare su Vinted» (quelli che mancano su eBay) o solo «Da cancellare su eBay» (quelli che mancano su Vinted). Ogni scelta mostra quanti sono e resta salvata.
