@@ -2,6 +2,15 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.3.0
+
+**Duo AI conosce tutte le categorie di Vinted** e puoi dirgli quali saltare.
+
+- **Vocabolario delle categorie.** Duo AI ha tutto il catalogo di Vinted (2442 categorie) e un vocabolario di circa 45.000 parole: abbigliamento, casa, elettronica, libri e media, collezionismo, strumenti musicali, sport, giocattoli e prima infanzia. Dal titolo capisce la categoria esatta: «Barbie anni 90» → Bambole, «Trapano avvitatore Bosch» → Trapani avvitatori, «Passeggino Bugaboo Fox» → Passeggini e carrozzine.
+- **Niente falsi amici.** Conta il senso, non la singola parola: «Controller colore militare» resta un controller, non un cimelio di guerra; «Lego Star Wars» sono costruzioni, non un videogioco.
+- **Solo se è sicuro.** Se le parole portano a più categorie, o se in un vestito non è scritto se è da donna o da uomo, Duo AI non tira a indovinare: fa come prima (cerca nel catalogo di Vinted o salta, come hai impostato).
+- **Categorie da saltare.** Nelle impostazioni di Duo AI, nel nuovo gruppo «Categorie da saltare», spunti quelle che non vuoi pubblicare (profumi, libri, giocattoli, elettronica…): quegli annunci si saltano da soli. L'anteprima in CronoBridge mostra quali salterà e perché.
+
 ## 2.2.0
 
 **Duo AI**: il pilota automatico ha un nome, molte più impostazioni ed è anche dentro CronoBridge.

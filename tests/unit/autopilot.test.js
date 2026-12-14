@@ -11,6 +11,14 @@ const RULES = [
   { words: ['top', 't-shirt'], path: ['Donna', 'Vestiti', 'Top e t-shirt'], man: ['Uomo', 'Vestiti', 'Camicie e t-shirt'] },
 ];
 
+// Le regole di CronoBridge da sole, senza il vocabolario di Duo AI (che la
+// pagina carica con autopilot-ui.js).
+const withoutVocabulary = (fn) => async () => {
+  const engine = globalThis.DuoAiCategorie;
+  delete globalThis.DuoAiCategorie;
+  try { await fn(); } finally { globalThis.DuoAiCategorie = engine; }
+};
+
 const item = (n, extra = {}) => ({
   key: `duofind:${n}`, title: `Romanzo di prova numero ${n}`, description: 'Un romanzo inventato, in buono stato.',
   price: '12', originalPrice: '12', sourceCondition: 'Usato', imageUrls: [`https://i.ebayimg.com/images/g/x${n}/s-l1600.jpg`], status: 'pending', ...extra,
@@ -29,7 +37,7 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(core.mapCondition(''), '');
     assert.equal(core.conditionFor({ sourceCondition: '' }, { defaultCondition: 'Buone' }), 'Buone');
   });
-  it('la categoria vale solo se scelta o scritta per intero', () => {
+  it('la categoria vale solo se scelta o scritta per intero', withoutVocabulary(() => {
     assert.deepEqual(core.categoryFor({ title: 'Libro antico' }, [], RULES), ['Intrattenimento', 'Libri']);
     assert.equal(core.categoryFor({ title: 'Laptop usato' }, [], RULES), null, '«top» dentro «laptop» non conta');
     assert.equal(core.categoryFor({ title: 'Top rosso' }, [], RULES), null, 'uomo o donna non si capisce');
@@ -39,7 +47,7 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(core.categoryFor({ title: 'Cosa', sourceCategory: 'Oggetti vari' }, [], RULES), null);
     // CronoBridge indovina item.categoryPath cercando pezzi di parole («Varie» se niente): non è sicura.
     assert.equal(core.categoryFor({ title: 'Cosa', categoryPath: ['Varie'] }, [], RULES), null);
-  });
+  }));
   it('Duo AI: la categoria per tutti vince su tutto, poi quella universale di CronoBridge', () => {
     const o = core.normalizeOptions({ category: 'Libri e media > Libri > Narrativa' });
     assert.deepEqual(core.categoryFor({ title: 'Top donna rosso', parametri: { categoryFinal: 'Casa > Stoviglie' } }, ['Casa'], RULES, o), ['Libri e media', 'Libri', 'Narrativa']);
@@ -101,13 +109,44 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(core.normalizeOptions({ textCase: 'strano' }).textCase, 'cronobridge');
     assert.equal(core.conditionFor({ sourceCondition: 'Usato' }, core.normalizeOptions({ forceCondition: 'Ottime' })), 'Ottime');
   });
-  it('le regole vere: uomo/donna e bambini', async () => {
+  it('le regole vere: uomo/donna e bambini', withoutVocabulary(async () => {
     const src = await (await fetch(new URL('../../cronobridge/category-rules.js', import.meta.url))).text();
     const rules = new Function(`${src}; return EVA_CATEGORY_RULES;`)();
     assert.deepEqual(core.categoryFor({ title: 'Zaino uomo nero' }, [], rules), ['Uomo', 'Borse e zaini', 'Zaini']);
     assert.deepEqual(core.categoryFor({ title: 'Romanzo giallo' }, [], rules), ['Libri e media', 'Libri', 'Narrativa']);
     assert.equal(core.categoryFor({ title: 'Felpa bambino' }, [], rules), null);
     assert.equal(core.categoryFor({ title: 'Lettore DVD' }, [], rules).at(-1), 'Lettori DVD');
+  }));
+  it('Duo AI: il vocabolario delle categorie di Vinted', () => {
+    const cat = globalThis.DuoAiCategorie;
+    assert.ok(cat, 'il vocabolario è caricato');
+    const st = cat.stats();
+    assert.equal(st.unknownPaths.length, 0, 'ogni percorso esiste nel catalogo');
+    assert.ok(st.paths / st.leaves > 0.95, 'copre quasi tutte le categorie');
+    const at = (title) => (core.categoryFor({ title }, [], RULES) || []).join(' > ');
+    assert.equal(at('Controller colore militare PS5'), 'Elettronica > Videogiochi e console > Controller', '«militare» è solo un colore');
+    assert.equal(at('Elmetto militare tedesco ww2'), 'Hobby e collezionismo > Cimeli > Altri cimeli');
+    assert.equal(at('Barbie anni 90 originale'), 'Bambini > Giocattoli > Bambole e accessori > Bambole');
+    assert.equal(at('Trapano avvitatore Bosch'), 'Casa > Attrezzi e bricolage > Elettroutensili > Trapani > Trapani avvitatori');
+    assert.equal(at('Profumo Chanel n5 100ml'), 'Donna > Bellezza > Profumi');
+    assert.equal(at('Passeggino Bugaboo Fox'), 'Bambini > Passeggini, marsupi e seggiolini per auto > Passeggini e carrozzine');
+    assert.equal(at('Scarpe da calcio Nike'), '', 'donna o uomo non è scritto: non tira a indovinare');
+    assert.equal(at('Libro antico').split(' > ')[0], 'Libri e media');
+  });
+  it('Duo AI: categorie da saltare', () => {
+    const o = core.normalizeOptions({ skipCategories: ['profumi', 'Casa > Animali', '', 'profumi'] });
+    assert.deepEqual(o.skipCategories, ['profumi', 'Casa > Animali']);
+    assert.deepEqual(core.normalizeOptions({}).skipCategories, []);
+    const it2 = { title: 'Eau de toilette Dior Sauvage 100 ml', imageUrls: ['a'], price: '40' };
+    assert.ok(/Profumi/.test(core.skipByOptions(it2, o)));
+    assert.ok(/Animali/.test(core.skipByOptions({ title: 'Cuccia per cane taglia media', imageUrls: ['a'], price: '20' }, o)));
+    assert.equal(core.skipByOptions({ title: 'Controller colore militare PS5', imageUrls: ['a'], price: '20' }, o), '');
+    assert.equal(core.skipByOptions(it2, core.normalizeOptions({})), '', 'senza scelte non salta niente');
+    const root = document.createElement('div');
+    globalThis.DuoAiForm.render(root, { options: o });
+    assert.ok(root.querySelector('input[name=skipCategories][value=profumi]').checked);
+    root.querySelector('input[name=skipCategories][value=libri]').checked = true;
+    assert.deepEqual(globalThis.DuoAiForm.read(root).skipCategories.sort(), ['Casa > Animali', 'libri', 'profumi']);
   });
   it('cosa manca per pubblicare da solo', () => {
     assert.deepEqual(core.missingData(item(1), {}, [], RULES), []);

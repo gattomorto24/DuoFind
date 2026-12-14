@@ -20,6 +20,21 @@
   const toggle = (name, checked, title, note = "") => `<label class="duoai-toggle"><input type="checkbox" name="${name}" ${checked ? "checked" : ""}><span><b>${title}</b>${note ? `<small>${note}</small>` : ""}</span></label>`;
   const group = (id, title, body, open = false) => `<details class="duoai-group" data-group="${id}" ${open ? "open" : ""}><summary><b>${title}</b><span class="duoai-sum" data-sum="${id}"></span></summary><div class="duoai-body">${body}</div></details>`;
 
+  // Le categorie da saltare: i gruppi del vocabolario di Duo AI
+  // (duo-ai-categorie.js). Senza vocabolario il gruppo non c'è.
+  const skipGroups = () => globalThis.DuoAiCategorie?.SKIP_GROUPS || [];
+  function skipGroup(o) {
+    const groups = skipGroups();
+    if (!groups.length) return "";
+    const chosen = new Set(o.skipCategories || []);
+    const other = (o.skipCategories || []).filter(v => !groups.some(g => g.id === v));
+    return group("skip", "Categorie da saltare", `
+      <small class="duoai-note">Gli annunci di queste categorie Duo AI non li tocca: li salta e passa al prossimo. Li riconosce dalle parole del titolo (per esempio «profumo», «eau de toilette»).</small>
+      <div class="duoai-skip">${groups.map(g => `<label class="duoai-toggle"><input type="checkbox" name="skipCategories" value="${esc(g.id)}" ${chosen.has(g.id) ? "checked" : ""}><span><b>${esc(g.label)}</b></span></label>`).join("")}</div>
+      ${other.map(v => `<input type="hidden" name="skipCategories" value="${esc(v)}">`).join("")}
+    `);
+  }
+
   /**
    * @param {HTMLElement} root dove disegnare il modulo
    * @param {{options?: object, crono?: {category?: string, isbn?: string, priceStrategy?: string}, categories?: string[], onChange?: (options: object) => void}} ctx
@@ -46,6 +61,7 @@
         ${field("ISBN di riserva", `<input name="isbn" value="${esc(o.isbn)}" inputmode="numeric" placeholder="${crono.isbn ? `Quello di CronoBridge: ${esc(crono.isbn)}` : "Per esempio 9788804668237"}" autocomplete="off">`,
           "Per i libri senza ISBN. Prima Duo AI cerca quello scritto nel titolo o nella descrizione. <b>Attenzione:</b> Vinted mette da solo autore e titolo del libro in base all'ISBN, e non si possono cambiare: con quello di riserva, questi annunci mostreranno autore e titolo del libro di quell'ISBN. <span data-isbn-note></span>")}
       `, true)}
+      ${skipGroup(o)}
       ${group("condition", "Condizione e marca", `
         <div class="duoai-row">
           ${field("Condizione per tutti", select("forceCondition", [["", "Quella dell'annuncio"], ...core.CONDITIONS.map(c => [c, c])], o.forceCondition))}
@@ -91,9 +107,9 @@
   /** Le impostazioni scritte nel modulo, nei limiti ammessi. */
   function read(root) {
     const value = name => root.querySelector(`[name="${name}"]`);
-    const raw = {};
+    const raw = { skipCategories: [] };
     for (const el of root.querySelectorAll("[name]")) {
-      if (el.type === "radio") { if (el.checked) raw[el.name] = el.value; } else if (el.type === "checkbox") raw[el.name] = el.checked;
+      if (el.name === "skipCategories") { if (el.type === "hidden" || el.checked) raw.skipCategories.push(el.value); } else if (el.type === "radio") { if (el.checked) raw[el.name] = el.value; } else if (el.type === "checkbox") raw[el.name] = el.checked;
       else raw[el.name] = el.value;
     }
     if (!value("mode")) delete raw.mode;
@@ -104,6 +120,8 @@
     const set = (id, text) => { const el = root.querySelector(`[data-sum="${id}"]`); if (el) el.textContent = text; };
     const cat = o.category || crono.category;
     set("category", [cat ? cat.split(" > ").at(-1) : o.categoryAuto ? "automatica" : "solo se sicura", o.isbn || crono.isbn ? "ISBN di riserva" : ""].filter(Boolean).join(" · "));
+    const skip = (o.skipCategories || []).map(v => skipGroups().find(g => g.id === v)?.label || v.split(" > ").at(-1));
+    set("skip", !skip.length ? "nessuna" : skip.length <= 2 ? skip.join(", ") : `${skip.length} categorie`);
     set("condition", [o.forceCondition || (o.defaultCondition ? `di riserva: ${o.defaultCondition}` : "senza condizione: salta"), o.brand ? `marca ${o.brand}` : ""].filter(Boolean).join(" · "));
     set("price", [o.priceRule === "queue" ? "come in coda" : o.priceRule === "original" ? "eBay" : `eBay ${o.pricePercent >= 0 ? "+" : "−"}${Math.abs(o.pricePercent)}%`, o.minPrice ? `minimo ${euro(o.minPrice)}` : ""].filter(Boolean).join(" · "));
     set("text", [o.descriptionSuffix ? "testo in fondo" : "", `fino a ${o.maxPhotos} foto`].filter(Boolean).join(" · "));
@@ -126,6 +144,7 @@
     const cat = o.category || crono.category;
     if (cat) parts.push(`categoria ${cat.split(" > ").at(-1)}`);
     if (o.forceCondition) parts.push(o.forceCondition);
+    if (o.skipCategories?.length) parts.push(`salta ${o.skipCategories.length} categori${o.skipCategories.length === 1 ? "a" : "e"}`);
     if (o.priceRule === "percent") parts.push(`prezzo ${o.pricePercent >= 0 ? "+" : "−"}${Math.abs(o.pricePercent)}%`);
     return parts.filter(Boolean).join(" · ");
   }

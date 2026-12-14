@@ -10,3 +10,4 @@ desktop.ini
 
 # Impostazioni locali di Claude Code
 .claude/
+tests/live/out/

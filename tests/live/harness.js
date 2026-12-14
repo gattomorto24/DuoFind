@@ -11,6 +11,14 @@
 const BASE = 'http://127.0.0.1:8766/';
 const FILES = [
   'cronobridge/category-rules.js',
+  'cronobridge/vinted-catalog.js',
+  'cronobridge/vocabolario/moda.js',
+  'cronobridge/vocabolario/casa.js',
+  'cronobridge/vocabolario/elettronica.js',
+  'cronobridge/vocabolario/hobby.js',
+  'cronobridge/vocabolario/sport.js',
+  'cronobridge/vocabolario/bambini.js',
+  'cronobridge/duo-ai-categorie.js',
   'cronobridge/archive-db.js',
   'cronobridge/archive-sync.js',
   'cronobridge/content.js',

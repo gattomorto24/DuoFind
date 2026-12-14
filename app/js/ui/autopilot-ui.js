@@ -7,6 +7,14 @@ import { esc, ICONS, toast, guard, openModal, modalHead, closeModal, fmtNum } fr
 import { state } from '../services/state.js';
 import { request } from '../services/extension-client.js';
 import { isClosed, KEY_PREFIX } from '../services/vinted-package.js';
+import '../../../cronobridge/vinted-catalog.js';
+import '../../../cronobridge/vocabolario/moda.js';
+import '../../../cronobridge/vocabolario/casa.js';
+import '../../../cronobridge/vocabolario/elettronica.js';
+import '../../../cronobridge/vocabolario/hobby.js';
+import '../../../cronobridge/vocabolario/sport.js';
+import '../../../cronobridge/vocabolario/bambini.js';
+import '../../../cronobridge/duo-ai-categorie.js';
 import '../../../cronobridge/autopilot-core.js';
 import '../../../cronobridge/duo-ai-form.js';
 import '../../../cronobridge/category-rules.js';

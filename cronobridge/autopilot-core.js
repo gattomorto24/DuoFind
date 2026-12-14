@@ -39,6 +39,9 @@
     // Senza una categoria sicura Duo AI la cerca nel catalogo di Vinted;
     // false = l'annuncio si salta.
     categoryAuto: true,
+    // Categorie da saltare: gruppi di DuoAiCategorie.SKIP_GROUPS («profumi»…)
+    // o percorsi scritti per intero («Casa > Animali»).
+    skipCategories: [],
     // ISBN di riserva per i libri che non ne hanno uno.
     isbn: "",
     // Marca per tutti ("" = quella dell'annuncio) e ricerca nel titolo.
@@ -84,6 +87,8 @@
       perfumeNew: v.perfumeNew !== false,
       category: splitPath(v.category).join(" > ").slice(0, 200),
       categoryAuto: v.categoryAuto !== false,
+      skipCategories: [...new Set((Array.isArray(v.skipCategories) ? v.skipCategories : [])
+        .map(x => splitPath(x).join(" > ").slice(0, 200)).filter(Boolean))].slice(0, 60),
       isbn: isbnShape(v.isbn) ? cleanIsbn(v.isbn) : "",
       brand: oneLine(v.brand, 60),
       brandFromTitle: v.brandFromTitle !== false,
@@ -215,6 +220,10 @@
       const path = splitPath(chosen);
       if (path.length) return path;
     }
+    // Il vocabolario di Duo AI (duo-ai-categorie.js), se la pagina lo ha: solo
+    // le risposte «sicure». Se no, le regole di CronoBridge come prima.
+    const guess = vocabularyGuess(item);
+    if (guess?.path && guess.confidence === "sicura") return splitPath(guess.path);
     const text = normalize(`${item.title || ""} ${item.sourceCategory || ""}`);
     const best = rules
       .map((rule, index) => ({ rule, index, score: rule.words.filter(w => hasWords(text, w)).length * (rule.priority || 1) }))
@@ -230,6 +239,32 @@
       if (!/\b(donna|donne|women|womens|woman|femminile|ragazza)\b/.test(text)) return null;
     }
     return [...rule.path];
+  }
+
+  function vocabularyGuess(item = {}) {
+    const engine = globalThis.DuoAiCategorie;
+    if (!engine?.classify) return null;
+    try { return engine.classify({ title: item.title, description: item.description, sourceCategory: item.sourceCategory }); } catch { return null; }
+  }
+
+  /** Le categorie possibili dell'annuncio, per decidere se saltarlo. */
+  function categoryCandidates(item = {}, options = {}) {
+    for (const chosen of [options.category, item.parametri?.categoryFinal, item.parametri?.categoryPath]) {
+      const path = splitPath(chosen);
+      if (path.length) return [path.join(" > ")];
+    }
+    const guess = vocabularyGuess(item);
+    if (!guess) return [];
+    if (guess.path) return [guess.path];
+    return guess.candidates?.[0]?.ambiguous || [];
+  }
+
+  /** «Categoria da saltare: Profumi» se l'annuncio è fra quelle da saltare, oppure "". */
+  function skipByCategory(item = {}, options = {}) {
+    const list = options.skipCategories || [];
+    const engine = globalThis.DuoAiCategorie;
+    if (!list.length || !engine?.skipReason) return "";
+    return engine.skipReason(categoryCandidates(item, options), list, item.title || "");
   }
 
   const photoCount = (item = {}) => new Set([...(item.imageUrls || []), ...(item.archiveImageKeys || [])]).size;
@@ -251,6 +286,8 @@
    * (I dati mancanti sono un'altra cosa: li dice il modulo di Vinted.)
    */
   function skipByOptions(item = {}, options = {}) {
+    const category = skipByCategory(item, options);
+    if (category) return category;
     const min = Number(options.minPhotos) || 1;
     const photos = photoCount(item);
     if (photos && photos < min) return `Solo ${photos} foto: ne vuoi almeno ${min}`;
@@ -286,7 +323,7 @@
   globalThis.CronoBridgeAutopilotCore = {
     STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
-    DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, missingData, skipByOptions,
+    DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, missingData, skipByOptions, skipByCategory, categoryCandidates,
     cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, parsePrice, priceFor, photoCount, splitPath,
     nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol, dayOf, usedToday
   };
