@@ -20,7 +20,7 @@
 
   const PANEL_ID = "cbap-panel";
   // I test usano tempi brevi.
-  const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000, loginGrace: 8000, sessionWait: 60000, categoryWait: 8000 }, window.__cronoBridgeAutopilotTiming || {});
+  const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000, loginGrace: 8000, sessionWait: 60000, categoryWait: 2500 }, window.__cronoBridgeAutopilotTiming || {});
   // Il giro di cui questa scheda è la scheda del pilota ("" = nessuno).
   let ownerRun = "";
   let working = false;
@@ -35,6 +35,8 @@
   // Dopo un cambio pagina questa copia dello script non deve più fare nulla.
   const go = url => {
     leaving = true;
+    // Niente «Lasciare il sito?» quando è il pilota a cambiare pagina (leave-guard.js).
+    window.__cronoBridgeAllowLeave = true;
     if (window.__cronoBridgeAutopilotGo) leaving = window.__cronoBridgeAutopilotGo(url) !== "stay";
     else location.assign(url);
   };
@@ -131,11 +133,15 @@
     const sent = report.imagesAttached || report.imagesUploaded || 0;
     if (hasPhotos && form.photoCount() < sent) await form.waitPhotos(sent);
 
-    // La categoria di Vinted può arrivare qualche secondo dopo il titolo.
+    // Senza una categoria sicura: se Vinted non l'ha già messa da sé, la si
+    // sceglie col suo catalogo (parole del titolo e «Consigliato»).
+    let chosenCategory = "";
     if (!category && !form.currentCategory()) {
       const until = Date.now() + timing.categoryWait;
       while (!form.currentCategory() && Date.now() < until) await wait(Math.min(500, timing.tick));
+      if (!form.currentCategory()) chosenCategory = await form.pickCategory(prepared);
     }
+    if (chosenCategory) await markItem(item.key, { autoCategory: chosenCategory });
 
     // Brand, condizioni, taglia, colori e pacco compaiono dopo la categoria:
     // si compilano, si controlla il modulo e, se manca qualcosa, si ripassa.
@@ -145,11 +151,15 @@
       // Profumi (categoria scelta da noi o proposta da Vinted): sempre nuovi.
       const perfume = core.isPerfume(form.currentCategory()) || core.isPerfume((category || []).join(" "));
       if (perfume) condition = core.PERFUME_CONDITION;
-      if (form.currentCategory()) await form.details(prepared, { condition, parcel: state.parcel, forceCondition: perfume });
+      const categoryText = (category || []).join(" > ") || chosenCategory || form.currentCategory();
+      if (form.currentCategory()) await form.details(prepared, { condition, parcel: state.parcel, forceCondition: perfume, categoryText });
       if (hasPhotos && !form.photoCount()) await form.waitPhotos(sent);
       missing = form.verify();
       if (item.description && !report.descriptionFixed) missing.push("descrizione");
-      if (!missing.length) return null;
+      if (!missing.length) {
+        await form.parcel?.(state.parcel);
+        return null;
+      }
     }
     const technical = missing.some(m => ["titolo", "prezzo", "foto", "descrizione"].includes(m));
     if (missing.includes("foto")) missing[missing.indexOf("foto")] = `foto (${form.photoCount()} caricate)`;
@@ -216,9 +226,11 @@
     // Ultimo controllo: «Ferma» può essere stato premuto nel frattempo.
     const current = await readState();
     if (!current?.running || current.runId !== state.runId) return null;
-    // Il prezzo si riscrive subito prima di «Carica»: Vinted può averlo perso.
+    // Prezzo e pacco si rimettono subito prima di «Carica»: Vinted può averli
+    // cambiati ridisegnando il modulo (succedeva col pacco dei vasi).
     if (window.CronoBridgeForm?.refreshPrice) {
       await window.CronoBridgeForm.refreshPrice();
+      await window.CronoBridgeForm.parcel?.(state.parcel);
       await wait(Math.min(800, timing.settle));
     }
     const before = new Set(errorTexts());

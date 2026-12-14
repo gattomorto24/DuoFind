@@ -5,6 +5,12 @@
   <title>Vinted finto (per i test del pilota automatico)</title>
 </head>
 <body>
+  <script src="../../../../cronobridge/leave-guard.js"></script>
+  <script>
+    // Come Vinted: con il modulo compilato chiede «Lasciare il sito?».
+    window.leaveAsked = 0;
+    window.addEventListener('beforeunload', (e) => { window.leaveAsked++; e.preventDefault(); e.returnValue = ''; });
+  </script>
   <main id="main"></main>
   <script>
     // Modulo «Vendi» finto, con la struttura vista su Vinted il 2026-12-13:
@@ -21,7 +27,16 @@
       ['Narrativa', 'Libri e media > Libri'],
       ['T-shirt', 'Donna > Vestiti > Top e t-shirt'],
       ['T-shirt', 'Uomo > Vestiti > Camicie e t-shirt'],
+      ['Vasi', 'Casa > Accessori per la casa'],
+      ['Vasi da fiori', 'Casa > Esterni e giardino > Vasi, fioriere e accessori'],
+      ['Spille', 'Accessori > Gioielli'],
     ];
+    // Come Vinted: cerca l'inizio delle parole (anche al plurale); con la
+    // ricerca vuota mostra solo i «Consigliato» (qui nessuno).
+    const found = (q) => {
+      const root = q.toLowerCase().slice(0, Math.max(3, q.length - 1));
+      return q ? CATALOG.filter(([t]) => t.toLowerCase().includes(root) || t.toLowerCase().split(/\W+/).some((w) => w.startsWith(root))) : [];
+    };
     const cell = (title, body = '', attrs = 'role="radio"') => `<li><div ${attrs} tabindex="0"><div class="web_ui__Cell__title">${title}</div>${body ? `<div class="web_ui__Cell__body">${body.replace(/>/g, '&gt;')}</div>` : ''}</div></li>`;
 
     // Un menu come quelli di Vinted.
@@ -79,7 +94,7 @@
           <button type="button" data-testid="upload-form-save-button">Carica</button>
         </form>`;
       $('#category').append(menu('catalog-select-dropdown', 'Seleziona una categoria',
-        (q) => CATALOG.filter(([t]) => t.toLowerCase().includes(q.toLowerCase())).map(([t, b]) => cell(t, b)).join(''), {
+        (q) => found(q).map(([t, b]) => cell(t, b)).join(''), {
           search: 'catalog-search-input',
           onPick: (row, button) => {
             button.textContent = row.querySelector('.web_ui__Cell__title').textContent;

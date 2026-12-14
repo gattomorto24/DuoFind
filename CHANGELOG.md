@@ -2,6 +2,18 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.1.4
+
+Provata a lungo sul vero modulo di Vinted (18 annunci di prova, in «Prova», senza pubblicare).
+
+- **Categoria scelta sempre.** Prima, se DuoFind non aveva una regola per l'oggetto, la categoria restava vuota e l'annuncio veniva saltato. Ora il pilota (e anche «Compila») cerca le parole del titolo nel catalogo di Vinted («posacenere» → Posacenere, «telefono fisso» → Telefoni fissi, «vaso» → Vasi) e, fra più voci, sceglie quella che c'entra di più con titolo e descrizione o che Vinted stesso consiglia guardando le foto.
+- **Nuove categorie per oggetti d'epoca e da collezione**: quadri → Dipinti, stampe e riproduzioni → Poster e stampe, statuine e sculture → Sculture e statuette, riviste e fascicoli → Riviste, cartoline, francobolli, posacenere, tombola.
+- **Alcolici** (grappa, brandy, liquori…): su Vinted non c'è una categoria e i suoi consigli sbagliano (la grappa finiva in «Profumi»), quindi il pilota li salta e te li lascia.
+- **Marca dal titolo.** Se l'annuncio non ha la marca, il pilota la cerca nel titolo e la mette solo se Vinted la conosce con lo stesso nome (Royal Copenhagen, Richard Ginori, Capodimonte, Murano, LEGO, Sony…). Altrimenti «Annuncio senza brand».
+- **Taglia**: la legge dal titolo («taglia L», «tg 42»). Per giochi e oggetti, dove Vinted la chiede lo stesso, mette «Taglia unica»; per vestiti e scarpe non la inventa mai.
+- **Pacco scelto per nome** (Piccola/Media/Grande) e rimesso subito prima di «Carica». Per vasi, piatti e quadri Vinted offre solo pacchi a peso (5–30 kg): lì resta il suo consiglio, 5 kg.
+- **Non resta più fermo su «Lasciare il sito?».** Se avevi cliccato nella scheda di Vinted, passando all'annuncio dopo Chrome chiedeva conferma e il pilota restava fermo lì. Ora, quando è il pilota a cambiare pagina, la richiesta non compare.
+
 ## 2.1.3
 
 - **Pilota automatico: pausa da 10 secondi.** Fra un annuncio e l'altro ora si può scegliere 10, 20 o 30 secondi (prima il minimo era 45).

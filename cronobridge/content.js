@@ -1211,12 +1211,15 @@
         : fixedCategoryPath.length
           ? fixedCategoryPath
         : (workingItem.categoryPath?.length ? workingItem.categoryPath : evaSuggestCategory(workingItem, category));
-      const categorySelected = options.keepCategory
+      let categorySelected = options.keepCategory
         ? Boolean(isModernVinted() && currentCategory())
         : await trySelectCategory(categoryPath, {
           force: Boolean(paramCategoryPath.length || fixedCategoryPath.length),
           attempts: paramCategoryPath.length || fixedCategoryPath.length ? 3 : 1
         });
+      if (!categorySelected && !options.keepCategory && isModernVinted() && !currentCategory()) {
+        categorySelected = Boolean(await pickVintedCategory(workingItem));
+      }
       // Categoria e caricamento fotografie possono far ridisegnare il modulo.
       // Controlliamo la descrizione anche alla fine e la ripristiniamo solo se
       // Vinted l'ha svuotata o sostituita nel frattempo.
@@ -3335,6 +3338,117 @@
     input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
   }
 
+  // ------------------------------------------- Categoria scelta con Vinted
+  // Quando le regole non bastano: ogni parola del titolo si cerca nel catalogo
+  // di Vinted; vale una voce il cui nome comincia con quella parola (anche al
+  // plurale: «posacenere» → Posacenere, «vaso» → Vasi). Fra più voci vince
+  // quella con più parole in comune col titolo, poi quella che Vinted stesso
+  // consiglia guardando le foto. Se nessuna parola trova niente, si prende il
+  // primo «Consigliato» di Vinted.
+  const CATEGORY_STOPWORDS = new Set(("anni anno vintage design modernariato originale originali raro rara rari rare vecchio vecchia antico antica " +
+    "nuovo nuova nuovi usato usata perfetto perfetta ottimo ottima ottime ottimi buono buone stato condizioni colore colori lotto pezzi pezzo " +
+    "della dello delle degli dell nella nelle con per senza circa come tipo misura misure marca modello serie edizione collezione completo completa " +
+    "grande grandi piccolo piccola mini maxi alto alta cm mm ml litri anni70 anni80 anni90 old style made italy italia italiano italiana").split(" "));
+
+  const sameRoot = (word, other) => {
+    if (other.length > word.length + 2) return false;
+    let i = 0;
+    while (i < word.length && i < other.length && word[i] === other[i]) i++;
+    // Stessa radice: differiscono solo le ultime lettere («vaso»/«vasi»,
+    // «lampada»/«lampadari»), non «leggenda»/«leggii».
+    return i >= Math.max(3, word.length - 2, Math.min(word.length, other.length) - 2);
+  };
+
+  function titleWords(title) {
+    return [...new Set(evaNormalize(title).split(" ").filter(w => w.length >= 4 && !/\d/.test(w) && !CATEGORY_STOPWORDS.has(w)))];
+  }
+
+  // Cerca nel catalogo. Vinted svuota subito l'elenco e mostra i risultati
+  // dopo circa 0,7 secondi (misurato il 2026-12-14): si aspetta che compaiano
+  // e restino fermi; se dopo 1,6 secondi non c'è niente, la ricerca è vuota.
+  async function searchCatalog(text) {
+    const id = "catalog-select-dropdown";
+    const raw = (row, part) => cleanText(row.querySelector(`[class*="Cell__${part}"]`)?.textContent || "");
+    const read = () => menuContent(id) ? menuRows(menuContent(id)).map(row => ({ row, title: rowTitle(row), body: rowBody(row), path: [raw(row, "body"), raw(row, "title")].filter(Boolean).join(" > ") })) : [];
+    const signature = () => read().map(r => `${r.title}|${r.body}`).join(";");
+    searchMenu("#catalog-search-input", text);
+    const t = window.__cronoBridgeAutopilotTiming || {};
+    await wait(t.searchMin ?? 250);
+    const until = Date.now() + (t.searchWait || 1600);
+    let last = null;
+    let since = 0;
+    while (Date.now() < until) {
+      const now = signature();
+      if (now && now === last && Date.now() - since >= 200) break;
+      if (now !== last) { last = now; since = Date.now(); }
+      await wait(80);
+    }
+    return read();
+  }
+
+  async function chooseCatalogRow(search, title, body) {
+    let row = null;
+    for (let attempt = 0; attempt < 3 && !row; attempt++) {
+      // Una ricerca diversa in mezzo, se la stessa non cambia i risultati.
+      if (attempt) await searchCatalog(attempt === 1 ? "" : `${search} `);
+      row = (await searchCatalog(search)).find(r => r.title === title && r.body === body);
+    }
+    if (!row) return false;
+    row.row.click();
+    return Boolean(await waitFor(() => menuValue("catalog-select-dropdown") === title, 3000));
+  }
+
+  async function pickVintedCategory(item) {
+    const id = "catalog-select-dropdown";
+    if (!isModernVinted() || !await openMenu(id)) return "";
+    const words = titleWords(item.title || "");
+    // Alcolici: Vinted non ha una categoria e i suoi consigli sbagliano (grappa → Profumi).
+    if (/\b(grappa|brandy|liquore|liquori|whisky|whiskey|vodka|rum|cognac|amaro|vino|vini|spumante|champagne|birra|limoncello|sambuca|gin|alcolic[oi])\b/.test(evaNormalize(item.title || ""))) {
+      window.__cronoBridgeCategoryDebug = { words, choice: "", reason: "alcolici" };
+      return "";
+    }
+    // La descrizione aiuta a scegliere fra voci simili («telefono fisso» → Telefoni fissi).
+    const context = evaNormalize(`${item.title || ""} ${String(item.description || "").replace(/<[^>]*>/g, " ").slice(0, 1500)}`).split(" ").filter(w => w.length >= 4);
+    const inContext = w => context.filter(c => sameRoot(c, w) || sameRoot(w, c)).length;
+    const oldThings = context.some(w => /^(vintage|antic|modernariato|epoca|collezion|retro|d.epoca)/.test(w));
+    // «Consigliato»: con la ricerca vuota le sole righe sceglibili sono quelle.
+    const suggested = await searchCatalog("");
+    const isSuggested = c => suggested.some(s => s.title === c.title && s.body === c.body);
+    const candidates = [];
+    for (const word of words.slice(0, 5)) {
+      for (const r of await searchCatalog(word)) {
+        const leaf = r.title.split(" ").filter(w => w.length >= 3);
+        if (!leaf.length || !sameRoot(word, leaf[0])) continue;
+        if (candidates.some(c => c.title === r.title && c.body === r.body)) continue;
+        const others = leaf.slice(1).filter(w => w.length >= 4);
+        const matched = others.filter(w => inContext(w)).length;
+        const score = 10 + matched * 2 - (others.length - matched) * 0.5
+          + Math.min(3, inContext(leaf[0]) - 1)
+          // Il reparto conta se c'entra col testo per altre parole (non quella cercata).
+          + (r.body.split(" ").some(w => w.length >= 4 && !sameRoot(leaf[0], w) && !sameRoot(w, leaf[0]) && inContext(w)) ? 1 : 0)
+          // Oggetti d'epoca e da collezione: prima casa, collezionismo e libri.
+          + (oldThings && /^(casa|hobby e collezionismo|libri e media)\b/.test(r.body) ? 0.75 : 0);
+        candidates.push({ ...r, word, score });
+      }
+    }
+    candidates.forEach(c => { if (isSuggested(c)) c.score += 5; });
+    let choice = null;
+    if (candidates.length) {
+      choice = candidates.reduce((best, c) => (c.score > best.score ? c : best));
+    } else if (suggested.length) {
+      // Nessuna parola nel catalogo: il consiglio di Vinted, preferendo uno che c'entri col titolo.
+      choice = suggested.find(s => `${s.title} ${s.body}`.split(" ").some(w => w.length >= 4 && words.some(t => sameRoot(t, w)))) || suggested[0];
+      choice = { ...choice, word: "" };
+    }
+    // Per capire le scelte (anche dalla console): parole, consigli e candidati.
+    window.__cronoBridgeCategoryDebug = { words, suggested: suggested.map(s => s.path), candidates: candidates.map(c => `${c.path} (${c.score}, «${c.word}»)`), choice: choice?.path || "" };
+    if (!choice || !await chooseCatalogRow(choice.word, choice.title, choice.body)) {
+      await closeMenu(id);
+      return "";
+    }
+    return choice.path || choice.title;
+  }
+
   // Categoria: si cerca l'ultima voce e si prende quella col percorso giusto.
   async function pickCategory(path) {
     const id = "catalog-select-dropdown";
@@ -3388,6 +3502,81 @@
     return Boolean(menuValue(id)) && !menuValue(id).startsWith("seleziona");
   }
 
+  const BRAND_GENERIC = new Set(("lampada lampadario vaso vasi piatto piatti quadro quadretto dipinto stampa statua statuina statuetta scultura telefono " +
+    "servizio tazza tazze tazzina tazzine bicchiere bicchieri porcellana ceramica vetro cristallo argento oro legno ferro ottone bronzo rame " +
+    "bottiglia scatola libro libri rivista riviste enciclopedia fascicoli cornice orologio collana anello bracciale borsa zaino scarpe maglia " +
+    "felpa giacca gioco tombola puzzle carte moneta posacenere madonna bambino sacro rosa rosso rossa blu nero nera bianco bianca verde giallo " +
+    "argentato dorato smaltato dipinta dipinto mano fatto fatta fiorentina fiorentino veneziana veneziano napoletana napoletano " +
+    "romana romano siciliana siciliano toscana toscano sarda sardo inglese francese tedesco tedesca italiano italiana danese " +
+    "giapponese cinese spagnolo spagnola russo russa americano americana olandese svedese").split(" "));
+
+  // Una parola sola vale come marca solo se è scritta da nome proprio:
+  // maiuscola in mezzo a una frase, o tutta maiuscola in un titolo che non lo è.
+  function writtenAsName(word, item) {
+    const title = String(item.title || "");
+    const text = `${title} . ${String(item.description || "").replace(/<[^>]*>/g, " ")}`;
+    const titleAllCaps = title === title.toUpperCase();
+    const re = /[\p{L}\p{N}']+/gu;
+    let match;
+    let previous = ".";
+    while ((match = re.exec(text))) {
+      const original = match[0];
+      if (evaNormalize(original) === word) {
+        const sentenceStart = /[.!?:;]$/.test(previous.trim()) || previous === ".";
+        if (/^\p{Lu}/u.test(original) && !sentenceStart && original !== original.toUpperCase()) return true;
+        if (original.length > 2 && original === original.toUpperCase() && !titleAllCaps && match.index < title.length) return true;
+      }
+      previous = text.slice(Math.max(0, match.index - 2), match.index);
+    }
+    return false;
+  }
+
+  async function searchBrandMenu(text) {
+    const id = "brand-select-dropdown";
+    const read = () => menuContent(id) ? menuRows(menuContent(id)).map(row => rowTitle(row)) : [];
+    searchMenu("#brand-search-input", text);
+    await wait(300);
+    const until = Date.now() + 2500;
+    let last = null;
+    let since = 0;
+    while (Date.now() < until) {
+      const now = read().join(";");
+      if (now === last && Date.now() - since >= 400) break;
+      if (now !== last) { last = now; since = Date.now(); }
+      await wait(100);
+    }
+    return read();
+  }
+
+  async function findBrandInTitle(item) {
+    const id = "brand-select-dropdown";
+    const all = evaNormalize(item.title || "").split(" ").filter(Boolean);
+    const usable = w => w.length >= 3 && !/\d/.test(w) && !CATEGORY_STOPWORDS.has(w) && !BRAND_GENERIC.has(w);
+    const phrases = [];
+    all.forEach((w, i) => {
+      if (!usable(w) || phrases.length >= 8) return;
+      if (all[i + 1] && all[i + 1].length >= 3 && !/\d/.test(all[i + 1])) phrases.push(`${w} ${all[i + 1]}`);
+      phrases.push(w);
+    });
+    if (!phrases.length || !await openMenu(id)) return "";
+    let found = "";
+    for (const phrase of phrases.slice(0, 6)) {
+      const rows = await searchBrandMenu(phrase);
+      const hit = rows.find(r => r === phrase);
+      if (hit && (phrase.includes(" ") || writtenAsName(phrase, item))) { found = phrase; break; }
+    }
+    await closeMenu(id);
+    window.__cronoBridgeBrandDebug = { phrases, found };
+    return found;
+  }
+
+  // Taglia scritta nel titolo o nella descrizione: «taglia M», «tg. 42», «size XL».
+  function sizeFromText(item) {
+    const text = `${item.title || ""} ${String(item.description || "").replace(/<[^>]*>/g, " ")}`;
+    const match = /\b(?:taglia|tg\.?|size|misura)\s*[:.]?\s*(XXXL|XXL|XL|XXS|XS|S|M|L|\d{2}(?:[.,]5)?)\b/i.exec(text);
+    return match ? match[1].toUpperCase().replace(",", ".") : "";
+  }
+
   const sizeMenuId = () => document.querySelector('button[data-testid^="category-size-"][data-testid$="-input"]')?.dataset.testid.replace(/-input$/, "") || "";
 
   async function pickSize(size) {
@@ -3421,29 +3610,54 @@
     return chosen > 0;
   }
 
+  // Il pacco si sceglie per nome: le misure cambiano con la categoria (per
+  // vasi, piatti e quadri Vinted offre solo 5/10/20/30 kg e consiglia 5 kg:
+  // lì resta la sua scelta).
+  function parcelOptions() {
+    return [...document.querySelectorAll('input[type="radio"][data-testid^="package_type_selector_"]')].map(input => {
+      let el = input;
+      let name = "";
+      for (let k = 0; k < 6 && el && !name; k++) {
+        el = el.parentElement;
+        name = (el?.innerText || "").split("\n").map(l => l.trim()).filter(l => l && !/^consigliat/i.test(l))[0] || "";
+      }
+      return { input, name: evaNormalize(name) };
+    });
+  }
+
   async function selectParcel(parcel) {
-    const code = { Piccolo: 1, Medio: 2, Grande: 3 }[parcel] || 2;
-    const radio = byTestId(`package_type_selector_${code}--input`);
-    // Alcune categorie non chiedono il pacco.
-    if (!radio) return document.querySelector('[data-testid^="package_type_selector_"]') ? false : null;
-    radio.click();
+    const options = parcelOptions();
+    if (!options.length) return null;
+    const wanted = { Piccolo: /^piccol/, Medio: /^medi/, Grande: /^grand/ }[parcel] || /^medi/;
+    const option = options.find(o => wanted.test(o.name));
+    if (!option) return null;
+    if (!option.input.checked) option.input.click();
     await wait(300);
-    return radio.checked;
+    return option.input.checked;
   }
 
   // Condizione, marca, taglia, colore e pacco. Torna i nomi di quelli che non
   // è riuscito a scegliere: in quel caso l'annuncio non va pubblicato.
-  async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false }) {
+  async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false, categoryText = "" }) {
     const params = getItemParametri(item);
     const failed = [];
     const conditionId = "category-condition-single-list";
     const conditionWrong = forceCondition && menuValue(conditionId) !== evaNormalize(condition);
     if (byTestId(`${conditionId}-input`) && (isEmptyMenu(conditionId) || conditionWrong) && !await pickCondition(condition)) failed.push(`condizione (${condition})`);
     if (byTestId("brand-select-dropdown-input") && isEmptyMenu("brand-select-dropdown")) {
-      const [brand] = sanitizeBrandValues(paramValues(params.brand).length ? paramValues(params.brand) : suggestCategoryDetails(item).brand);
+      let [brand] = sanitizeBrandValues(paramValues(params.brand).length ? paramValues(params.brand) : suggestCategoryDetails(item).brand);
+      // «Senza marca» è il valore di riserva: prima si cerca la marca nel titolo.
+      const noBrand = !brand || /^(senza marca|no brand|nessun brand|unbranded|altro)$/i.test(brand);
+      if (noBrand && isModernVinted()) brand = await findBrandInTitle(item) || brand;
       if (!await pickBrand(brand)) failed.push(`marca (${brand})`);
     }
-    if (sizeMenuId() && isEmptyMenu(sizeMenuId()) && !await pickSize(paramValues(params.size)[0] || "")) failed.push("taglia");
+    if (sizeMenuId() && isEmptyMenu(sizeMenuId())) {
+      // Vinted chiede la taglia anche per giochi e oggetti: lì va «Taglia unica».
+      // Per vestiti e scarpe la taglia non si inventa mai.
+      const clothes = /\b(vestiti|scarpe|abbigliamento|intimo|costumi|pigiami|calzini|cappotti|giacche|maglie|maglioni|felpe|pantaloni|gonne|jeans|t shirt|camicie|abiti|tute|stivali|sandali)\b/.test(evaNormalize(`${categoryText} ${currentCategory()}`));
+      const size = paramValues(params.size)[0] || sizeFromText(item) || (clothes ? "" : "Taglia unica");
+      if (!await pickSize(size)) failed.push("taglia");
+    }
     if (byTestId("color-select-dropdown-input") && isEmptyMenu("color-select-dropdown")) {
       // Se il colore è obbligatorio e non entra, lo dirà Vinted al momento di caricare.
       await pickColors(sanitizeColorValues(paramValues(params.color).length ? paramValues(params.color) : suggestCategoryDetails(item).colors));
@@ -3486,6 +3700,8 @@
       waitPhotos: (expected, previous = 0) => waitForUploadedImages(expected, null, previous),
       currentCategory,
       refreshPrice,
+      parcel: selectParcel,
+      pickCategory: pickVintedCategory,
       verify: verifyForm
     };
   }

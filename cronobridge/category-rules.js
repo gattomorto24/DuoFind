@@ -56,6 +56,17 @@ const EVA_CATEGORY_RULES = [
   { words: ["anello"], path: ["Accessori", "Gioielli", "Anelli"] },
   { words: ["bracciale", "braccialetto"], path: ["Accessori", "Gioielli", "Braccialetti"] },
   { words: ["orologio da polso"], path: ["Accessori", "Orologi"], priority: 2 },
+  // Oggetti d'epoca e da collezione (voci controllate il 2026-12-14).
+  { words: ["quadro", "quadretto", "dipinto", "olio su tela", "acquerello", "olio su tavola"], path: ["Casa", "Accessori per la casa", "Decorazioni da parete", "Dipinti"], priority: 2 },
+  { words: ["stampa", "litografia", "incisione", "riproduzione", "serigrafia", "acquaforte"], path: ["Casa", "Accessori per la casa", "Decorazioni da parete", "Poster e stampe"] },
+  { words: ["scultura", "statua", "statuetta", "statuina", "soprammobile", "bassorilievo", "busto"], path: ["Casa", "Accessori per la casa", "Sculture e statuette"] },
+  { words: ["posacenere", "portacenere"], path: ["Casa", "Accessori per la casa", "Accessori decorativi", "Posacenere"], priority: 3 },
+  { words: ["rivista", "riviste", "fascicolo", "fascicoli", "enciclopedia"], path: ["Libri e media", "Riviste"], priority: 2 },
+  { words: ["cartolina", "cartoline"], path: ["Hobby e collezionismo", "Cartoline"], priority: 2 },
+  { words: ["francobollo"], path: ["Hobby e collezionismo", "Francobolli", "Francobolli singoli"], priority: 2 },
+  { words: ["francobolli"], path: ["Hobby e collezionismo", "Francobolli", "Lotti e set di francobolli"], priority: 2 },
+  { words: ["telefono fisso"], path: ["Elettronica", "Telefoni cellulari e comunicazione", "Telefoni fissi"], priority: 3 },
+  { words: ["tombola"], path: ["Hobby e collezionismo", "Giochi da tavolo"], priority: 2 },
 ];
 
 // Catalogo Vinted Italia: generato da teddy-vltn/vinted-dataset it/groups.json e completato con le macro-categorie ufficiali mostrate da Vinted nel 2026.

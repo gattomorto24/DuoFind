@@ -202,6 +202,22 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(s.done, 1, JSON.stringify(s.blocked));
     assert.equal(win.mock.published.length, 1);
   }));
+  it('passando al prossimo non fa chiedere «Lasciare il sito?»', () => withPage('', async (win) => {
+    const ask = () => { const e = new win.Event('beforeunload', { cancelable: true }); win.dispatchEvent(e); return e.defaultPrevented; };
+    assert.equal(ask(), true, 'senza il pilota la richiesta resta');
+    win.start([item(1), item(2)], { limit: 2 });
+    const s = await finished(win);
+    assert.equal(s.done, 2, JSON.stringify(s.blocked));
+    const before = win.leaveAsked;
+    assert.equal(ask(), false, 'col pilota che cambia pagina non si chiede');
+    assert.equal(win.leaveAsked, before);
+  }));
+  it('categoria cercata nel catalogo con le parole del titolo', () => withPage('', async (win) => {
+    win.start([item(1, { title: 'Vaso blu di prova', description: 'Un vaso blu.' })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].category, 'Casa > Accessori per la casa > Vasi');
+  }));
   it('«Prova»: compila ma non preme «Carica»', () => withPage('', async (win) => {
     win.start([item(1)], { mode: 'check' });
     const s = await finished(win);
