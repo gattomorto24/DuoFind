@@ -1,23 +1,23 @@
-// «Pilota automatico»: le scelte prima di partire e lo stato del giro. Il
-// lavoro lo fa CronoBridge nella scheda di Vinted (cronobridge/autopilot.js).
+// Duo AI («Pilota automatico»): le impostazioni prima di partire e lo stato
+// del giro. Il modulo delle impostazioni è lo stesso di CronoBridge
+// (cronobridge/duo-ai-form.js); il lavoro lo fa CronoBridge nella scheda di
+// Vinted (cronobridge/autopilot.js).
 
 import { esc, ICONS, toast, guard, openModal, modalHead, closeModal, fmtNum } from '../lib/dom.js';
 import { state } from '../services/state.js';
 import { request } from '../services/extension-client.js';
 import { isClosed, KEY_PREFIX } from '../services/vinted-package.js';
 import '../../../cronobridge/autopilot-core.js';
+import '../../../cronobridge/duo-ai-form.js';
+import '../../../cronobridge/category-rules.js';
 
 const core = globalThis.CronoBridgeAutopilotCore;
 const OPTIONS_KEY = 'duofind.autopilot.v2';
-const MODE_LABELS = {
-  check: ['Prova', 'Compila e controlla ogni annuncio, senza pubblicare nulla'],
-  draft: ['Salva bozze', 'Salva su Vinted senza mettere in vendita (se il tuo account ha le bozze)'],
-  publish: ['Pubblica', 'Mette in vendita davvero, uno dopo l\'altro'],
-};
 const DONE_LABELS = { check: 'provati', draft: 'in bozza', publish: 'pubblicati' };
 
-const savedOptions = () => {
-  try { return core.normalizeOptions(JSON.parse(localStorage.getItem(OPTIONS_KEY) || '{}')); } catch { return core.normalizeOptions(); }
+// Le impostazioni di prima della 2.2 stavano solo in questa pagina.
+const legacyOptions = () => {
+  try { return JSON.parse(localStorage.getItem(OPTIONS_KEY) || 'null'); } catch { return null; }
 };
 
 /**
@@ -35,45 +35,49 @@ export function excludedKeys(queueKeys, listingsById, view) {
     });
 }
 
-const select = (id, values, chosen, label) => `<label class="ap-field"><span>${label}</span>
-  <select id="${id}">${values.map(([v, t]) => `<option value="${esc(String(v))}" ${String(v) === String(chosen) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+function loadStyle() {
+  if (document.getElementById('duoai-css')) return;
+  const link = document.createElement('link');
+  link.id = 'duoai-css';
+  link.rel = 'stylesheet';
+  link.href = new URL('../../../cronobridge/duo-ai.css', import.meta.url).href;
+  document.head.append(link);
+}
 
 export async function openAutopilot(ctx) {
   if (!state.extension.available) { toast('Serve l\'estensione DuoFind attiva in questo browser', 'err'); return; }
-  const o = savedOptions();
-  const m = openModal(`${modalHead(`${ICONS.sparkle} Pilota automatico`)}
+  loadStyle();
+  let saved = { options: {}, crono: {}, catalog: [] };
+  try { saved = await request('cbAutoOptions', {}, 8000); } catch { /* valori consigliati */ }
+  const legacy = legacyOptions();
+  // Chi aveva già scelto qui modalità, pacco e condizione li ritrova.
+  if (legacy && !saved.stored) saved.options = legacy;
+  const m = openModal(`${modalHead(`${ICONS.sparkle} Duo AI · Pilota automatico`)}
     <div class="modal-body pkg">
-      <p class="pkg-lead">Apro Vinted e lavoro la coda, un annuncio dopo l'altro.</p>
-      <div class="ap-modes" role="radiogroup" aria-label="Cosa fare">
-        ${Object.entries(MODE_LABELS).map(([mode, [title, sub]]) => `<label class="check"><input type="radio" name="ap-mode" value="${mode}" ${o.mode === mode ? 'checked' : ''}> <span><b>${title}</b><small class="muted"> ${sub}</small></span></label>`).join('')}
-      </div>
-      <div class="ap-fields">
-        ${select('ap-limit', core.LIMITS.map((n) => [n, `${n}`]), o.limit, 'Quanti annunci')}
-        ${select('ap-pause', core.PAUSES.map((n) => [n, n < 120 ? `${n} secondi` : `${n / 60} minuti`]), o.pauseSec, 'Pausa fra uno e l\'altro')}
-        ${select('ap-parcel', core.PARCELS.map((p) => [p, p]), o.parcel, 'Dimensione del pacco')}
-        ${select('ap-condition', [['', 'Salta l\'annuncio'], ...core.CONDITIONS.map((c) => [c, c])], o.defaultCondition, 'Se eBay non dice la condizione')}
-      </div>
-      <p class="tiny muted">Salto gli annunci senza foto, descrizione, prezzo, condizione o una categoria sicura. Mi fermo davanti a una verifica anti-robot, se non sei collegato o se non capisco se un annuncio è stato pubblicato. Al massimo ${core.DAILY_CAP} al giorno.</p>
+      <p class="pkg-lead">Apro Vinted e lavoro la coda, un annuncio dopo l'altro: compilo, controllo e (se vuoi) pubblico. Le stesse impostazioni le trovi in CronoBridge.</p>
+      <div id="duoai-form"></div>
+      <p class="tiny muted">Salto gli annunci senza foto, descrizione, prezzo o condizione, e gli alcolici (su Vinted non hanno una categoria). Mi fermo davanti a una verifica anti-robot, se non sei collegato o se non capisco se un annuncio è stato pubblicato.</p>
       <p class="tiny"><b>Attenzione:</b> le regole di Vinted non permettono di pubblicare con strumenti automatici. Vinted può limitare o chiudere l'account: il rischio è tuo. La «Prova» non pubblica nulla.</p>
     </div>
-    <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="ap-go">${ICONS.send}Avvia</button></div>`);
+    <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="ap-go">${ICONS.send}Avvia</button></div>`, { wide: true });
+  const categories = saved.catalog?.length ? saved.catalog : (globalThis.evaRuleCategoryPaths?.() || []);
+  let timer = 0;
+  const form = globalThis.DuoAiForm.render(m.querySelector('#duoai-form'), {
+    options: saved.options, crono: saved.crono, categories,
+    // Si salvano subito: valgono anche per CronoBridge.
+    onChange: (options) => { clearTimeout(timer); timer = setTimeout(() => request('cbAutoOptions', { options }).catch(() => {}), 400); },
+  });
   const go = m.querySelector('#ap-go');
   go.addEventListener('click', () => {
     go.disabled = true;
-    const options = core.normalizeOptions({
-      mode: m.querySelector('input[name="ap-mode"]:checked')?.value,
-      limit: m.querySelector('#ap-limit').value,
-      pauseSec: m.querySelector('#ap-pause').value,
-      parcel: m.querySelector('#ap-parcel').value,
-      defaultCondition: m.querySelector('#ap-condition').value,
-    });
-    localStorage.setItem(OPTIONS_KEY, JSON.stringify(options));
+    const options = form.read();
+    localStorage.removeItem(OPTIONS_KEY);
     guard(async () => {
       const queue = await request('cbQueue', {}, 8000);
       const exclude = excludedKeys(queue.keys, state.byId, state.view);
       await request('cbAutoStart', { options, exclude }, 20000);
       closeModal();
-      toast(`Pilota avviato${exclude.length ? `: ${fmtNum(exclude.length)} già su Vinted o non più in vendita li lascio stare` : ''}`, 'ok', 6000);
+      toast(`Duo AI è partito${exclude.length ? `: ${fmtNum(exclude.length)} già su Vinted o non più in vendita li lascio stare` : ''}`, 'ok', 6000);
       await ctx?.refresh?.();
     }).finally(() => { go.disabled = false; });
   });
@@ -83,7 +87,7 @@ function statusHtml(s) {
   const failed = s.failed || [];
   if (!s.runId && !failed.length) return '';
   const head = s.running
-    ? `<b>Pilota al lavoro</b>: ${fmtNum(s.done || 0)} di ${fmtNum(s.limit || 0)} ${DONE_LABELS[s.mode] || ''}`
+    ? `<b>Duo AI al lavoro</b>: ${fmtNum(s.done || 0)} di ${fmtNum(s.limit || 0)} ${DONE_LABELS[s.mode] || ''}`
     : s.runId ? `<b>Ultimo giro</b>: ${fmtNum(s.done || 0)} ${DONE_LABELS[s.mode] || ''}. ${esc(s.reason || 'Finito.')}` : '';
   const list = s.mode === 'check' && s.blocked?.length ? s.blocked : failed;
   return `<section class="panel ap-status">

@@ -64,10 +64,37 @@ export async function start(options, exclude = []) {
   };
   if (core.nextIndex(saved.queue || [], run) < 0) throw new Error('Non c\'è nessun annuncio in coda che il pilota possa fare');
   await write(run);
-  await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'idle' });
+  await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'idle', [core.OPTIONS_KEY]: core.normalizeOptions(options) });
   const tab = await chrome.tabs.create({ url: NEW_LISTING_URL });
   await write({ ...(await read()), tabId: tab.id });
   return state();
+}
+
+/**
+ * Le impostazioni di Duo AI (le stesse in DuoFind e in CronoBridge), più
+ * quelle di CronoBridge che il pilota usa anche lui.
+ * @param {object} [patch] se c'è, si salvano
+ */
+export async function options(patch) {
+  const key = core.OPTIONS_KEY;
+  if (patch && typeof patch === 'object') {
+    const saved = (await chrome.storage.local.get(key))[key] || {};
+    await chrome.storage.local.set({ [key]: core.normalizeOptions({ ...saved, ...patch }) });
+  }
+  const s = await chrome.storage.local.get([key, 'fixedCategoryPath', 'fixedIsbn', 'queuePriceStrategy', 'queue', 'duoAiVintedCatalog']);
+  const queue = Array.isArray(s.queue) ? s.queue : [];
+  return {
+    options: core.normalizeOptions(s[key] || {}),
+    stored: Boolean(s[key]),
+    crono: {
+      category: core.splitPath(s.fixedCategoryPath).join(' > '),
+      isbn: core.isbnShape(s.fixedIsbn) ? core.cleanIsbn(s.fixedIsbn) : '',
+      priceStrategy: s.queuePriceStrategy === 'adjusted' ? 'adjusted' : 'original',
+    },
+    pending: queue.filter((q) => q?.status === 'pending').length,
+    // Il catalogo di Vinted letto dal modulo «Vendi» (vuoto finché non lo si apre).
+    catalog: Array.isArray(s.duoAiVintedCatalog?.paths) ? s.duoAiVintedCatalog.paths : [],
+  };
 }
 
 export async function stop() {

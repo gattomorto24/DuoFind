@@ -129,6 +129,25 @@ async function loadPage() {
 }
 
 $('#open').addEventListener('click', () => send({ type: 'openApp', hash: '#/dashboard' }).then(() => window.close()));
+// CronoBridge: la coda di pubblicazione classica, con Duo AI.
+$('#open-crono').addEventListener('click', () => send({ type: 'openTool', page: 'dashboard' }).then(() => window.close(), (e) => { $('#last').textContent = e.message; }));
+
+// Duo AI al lavoro: a che punto è, e il tasto per fermarlo.
+async function loadDuoAi() {
+  const box = $('#duoai');
+  let s;
+  try { s = await send({ type: 'cbAutoState' }); } catch { return; }
+  box.hidden = !s.running;
+  if (!s.running) return;
+  const done = { check: 'provati', draft: 'in bozza', publish: 'pubblicati' }[s.mode] || '';
+  box.innerHTML = `<span class="pill info">Duo AI al lavoro</span> ${esc(s.done || 0)} di ${esc(s.limit || 0)} ${done} <button class="btn" id="duoai-stop">Ferma</button>`;
+  $('#duoai-stop').addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    await send({ type: 'cbAutoStop' }).catch(() => {});
+    loadDuoAi();
+  });
+}
+loadDuoAi();
 $('#del-open').addEventListener('click', () => send({ type: 'openApp', hash: '#/da-cancellare' }).then(() => window.close()));
 $('#v-publish').addEventListener('click', () => send({ type: 'openTool', page: 'vinted' }).then(() => window.close(), (e) => { $('#last').textContent = e.message; }));
 $('#v-tools').addEventListener('click', () => send({ type: 'openApp', hash: '#/vinted' }).then(() => window.close()));

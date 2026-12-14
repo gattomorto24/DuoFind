@@ -2,6 +2,7 @@
 // finto (tests/mock/items/new) con il vero content.js. Solo dati inventati.
 import { describe, assert } from '../lib/harness.js';
 import '../../cronobridge/autopilot-core.js';
+import '../../cronobridge/duo-ai-form.js';
 import { excludedKeys } from '../../app/js/ui/autopilot-ui.js';
 
 const core = globalThis.CronoBridgeAutopilotCore;
@@ -36,6 +37,69 @@ describe('Pilota automatico: regole', (it) => {
     assert.deepEqual(core.categoryFor({ title: 'T-shirt uomo' }, [], RULES)[0], 'Uomo');
     assert.deepEqual(core.categoryFor({ title: 'Cosa', parametri: { categoryFinal: 'Casa > Stoviglie' } }, [], RULES), ['Casa', 'Stoviglie']);
     assert.equal(core.categoryFor({ title: 'Cosa', sourceCategory: 'Oggetti vari' }, [], RULES), null);
+    // CronoBridge indovina item.categoryPath cercando pezzi di parole («Varie» se niente): non è sicura.
+    assert.equal(core.categoryFor({ title: 'Cosa', categoryPath: ['Varie'] }, [], RULES), null);
+  });
+  it('Duo AI: la categoria per tutti vince su tutto, poi quella universale di CronoBridge', () => {
+    const o = core.normalizeOptions({ category: 'Libri e media > Libri > Narrativa' });
+    assert.deepEqual(core.categoryFor({ title: 'Top donna rosso', parametri: { categoryFinal: 'Casa > Stoviglie' } }, ['Casa'], RULES, o), ['Libri e media', 'Libri', 'Narrativa']);
+    assert.deepEqual(core.categoryFor({ title: 'Cosa' }, ['Casa', 'Vasi'], RULES, core.normalizeOptions({})), ['Casa', 'Vasi']);
+  });
+  it('Duo AI: ISBN valido, scritto nel testo o di riserva', () => {
+    assert.ok(core.validIsbn('978-88-04-66823-7'));
+    assert.ok(core.validIsbn('88-04-66823-7'));
+    assert.ok(core.validIsbn('123456789X'));
+    assert.ok(!core.validIsbn('9788804668238'), 'cifra di controllo sbagliata');
+    assert.equal(core.isbnFromText({ description: 'Romanzo. ISBN: 978-88-04-66823-7, prima edizione' }), '9788804668237');
+    assert.equal(core.isbnFromText({ description: 'Codice 9788812345670 in copertina' }), '9788812345670');
+    assert.equal(core.isbnFromText({ description: 'Telefono 3331234567890' }), '', 'un numero qualsiasi non è un ISBN');
+    const o = core.normalizeOptions({ isbn: '978-8812345670' });
+    assert.equal(o.isbn, '9788812345670');
+    assert.equal(core.normalizeOptions({ isbn: '12345' }).isbn, '', 'troppo corto: non lo uso');
+    assert.equal(core.isbnFor({ title: 'Libro' }, o), '9788812345670', 'quello di riserva');
+    assert.equal(core.isbnFor({ title: 'Libro', description: 'ISBN 8804668237' }, o), '8804668237', 'prima quello scritto');
+    assert.equal(core.isbnFor({ title: 'Libro', parametri: { isbn: '9788804668237' } }, o), '9788804668237', 'prima quello dell\'annuncio');
+    assert.equal(core.isbnFor({ title: 'Libro' }, core.normalizeOptions({}), '8804668237'), '8804668237', 'poi quello di CronoBridge');
+  });
+  it('Duo AI: prezzo come in coda, di eBay o con la percentuale', () => {
+    const it2 = { price: '25', originalPrice: '23,40' };
+    assert.equal(core.priceFor(it2, core.normalizeOptions({})), '25');
+    assert.equal(core.priceFor(it2, core.normalizeOptions({ priceRule: 'original' })), '23.40');
+    assert.equal(core.priceFor(it2, core.normalizeOptions({ priceRule: 'percent', pricePercent: 10, priceRound: '5' })), '25');
+    assert.equal(core.priceFor(it2, core.normalizeOptions({ priceRule: 'percent', pricePercent: -20, priceRound: '1' })), '19');
+    assert.equal(core.priceFor(it2, core.normalizeOptions({ priceRule: 'percent', pricePercent: 0, priceRound: '0.5' })), '23.50');
+    assert.equal(core.priceFor({ originalPrice: '0,80' }, core.normalizeOptions({ priceRule: 'percent', pricePercent: -50, priceRound: '0' })), '1', 'mai sotto 1 €');
+    assert.equal(core.priceFor({ originalPrice: '2' }, core.normalizeOptions({ priceRule: 'percent', pricePercent: 0, priceRound: '5' })), '5', 'arrotondato a 5 €: almeno 5');
+    assert.equal(core.priceFor({}, core.normalizeOptions({ priceRule: 'original' })), '');
+  });
+  it('Duo AI: salta per poche foto o prezzo sotto il minimo', () => {
+    const urls = (n) => Array.from({ length: n }, (_, i) => `https://i.ebayimg.com/images/g/m${i}/s-l1600.jpg`);
+    assert.equal(core.skipByOptions({ imageUrls: urls(1), price: '10' }, core.normalizeOptions({})), '');
+    assert.ok(/foto/.test(core.skipByOptions({ imageUrls: urls(1), price: '10' }, core.normalizeOptions({ minPhotos: 2 }))));
+    assert.ok(/minimo/.test(core.skipByOptions({ imageUrls: urls(3), price: '4' }, core.normalizeOptions({ minPrice: 5 }))));
+    assert.equal(core.skipByOptions({ imageUrls: urls(3), price: '5' }, core.normalizeOptions({ minPrice: 5 })), '');
+  });
+  it('alcolici sì, bicchieri e libri sul vino no', () => {
+    assert.ok(core.isAlcohol('Grappa barricata 70 cl'));
+    assert.ok(core.isAlcohol('Bottiglia di vino rosso 1998'));
+    assert.ok(!core.isAlcohol('Calici da vino in cristallo'));
+    assert.ok(!core.isAlcohol('Bicchieri da birra vintage'));
+    assert.ok(!core.isAlcohol('Libro sul vino italiano'));
+    assert.ok(!core.isAlcohol('Insegna birra Peroni latta'));
+    assert.ok(!core.isAlcohol('Rumore bianco'), 'parole intere');
+  });
+  it('Duo AI: impostazioni nei limiti', () => {
+    const o = core.normalizeOptions({ limit: 80, pricePercent: 900, priceRound: '3', maxPhotos: 7, minPhotos: 9, dailyCap: 999, forceCondition: 'Boh', category: ' Casa >  Vasi ', descriptionSuffix: 'x'.repeat(900), brand: '  Royal   Copenhagen ' });
+    assert.deepEqual([o.limit, o.pricePercent, o.priceRound, o.maxPhotos, o.minPhotos, o.dailyCap, o.forceCondition, o.category, o.descriptionSuffix.length, o.brand],
+      [50, 200, '5', 10, 1, 50, '', 'Casa > Vasi', 500, 'Royal Copenhagen']);
+    const d = core.normalizeOptions({});
+    assert.deepEqual([d.categoryAuto, d.brandFromTitle, d.perfumeNew, d.priceRule, d.pricePercent, d.minPrice], [true, true, true, 'queue', 10, 0]);
+    assert.equal(core.normalizeOptions({ pricePercent: '' }).pricePercent, 10, 'campo vuoto: il valore consigliato');
+    assert.equal(core.normalizeOptions({ pricePercent: '0' }).pricePercent, 0);
+    assert.equal(d.textCase, 'cronobridge');
+    assert.equal(core.normalizeOptions({ textCase: 'keep' }).textCase, 'keep');
+    assert.equal(core.normalizeOptions({ textCase: 'strano' }).textCase, 'cronobridge');
+    assert.equal(core.conditionFor({ sourceCondition: 'Usato' }, core.normalizeOptions({ forceCondition: 'Ottime' })), 'Ottime');
   });
   it('le regole vere: uomo/donna e bambini', async () => {
     const src = await (await fetch(new URL('../../cronobridge/category-rules.js', import.meta.url))).text();
@@ -65,12 +129,83 @@ describe('Pilota automatico: regole', (it) => {
     assert.ok(!core.isSuccessPath('/member/register/select_type'));
     assert.ok(!core.isSuccessPath('/items/456/edit'));
     const o = core.normalizeOptions({ mode: 'boh', limit: 999, pauseSec: 1, parcel: 'Enorme' });
-    assert.deepEqual([o.mode, o.limit, o.pauseSec, o.parcel], ['check', 30, 10, 'Medio']);
+    assert.deepEqual([o.mode, o.limit, o.pauseSec, o.parcel], ['check', 50, 10, 'Medio']);
   });
   it('dall\'app: non ripubblica ciò che è già su Vinted o non è più in vendita', () => {
     const byId = new Map([['a', {}], ['b', {}], ['c', { availability: { state: 'sold' } }]]);
     const view = { matchOf: new Map([['a', 'v1']]), reviewOf: new Map() };
     assert.deepEqual(excludedKeys({ 'duofind:a': 'pending', 'duofind:b': 'pending', 'duofind:c': 'pending', altro: 'pending' }, byId, view), ['duofind:a', 'duofind:c']);
+  });
+});
+
+describe('Duo AI: il modulo delle impostazioni', (it) => {
+  it('mostra le scelte salvate e rilegge quelle nuove', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    try {
+      let changed = null;
+      const form = globalThis.DuoAiForm.render(root, {
+        options: { mode: 'publish', limit: 10, category: 'Libri e media > Libri > Narrativa', isbn: '9788804668237', priceRule: 'percent', pricePercent: -20 },
+        crono: { category: 'Casa > Vasi', isbn: '', priceStrategy: 'adjusted' },
+        categories: ['Libri e media > Libri > Narrativa', 'Casa > Vasi'],
+        onChange: (o) => { changed = o; },
+      });
+      assert.equal(root.querySelector('[name="mode"]:checked').value, 'publish');
+      assert.equal(root.querySelector('[name="category"]').value, 'Libri e media > Libri > Narrativa');
+      assert.equal(root.querySelectorAll('datalist option').length, 2);
+      assert.ok(!root.querySelector('[data-when="percent"]').hidden, 'percentuale visibile');
+      assert.ok(/✓/.test(root.querySelector('[data-isbn-note]').textContent));
+      assert.ok(/Adattato/.test(root.querySelector('[name="priceRule"]').textContent));
+      root.querySelector('[name="forceCondition"]').value = 'Ottime';
+      root.querySelector('[name="descriptionSuffix"]').value = 'Spedisco subito.';
+      root.querySelector('[name="brandFromTitle"]').checked = false;
+      root.querySelector('[name="priceRule"]').value = 'queue';
+      root.querySelector('[name="isbn"]').value = '123';
+      root.querySelector('[name="priceRule"]').dispatchEvent(new Event('change', { bubbles: true }));
+      const o = form.read();
+      assert.deepEqual([o.mode, o.limit, o.forceCondition, o.descriptionSuffix, o.brandFromTitle, o.priceRule, o.isbn], ['publish', 10, 'Ottime', 'Spedisco subito.', false, 'queue', '']);
+      assert.deepEqual(changed, o, 'ogni modifica si salva');
+      assert.ok(root.querySelector('[data-when="percent"]').hidden, 'percentuale nascosta');
+      assert.ok(/categoria Narrativa/.test(globalThis.DuoAiForm.describe(o)));
+    } finally { root.remove(); }
+  });
+});
+
+describe('Duo AI in CronoBridge (coda di pubblicazione)', (it) => {
+  it('impostazioni salvate, anteprima e avvio', async () => {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;left:-2000px;top:0;width:1000px;height:900px';
+    frame.src = new URL('../mock/dashboard/index.html', import.meta.url).href;
+    document.body.append(frame);
+    try {
+      const win = frame.contentWindow;
+      const until = Date.now() + 15000;
+      while (!(win.mock?.ready && win.document.querySelector('#duoAiForm [name="mode"]')) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+      const doc = win.document;
+      assert.ok(doc.querySelector('#duoAiForm [name="mode"]'), 'modulo di Duo AI disegnato');
+      // Anteprima: la grappa si salta, il romanzo prende l'ISBN scritto nella descrizione.
+      doc.querySelector('#duoAiPreviewBox').open = true;
+      doc.querySelector('#duoAiPreviewBox').dispatchEvent(new Event('toggle'));
+      const rows = [...doc.querySelectorAll('#duoAiPreview tbody tr')];
+      assert.equal(rows.length, 5);
+      assert.ok(/Alcolici/.test(rows[2].textContent), rows[2].textContent);
+      assert.ok(!/Salta/.test(rows[3].textContent), 'i calici da vino non sono alcolici: ' + rows[3].textContent);
+      assert.ok(/9788804668237/.test(rows[0].textContent));
+      assert.ok(/Nuovo con cartellino/.test(rows[1].textContent), 'profumo');
+      // Una modifica si salva per DuoFind e CronoBridge insieme.
+      const cond = doc.querySelector('[name="forceCondition"]');
+      cond.value = 'Ottime';
+      cond.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 600));
+      assert.equal(win.mock.store.duoAiOptions?.forceCondition, 'Ottime');
+      doc.querySelector('#duoAiStart').click();
+      await new Promise((r) => setTimeout(r, 300));
+      const startMsg = win.mock.sent.find((m) => m.type === 'cbAutoStart');
+      assert.ok(startMsg, 'avvio chiesto al service worker');
+      assert.equal(startMsg.options.forceCondition, 'Ottime');
+      assert.ok(/al lavoro/.test(doc.querySelector('#duoAiStatus').textContent), doc.querySelector('#duoAiStatus').textContent);
+      assert.ok(doc.querySelector('#duoAiStart').disabled, 'non si avvia due volte');
+    } finally { frame.remove(); }
   });
 });
 
@@ -217,6 +352,83 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     const s = await finished(win);
     assert.equal(s.done, 1, JSON.stringify(s.blocked));
     assert.equal(win.mock.published[0].category, 'Casa > Accessori per la casa > Vasi');
+  }));
+  it('Duo AI: categoria per tutti, ISBN di riserva, condizione per tutti, testo in fondo', () => withPage('', async (win) => {
+    win.start([item(1, { title: 'Vaso blu di prova' }), item(2, { description: 'Un romanzo. ISBN 978-88-04-66823-7.' })], {
+      category: 'Libri e media > Libri > Narrativa', isbn: '9788812345670', forceCondition: 'Ottime', descriptionSuffix: 'Spedisco entro 24 ore.',
+    });
+    const s = await finished(win);
+    assert.equal(s.done, 2, JSON.stringify(s.blocked));
+    const [vase, novel] = win.mock.published;
+    assert.equal(vase.category, 'Libri e media > Libri > Narrativa', 'la categoria per tutti vince sul titolo');
+    assert.equal(vase.isbn, '9788812345670', 'ISBN di riserva');
+    assert.equal(novel.isbn, '9788804668237', 'prima quello scritto nella descrizione');
+    assert.equal(vase.condition, 'Ottime');
+    assert.ok(vase.description.endsWith('Spedisco entro 24 ore.'), vase.description);
+    assert.ok(/romanzo inventato/i.test(vase.description), vase.description);
+  }));
+  it('Duo AI: testo in fondo anche con una descrizione troppo lunga', () => withPage('?maxdesc=80', async (win) => {
+    win.start([item(1, { description: 'Un romanzo inventato '.repeat(20) })], { descriptionSuffix: 'Spedisco entro 24 ore.' });
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    const { description } = win.mock.published[0];
+    assert.ok(description.length <= 80, description);
+    assert.ok(description.endsWith('Spedisco entro 24 ore.'), description);
+  }));
+  it('Duo AI: maiuscole come sono scritte, boost a pagamento mai', () => withPage('?boost=1', async (win) => {
+    win.start([
+      item(1, { title: 'Il nome della rosa di Umberto Eco', description: 'Edizione Bompiani.\nISBN 9788804668237' }),
+      item(2, { title: 'VASO IN CERAMICA DIPINTO', description: 'BELLISSIMO VASO' }),
+    ], { mode: 'publish', textCase: 'keep', category: 'Narrativa' });
+    const s = await finished(win);
+    assert.equal(s.done, 2, JSON.stringify(s.blocked));
+    const [book, vase] = win.mock.published;
+    assert.equal(book.title, 'Il nome della rosa di Umberto Eco');
+    assert.ok(book.description.startsWith('Edizione Bompiani.'), book.description);
+    assert.equal(vase.title, 'Vaso in ceramica dipinto', 'il testo tutto maiuscolo si sistema');
+    assert.ok(!book.boost && !vase.boost, 'il boost a pagamento va tolto');
+  }));
+  it('Duo AI: marca per tutti, prezzo +10% arrotondato, foto al massimo', () => withPage('', async (win) => {
+    const urls = [1, 2, 3, 4, 5, 6, 7].map((n) => `https://i.ebayimg.com/images/g/z${n}/s-l1600.jpg`);
+    win.start([item(1, { title: 'T-shirt uomo di prova', size: 'M', imageUrls: urls, price: '12', originalPrice: '12' })], {
+      brand: 'Marcainventata', priceRule: 'percent', pricePercent: 10, priceRound: '5', maxPhotos: 5,
+    });
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    const [shirt] = win.mock.published;
+    assert.equal(shirt.brand, 'Utilizza "Marcainventata" come brand');
+    assert.equal(shirt.price, '15');
+    assert.equal(shirt.photos, 5);
+  }));
+  it('Duo AI: senza categoria sicura e «salta» impostato, non la indovina', () => withPage('', async (win) => {
+    // «T-shirt» senza uomo o donna: nessuna regola sicura, il catalogo ne avrebbe due.
+    win.start([item(1, { title: 'T-shirt di prova', description: 'Una maglietta.' })], { categoryAuto: false });
+    const s = await finished(win);
+    assert.equal(s.done, 0);
+    assert.ok(/categoria/.test(s.blocked[0]?.reason), JSON.stringify(s.blocked));
+    assert.equal(win.mock.clicks, 0);
+  }));
+  it('Duo AI: categoria per tutti che Vinted non ha: salta, non ne sceglie un\'altra', () => withPage('', async (win) => {
+    win.start([item(1, { title: 'Vaso blu di prova' })], { category: 'Casa > Lampadari di cristallo' });
+    const s = await finished(win);
+    assert.equal(s.done, 0);
+    assert.ok(/Lampadari di cristallo/.test(s.blocked[0]?.reason), JSON.stringify(s.blocked));
+    assert.equal(win.mock.clicks, 0);
+  }));
+  it('Duo AI: poche foto o prezzo basso, salta senza toccare il modulo', () => withPage('', async (win) => {
+    win.start([item(1), item(2, { price: '3', originalPrice: '3' })], { minPhotos: 2 });
+    const s = await finished(win);
+    assert.equal(s.done, 0);
+    assert.equal(s.blocked.length, 2);
+    assert.ok(/foto/.test(s.blocked[0].reason), s.blocked[0].reason);
+    assert.equal(win.mock.clicks, 0);
+  }));
+  it('Duo AI: limite al giorno scelto da te', () => withPage('', async (win) => {
+    win.mock.store.cronoBridgeAutopilotDay = { date: win.CronoBridgeAutopilotCore.dayOf(), count: 10 };
+    win.start([item(1)], { dailyCap: 10 });
+    const s = await finished(win);
+    assert.ok(/limite di 10/.test(s.reason), s.reason);
+    assert.equal(win.mock.clicks, 0);
   }));
   it('«Prova»: compila ma non preme «Carica»', () => withPage('', async (win) => {
     win.start([item(1)], { mode: 'check' });

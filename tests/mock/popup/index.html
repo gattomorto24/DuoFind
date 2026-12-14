@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <title>Popup finto di DuoFind</title>
+  <script>
+    // Il vero popup dell'estensione con un'estensione finta (dati inventati).
+    window.sent = [];
+    window.chrome = {
+      runtime: {
+        lastError: null,
+        sendMessage(msg, reply) {
+          window.sent.push(msg);
+          const answers = {
+            status: { ebay: 120, vinted: 80, duplicates: 40, review: 3, version: '2.2.0', vintedPending: 12, lastUpdate: new Date().toISOString() },
+            cbAutoState: { running: true, mode: 'check', done: 2, limit: 5 },
+            prefs: { showBadge: true },
+          };
+          setTimeout(() => reply?.(answers[msg.type] || { ok: true }), 5);
+        },
+      },
+      tabs: { query: async () => [{ id: 1, url: 'https://example.com/' }], sendMessage: async () => {} },
+    };
+    window.close = () => { window.closed = true; };
+  </script>
+  <link rel="stylesheet" href="../../../extension/popup/popup.css">
+</head>
+<body>
+  <script>
+    fetch('../../../extension/popup/popup.html').then((r) => r.text()).then((html) => {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      document.body.innerHTML = doc.body.innerHTML;
+      const s = document.createElement('script');
+      s.type = 'module';
+      s.src = '../../../extension/popup/popup.js';
+      document.body.append(s);
+    });
+  </script>
+</body>
+</html>

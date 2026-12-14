@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <title>CronoBridge finto (coda con Duo AI)</title>
+</head>
+<body>
+  <script>
+    // La vera pagina cronobridge/dashboard.html con un'estensione finta: dati
+    // inventati, nessuna rete. Per vedere e provare la sezione Duo AI.
+    window.mock = {
+      store: {
+        targetPlatform: 'vinted',
+        fixedIsbn: '9788812345670',
+        queuePriceStrategy: 'original',
+        queue: [
+          ['Romanzo giallo di prova', 'Un romanzo inventato. ISBN 978-88-04-66823-7.', '12', 'Usato'],
+          ['Profumo di prova 100 ml', 'Mai aperto.', '30', ''],
+          ['Grappa di prova 70 cl', 'Bottiglia inventata.', '20', 'Nuovo'],
+          ['Calici da vino di prova', 'Sei calici inventati.', '18', 'Usato'],
+          ['Oggetto misterioso di prova', 'Non si sa cosa sia.', '3', 'Usato'],
+        ].map(([title, description, price, condition], n) => ({
+          key: `duofind:${n}`, title, description, price, originalPrice: price, sourceCondition: condition,
+          imageUrls: [`https://i.ebayimg.com/images/g/d${n}/s-l1600.jpg`], status: 'pending',
+        })),
+      },
+      sent: [],
+      running: false,
+    };
+    const copy = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+    const listeners = [];
+    window.chrome = {
+      storage: {
+        local: {
+          async get(keys) {
+            const list = typeof keys === 'string' ? [keys] : Array.isArray(keys) ? keys : keys && typeof keys === 'object' ? Object.keys(keys) : Object.keys(window.mock.store);
+            return Object.fromEntries(list.filter((k) => k in window.mock.store).map((k) => [k, copy(window.mock.store[k])]));
+          },
+          async set(values) {
+            const changes = Object.fromEntries(Object.entries(values).map(([k, v]) => [k, { newValue: copy(v), oldValue: window.mock.store[k] }]));
+            Object.assign(window.mock.store, copy(values));
+            listeners.forEach((fn) => fn(changes, 'local'));
+          },
+          async remove(keys) { [].concat(keys).forEach((k) => delete window.mock.store[k]); },
+        },
+        onChanged: { addListener(fn) { listeners.push(fn); } },
+      },
+      runtime: {
+        id: 'mock', lastError: null,
+        getURL: (p) => `../../../${p}`,
+        sendMessage(msg, reply) {
+          window.mock.sent.push(msg);
+          const core = globalThis.CronoBridgeAutopilotCore;
+          let answer = {};
+          if (msg.type === 'cbAutoOptions') {
+            if (msg.options) window.mock.store.duoAiOptions = core.normalizeOptions(msg.options);
+            answer = { options: core.normalizeOptions(window.mock.store.duoAiOptions || {}), stored: !!window.mock.store.duoAiOptions, crono: { category: (window.mock.store.fixedCategoryPath || []).join(' > '), isbn: '', priceStrategy: 'original' }, catalog: [] };
+          }
+          if (msg.type === 'cbAutoStart') { window.mock.running = true; answer = { running: true }; }
+          if (msg.type === 'cbAutoStop') window.mock.running = false;
+          if (msg.type === 'cbAutoState') {
+            answer = window.mock.running
+              ? { running: true, runId: 'x', mode: 'check', done: 1, limit: 5, blocked: [{ title: 'Romanzo di prova numero 2', reason: 'Da completare a mano: categoria' }], failed: [] }
+              : { running: false, failed: [] };
+          }
+          setTimeout(() => reply?.(answer), 10);
+          return undefined;
+        },
+        onMessage: { addListener() {} },
+      },
+      tabs: { create() {} },
+    };
+  </script>
+  <script>
+    // Carica la vera pagina: stessi stili, stesso HTML, stessi script, nello stesso ordine.
+    (async () => {
+      const base = '../../../cronobridge/';
+      const html = await (await fetch(`${base}dashboard.html`)).text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      for (const link of doc.querySelectorAll('link[rel=stylesheet]')) {
+        const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + link.getAttribute('href'); document.head.append(l);
+      }
+      const scripts = [...doc.querySelectorAll('script[src]')].map((s) => s.getAttribute('src'));
+      doc.querySelectorAll('script').forEach((s) => s.remove());
+      document.body.insertAdjacentHTML('beforeend', doc.body.innerHTML);
+      document.querySelectorAll('img[src^="icons/"]').forEach((img) => { img.src = base + img.getAttribute('src'); });
+      for (const src of scripts) {
+        await new Promise((resolve, reject) => { const s = document.createElement('script'); s.src = base + src; s.onload = resolve; s.onerror = reject; document.body.append(s); });
+      }
+      window.mock.ready = true;
+    })();
+  </script>
+</body>
+</html>

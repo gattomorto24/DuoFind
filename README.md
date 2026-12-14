@@ -6,9 +6,9 @@ Trova i tuoi annunci presenti sia su **eBay** sia su **Vinted**, controlla se so
 
 Tutto resta sul tuo computer: nessun account, nessun server, nessuna password. DuoFind legge solo le pagine pubbliche dei tuoi annunci e dei tuoi profili; davanti a una verifica anti-robot o a un «troppe richieste» si ferma e te lo dice.
 
-## Pilota automatico
+## Duo AI · Pilota automatico
 
-**Vinted › Pilota automatico** lavora la coda di CronoBridge in una scheda di Vinted: compila, controlla, pubblica (o salva la bozza, o solo «Prova») e passa al successivo, con una pausa fra uno e l'altro. Salta gli annunci a cui manca qualcosa e si ferma davanti a una verifica anti-robot, alla pagina di accesso o a un esito non chiaro; non aggira nessun controllo. Le regole di Vinted non permettono gli strumenti automatici: l'account può essere limitato, il rischio è di chi lo usa. Codice: [`cronobridge/autopilot.js`](cronobridge/autopilot.js), [`autopilot-core.js`](cronobridge/autopilot-core.js), [`autopilot-service.js`](cronobridge/autopilot-service.js).
+**Vinted › Duo AI · Pilota automatico** (e la sezione Duo AI nella coda di CronoBridge, che si apre con «Apri CronoBridge» dal riquadro dell'estensione) lavora la coda di CronoBridge in una scheda di Vinted: compila, controlla, pubblica (o salva la bozza, o solo «Prova») e passa al successivo, con una pausa fra uno e l'altro. Salta gli annunci a cui manca qualcosa e si ferma davanti a una verifica anti-robot, alla pagina di accesso o a un esito non chiaro; non aggira nessun controllo. Le regole di Vinted non permettono gli strumenti automatici: l'account può essere limitato, il rischio è di chi lo usa. Codice: [`cronobridge/autopilot.js`](cronobridge/autopilot.js), [`autopilot-core.js`](cronobridge/autopilot-core.js), [`autopilot-service.js`](cronobridge/autopilot-service.js); impostazioni (le stesse in DuoFind e CronoBridge): [`duo-ai-form.js`](cronobridge/duo-ai-form.js), in CronoBridge [`duo-ai-panel.js`](cronobridge/duo-ai-panel.js).
 
 ## Interfaccia
 

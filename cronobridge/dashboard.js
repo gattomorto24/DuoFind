@@ -33,7 +33,7 @@ const FACEBOOK_CATEGORY_PATHS = [
   ["Altro"]
 ];
 
-const state = { queue: [], cursor: 0, fixedCategoryPath: [], fixedIsbn: "", targetPlatform: "vinted", priceStrategy: "original" };
+const state = { queue: [], cursor: 0, fixedCategoryPath: [], fixedIsbn: "", targetPlatform: "vinted", priceStrategy: "original", vintedCatalog: [] };
 const previewImageCache = new Map();
 let previewHydrationRunning = false;
 
@@ -54,7 +54,7 @@ const aliases = {
 init();
 
 async function init() {
-  const saved = await chrome.storage.local.get(["queue", "cursor", "fixedCategoryPath", "fixedIsbn", "targetPlatform", "queuePriceStrategy", "cronoBridgePendingZipImport", "cronoBridgeLastZipName"]);
+  const saved = await chrome.storage.local.get(["queue", "cursor", "fixedCategoryPath", "fixedIsbn", "targetPlatform", "queuePriceStrategy", "cronoBridgePendingZipImport", "cronoBridgeLastZipName", "duoAiVintedCatalog"]);
   // Gli annunci preparati da DuoFind arrivano senza categoria Vinted e
   // condizione: si calcolano qui con le regole di CronoBridge.
   state.queue = (saved.queue || []).map(item => item && item.status === "pending" && !item.categoryPath?.length
@@ -62,6 +62,9 @@ async function init() {
     : item);
   state.cursor = saved.cursor || 0;
   state.fixedCategoryPath = normalizeCategoryPath(saved.fixedCategoryPath);
+  // Il catalogo di Vinted di oggi, salvato da Duo AI dal modulo «Vendi»: ha i
+  // nomi giusti, la lista interna di CronoBridge è di una versione vecchia.
+  state.vintedCatalog = Array.isArray(saved.duoAiVintedCatalog?.paths) ? saved.duoAiVintedCatalog.paths.map(path => String(path).split(" > ").map(part => part.trim()).filter(Boolean)).filter(path => path.length) : [];
   state.fixedIsbn = cleanIsbn(saved.fixedIsbn);
   state.targetPlatform = PLATFORMS[saved.targetPlatform] ? saved.targetPlatform : "vinted";
   state.priceStrategy = normalizePriceStrategy(saved.queuePriceStrategy);
@@ -644,7 +647,7 @@ function populateFixedCategorySelector(savedPath = []) {
 function platformCategoryPaths() {
   if (state.targetPlatform === "subito") return SUBITO_CATEGORY_PATHS.map(path => [...path]);
   if (state.targetPlatform === "facebook") return FACEBOOK_CATEGORY_PATHS.map(path => [...path]);
-  return evaVintedCategoryPaths();
+  return state.vintedCatalog.length ? state.vintedCatalog.map(path => [...path]) : evaVintedCategoryPaths();
 }
 function isZipLikeFile(file) {
   return /\.(?:zip|cbz)$/i.test(file?.name || "") || /(?:application\/zip|application\/x-zip-compressed|multipart\/x-zip)/i.test(file?.type || "");

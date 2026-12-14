@@ -134,7 +134,7 @@ async function prepare(picked, { wantZip, m, ctl, setCheck }) {
       ${zipNote ? `<p class="tiny muted">${esc(zipNote)}</p>` : ''}
       <p class="tiny muted">Si apre Vinted con il primo annuncio già compilato. Controlla, pubblica e premi «Avanti» nel riquadro di CronoBridge: passa da solo al successivo.</p>
     </div>
-    <div class="modal-foot"><button class="btn" id="pkg-queue">${ICONS.list}Vedi la coda</button><button class="btn" id="pkg-publish">${ICONS.send}Pubblica a mano</button><button class="btn primary" id="pkg-auto">${ICONS.sparkle}Pilota automatico</button></div>`;
+    <div class="modal-foot"><button class="btn" id="pkg-queue">${ICONS.list}Vedi la coda</button><button class="btn" id="pkg-publish">${ICONS.send}Pubblica a mano</button><button class="btn primary" id="pkg-auto">${ICONS.sparkle}Duo AI · Pilota automatico</button></div>`;
   m.querySelector('#pkg-queue').addEventListener('click', () => { closeModal(); openQueue(); });
   m.querySelector('#pkg-publish').addEventListener('click', () => { closeModal(); publishOnVinted(); });
   m.querySelector('#pkg-auto').addEventListener('click', () => { closeModal(); openAutopilot(); });

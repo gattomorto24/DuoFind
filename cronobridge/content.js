@@ -222,7 +222,9 @@
   }
 
   function isNewItemPage() { return currentPlatform.newItemPath.test(location.pathname); }
-  function platformPhotoLimit() { return currentPlatform.photoLimit || 10; }
+  // Duo AI può chiedere più o meno foto (Vinted ne accetta fino a 20).
+  let photoLimitOverride = 0;
+  function platformPhotoLimit() { return photoLimitOverride || currentPlatform.photoLimit || 10; }
   function marketplaceFormReady() {
     if (currentPlatform.key === "subito" && isSubitoSellLandingPage()) return Boolean(findSubitoLandingTitleInput());
     const selectors = currentPlatform.key === "vinted"
@@ -1169,6 +1171,8 @@
     busy = true;
     let retryWhenReady = false;
     const currentSignature = prepareSignature(item, await currentCursor());
+    photoLimitOverride = Math.min(20, Math.max(0, Number(options.photoLimit) || 0));
+    textCaseMode = options.textCase === "keep" ? "keep" : "";
     try {
       if (!await waitForMarketplaceForm()) {
         retryWhenReady = true;
@@ -1198,7 +1202,9 @@
       const priceValue = params.price || workingItem.price || workingItem.calibratedPrice || calibrateVintedPrice(workingItem.originalPrice);
       let titleFixed = await setTitleVerified(sentenceCaseOnly(titleValue));
       if (!descriptionValue && isEbayItem(workingItem)) clearAutomaticEbayPlaceholder();
-      let descriptionFixed = descriptionValue ? await setDescriptionVerified(formatListingDescription(descriptionValue)) : false;
+      // Testo fisso di Duo AI in fondo (spedizione, saluti…), così com'è scritto.
+      const finalDescription = value => withDescriptionSuffix(formatListingDescription(value), options.descriptionSuffix);
+      let descriptionFixed = descriptionValue ? await setDescriptionVerified(finalDescription(descriptionValue)) : false;
       await setPriceVerified(priceValue, params.price || workingItem.originalPrice || workingItem.price);
       const imageSources = dedupeImageSources([
         ...archiveKeys.map(archiveKey => ({ archiveKey })),
@@ -1217,14 +1223,16 @@
           force: Boolean(paramCategoryPath.length || fixedCategoryPath.length),
           attempts: paramCategoryPath.length || fixedCategoryPath.length ? 3 : 1
         });
-      if (!categorySelected && !options.keepCategory && isModernVinted() && !currentCategory()) {
+      // Categoria scelta da te: se Vinted non la trova non se ne indovina un'altra.
+      const chosenByUser = Boolean(paramCategoryPath.length || fixedCategoryPath.length);
+      if (!categorySelected && !options.keepCategory && !(options.strictCategory && chosenByUser) && isModernVinted() && !currentCategory()) {
         categorySelected = Boolean(await pickVintedCategory(workingItem));
       }
       // Categoria e caricamento fotografie possono far ridisegnare il modulo.
       // Controlliamo la descrizione anche alla fine e la ripristiniamo solo se
       // Vinted l'ha svuotata o sostituita nel frattempo.
       if (descriptionValue) {
-        const expectedDescription = formatListingDescription(descriptionValue);
+        const expectedDescription = finalDescription(descriptionValue);
         await wait(220);
         descriptionFixed = descriptionContainsValue(expectedDescription)
           ? true
@@ -1267,9 +1275,25 @@
       return report;
     } finally {
       busy = false;
+      photoLimitOverride = 0;
+      textCaseMode = "";
       if (retryWhenReady) setTimeout(safeBoot, 1400);
       else boot();
     }
+  }
+
+  // Aggiunge il testo fisso in fondo alla descrizione, senza superare il
+  // limite di caratteri del campo di Vinted (si accorcia la descrizione, mai
+  // il testo fisso).
+  function withDescriptionSuffix(text = "", suffix = "") {
+    const extra = String(suffix || "").trim();
+    if (!extra) return text;
+    const field = findDescriptionInput(["description", "descrizione"]);
+    const max = Number(field?.maxLength) > 0 ? field.maxLength : 0;
+    const gap = "\n\n";
+    let body = String(text || "").trim();
+    if (max && body.length + gap.length + extra.length > max) body = body.slice(0, Math.max(0, max - gap.length - extra.length - 1)).trimEnd() + "…";
+    return body ? `${body}${gap}${extra}` : extra;
   }
 
   async function prepareGenericMarketplace(item, fixedCategoryPath = []) {
@@ -1987,8 +2011,21 @@
     return ["multicolore"];
   }
 
+  // Maiuscole: CronoBridge mette tutto minuscolo tranne la prima lettera.
+  // Duo AI può chiedere di lasciare il testo com'è (textCaseMode "keep"):
+  // allora si sistemano solo i testi scritti TUTTI IN MAIUSCOLO.
+  let textCaseMode = "";
+  function shouty(text = "") {
+    const letters = text.match(/\p{L}/gu) || [];
+    const upper = letters.filter(c => c !== c.toLocaleLowerCase("it-IT")).length;
+    return letters.length >= 4 && upper / letters.length > 0.7;
+  }
+  function lowerUnlessKept(text = "") {
+    return textCaseMode === "keep" && !shouty(text) ? text : text.toLocaleLowerCase("it-IT");
+  }
+
   function sentenceCaseOnly(value = "") {
-    const text = cleanText(value).toLocaleLowerCase("it-IT");
+    const text = lowerUnlessKept(cleanText(value));
     return text.replace(/(\p{L})/u, char => char.toLocaleUpperCase("it-IT"));
   }
 
@@ -1997,7 +2034,7 @@
       .replace(/\r\n/g, "\n")
       .replace(/\r/g, "\n")
       .split("\n")
-      .map(line => cleanText(line).toLocaleLowerCase("it-IT"))
+      .map(line => lowerUnlessKept(cleanText(line)))
       .join("\n")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
@@ -2369,7 +2406,10 @@
     const actual = cleanText("value" in element ? element.value : element.textContent);
     const wanted = cleanText(expected);
     if (!wanted) return Boolean(actual);
-    return evaNormalize(actual) === evaNormalize(wanted) || evaNormalize(actual).includes(evaNormalize(wanted).slice(0, 40));
+    const a = evaNormalize(actual);
+    const w = evaNormalize(wanted);
+    // Inizio e fine: la fine conta per il testo fisso di Duo AI in fondo.
+    return a === w || (a.includes(w.slice(0, 40)) && a.includes(w.slice(-30)));
   }
 
   async function attachImages(sources, options = {}) {
@@ -2966,7 +3006,9 @@
   }
 
   function normalizeCategoryPath(value) {
-    const parts = Array.isArray(value) ? value : String(value || "").split(/\s*(?:>|->|\/|\|)\s*/);
+    // «A > B > C»; «/» e «|» separano solo se non c'è «>» (alcuni nomi di Vinted hanno «/»).
+    const text = String(value || "");
+    const parts = Array.isArray(value) ? value : text.split(/[>→]/.test(text) ? /\s*(?:->|>|→)\s*/ : /\s*[/|]\s*/);
     return parts.map(part => cleanText(part)).filter(Boolean);
   }
 
@@ -3400,13 +3442,14 @@
 
   async function pickVintedCategory(item) {
     const id = "catalog-select-dropdown";
-    if (!isModernVinted() || !await openMenu(id)) return "";
     const words = titleWords(item.title || "");
     // Alcolici: Vinted non ha una categoria e i suoi consigli sbagliano (grappa → Profumi).
-    if (/\b(grappa|brandy|liquore|liquori|whisky|whiskey|vodka|rum|cognac|amaro|vino|vini|spumante|champagne|birra|limoncello|sambuca|gin|alcolic[oi])\b/.test(evaNormalize(item.title || ""))) {
+    // Bicchieri, calici, libri sul vino… invece sì.
+    if (globalThis.CronoBridgeAutopilotCore?.isAlcohol(item.title || "")) {
       window.__cronoBridgeCategoryDebug = { words, choice: "", reason: "alcolici" };
       return "";
     }
+    if (!isModernVinted() || !await openMenu(id)) return "";
     // La descrizione aiuta a scegliere fra voci simili («telefono fisso» → Telefoni fissi).
     const context = evaNormalize(`${item.title || ""} ${String(item.description || "").replace(/<[^>]*>/g, " ").slice(0, 1500)}`).split(" ").filter(w => w.length >= 4);
     const inContext = w => context.filter(c => sameRoot(c, w) || sameRoot(w, c)).length;
@@ -3458,10 +3501,11 @@
     searchMenu("#catalog-search-input", path.at(-1));
     const matches = () => menuContent(id) ? menuRows(menuContent(id)).filter(row => rowTitle(row) === leaf) : [];
     let choice = await waitFor(() => matches().find(row => rowBody(row) === parents), 5000);
-    // Percorso scritto un po' diverso: va bene solo se la voce è una sola, nello stesso reparto.
-    if (!choice && path.length > 1) {
+    // Percorso scritto un po' diverso (o solo il nome, «Narrativa»): va bene
+    // solo se la voce è una sola, nello stesso reparto.
+    if (!choice) {
       const same = matches();
-      if (same.length === 1 && rowBody(same[0]).startsWith(evaNormalize(path[0]))) choice = same[0];
+      if (same.length === 1 && (path.length === 1 || rowBody(same[0]).startsWith(evaNormalize(path[0])))) choice = same[0];
     }
     if (!choice) { await closeMenu(id); return false; }
     choice.click();
@@ -3638,7 +3682,7 @@
 
   // Condizione, marca, taglia, colore e pacco. Torna i nomi di quelli che non
   // è riuscito a scegliere: in quel caso l'annuncio non va pubblicato.
-  async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false, categoryText = "" }) {
+  async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false, categoryText = "", brandFromTitle = true }) {
     const params = getItemParametri(item);
     const failed = [];
     const conditionId = "category-condition-single-list";
@@ -3648,7 +3692,7 @@
       let [brand] = sanitizeBrandValues(paramValues(params.brand).length ? paramValues(params.brand) : suggestCategoryDetails(item).brand);
       // «Senza marca» è il valore di riserva: prima si cerca la marca nel titolo.
       const noBrand = !brand || /^(senza marca|no brand|nessun brand|unbranded|altro)$/i.test(brand);
-      if (noBrand && isModernVinted()) brand = await findBrandInTitle(item) || brand;
+      if (noBrand && brandFromTitle && isModernVinted()) brand = await findBrandInTitle(item) || brand;
       if (!await pickBrand(brand)) failed.push(`marca (${brand})`);
     }
     if (sizeMenuId() && isEmptyMenu(sizeMenuId())) {
@@ -3662,10 +3706,16 @@
       // Se il colore è obbligatorio e non entra, lo dirà Vinted al momento di caricare.
       await pickColors(sanitizeColorValues(paramValues(params.color).length ? paramValues(params.color) : suggestCategoryDetails(item).colors));
     }
-    const isbn = document.querySelector('[data-testid="isbn--input"]');
-    if (isbn && params.isbn) writeInputLikeUser(isbn, params.isbn);
+    const isbn = isbnInput();
+    if (isbn && params.isbn && cleanIsbn(isbn.value) !== cleanIsbn(params.isbn)) writeInputLikeUser(isbn, params.isbn);
     if (await selectParcel(parcel) === false) failed.push("dimensione del pacco");
     return failed;
+  }
+
+  // Campo ISBN (compare solo nelle categorie dei libri).
+  function isbnInput() {
+    return [...document.querySelectorAll('[data-testid="isbn--input"], input[name*="isbn" i], input[id*="isbn" i], input[placeholder*="isbn" i], input[aria-label*="isbn" i]')]
+      .find(el => el.getClientRects().length && !el.closest("#eva-panel,#eva-queue-panel,#cbap-panel")) || null;
   }
 
   function isEmptyMenu(id) {
@@ -3692,6 +3742,37 @@
     return missing;
   }
 
+  // Il catalogo di Vinted di oggi, per la scelta «Categoria per tutti» di
+  // Duo AI. Si legge al massimo una volta a settimana, dal modulo «Vendi».
+  async function cacheVintedCatalog() {
+    const key = "duoAiVintedCatalog";
+    try {
+      const saved = (await chrome.storage.local.get(key))[key];
+      if (saved?.paths?.length && Date.now() - Date.parse(saved.at || 0) < 7 * 86400000) return;
+      const response = await fetch(new URL("/api/v2/item_upload/catalogs", location.origin), { credentials: "include", headers: { accept: "application/json" } });
+      if (!response.ok) return;
+      const data = await response.json();
+      const paths = [];
+      const walk = (nodes, trail) => {
+        for (const node of Array.isArray(nodes) ? nodes : []) {
+          const title = cleanText(node?.title || "");
+          if (!title) continue;
+          const path = [...trail, title];
+          if (Array.isArray(node.catalogs) && node.catalogs.length) walk(node.catalogs, path);
+          else if (path.length > 1) paths.push(path.join(" > "));
+        }
+      };
+      walk(data?.catalogs, []);
+      if (paths.length >= 50) await chrome.storage.local.set({ [key]: { at: new Date().toISOString(), paths: paths.slice(0, 5000) } });
+    } catch (error) {
+      console.debug("Catalogo Vinted non letto:", error);
+    }
+  }
+
+  if (currentPlatform.key === "vinted" && /^\/items\/new\/?$/.test(location.pathname) && !window.__cronoBridgeAutopilotTiming) {
+    setTimeout(cacheVintedCatalog, 5000);
+  }
+
   if (currentPlatform.key === "vinted") {
     window.CronoBridgeForm = {
       prepare: (item, options = {}) => prepare(item, "Varie", [], options),
@@ -3702,7 +3783,8 @@
       refreshPrice,
       parcel: selectParcel,
       pickCategory: pickVintedCategory,
-      verify: verifyForm
+      verify: verifyForm,
+      isbn: () => cleanIsbn(isbnInput()?.value || "")
     };
   }
   function escapeHtml(value) { const div = document.createElement("div"); div.textContent = value || ""; return div.innerHTML; }

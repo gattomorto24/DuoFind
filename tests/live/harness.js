@@ -116,8 +116,10 @@ live.start = (queue, options = {}) => {
   live.store.queue = copy(queue);
   live.store.cursor = 0;
   live.store.cronoBridgeAutopilot = {
-    running: true, runId: `live-${Date.now()}`, mode: 'check', limit: queue.length, pauseSec: 10, parcel: 'Medio', defaultCondition: 'Buone',
-    exclude: [], seen: [], blocked: [], done: 0, failures: 0, phase: 'idle', fresh: true, ...options,
+    // Le impostazioni di Duo AI come le salva l'estensione, ma sempre «Prova».
+    ...globalThis.CronoBridgeAutopilotCore.normalizeOptions({ limit: queue.length, pauseSec: 10, ...options }),
+    mode: 'check', running: true, runId: `live-${Date.now()}`,
+    exclude: [], seen: [], blocked: [], done: 0, failures: 0, phase: 'idle', fresh: true,
   };
   note('start', { n: queue.length });
 };
@@ -128,6 +130,8 @@ live.form = () => {
   const parcel = [...document.querySelectorAll('input[data-testid^="package_type_selector_"]')].find((r) => r.checked)?.dataset.testid || '';
   return {
     title: document.querySelector('[data-testid="title--input"]')?.value,
+    description: document.querySelector('[data-testid="description--input"], textarea[name*="description" i]')?.value,
+    isbn: window.CronoBridgeForm?.isbn?.() || '',
     price: document.querySelector('[data-testid="price-input--input"]')?.value,
     photos: document.querySelectorAll('[data-testid="media-upload-grid"] img[data-testid^="media-select-photo-"]').length,
     category: val('catalog-select-dropdown'),

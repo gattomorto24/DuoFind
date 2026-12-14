@@ -5468,3 +5468,15 @@ function evaVintedCategoryPaths() {
 function evaNormalize(value = "") {
   return String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
+
+// Categorie usate dalle regole (nomi del catalogo Vinted di oggi): servono
+// alla scelta «Categoria per tutti» di Duo AI. Anche per chi importa questo
+// file come modulo (l'app di DuoFind).
+function evaRuleCategoryPaths() {
+  const unique = new Map();
+  for (const rule of EVA_CATEGORY_RULES) {
+    for (const path of [rule.path, rule.man]) if (Array.isArray(path) && path.length) unique.set(path.join(" > "), true);
+  }
+  return [...unique.keys()].sort((a, b) => a.localeCompare(b, "it"));
+}
+globalThis.evaRuleCategoryPaths = evaRuleCategoryPaths;

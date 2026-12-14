@@ -103,10 +103,15 @@
    */
   async function fill(item, state, index) {
     const form = window.CronoBridgeForm;
-    const { queue = [], fixedCategoryPath = [] } = await chrome.storage.local.get(["queue", "fixedCategoryPath"]);
+    // Le impostazioni dicono di saltarlo (poche foto, prezzo basso): non si tocca il modulo.
+    const skip = core.skipByOptions(item, state);
+    if (skip) return { reason: skip, technical: false };
+    // Categoria universale e ISBN di CronoBridge valgono anche qui, se Duo AI non ne ha.
+    const { queue = [], fixedCategoryPath = [], fixedIsbn = "" } = await chrome.storage.local.get(["queue", "fixedCategoryPath", "fixedIsbn"]);
     const rules = typeof EVA_CATEGORY_RULES === "undefined" ? [] : EVA_CATEGORY_RULES;
-    const category = core.categoryFor(item, fixedCategoryPath, rules);
+    const category = core.categoryFor(item, fixedCategoryPath, rules, state);
     let condition = core.conditionFor(item, state);
+    const price = core.priceFor(item, state);
     const prepared = {
       ...item,
       categoryPath: category || [],
@@ -116,16 +121,25 @@
         ...(item.parametri || {}),
         categoryPath: category || [],
         categoryFinal: category ? category.join(" > ") : "",
-        brand: item.parametri?.brand || item.brand || "",
+        brand: state.brand || item.parametri?.brand || item.brand || "",
         size: item.parametri?.size || item.size || "",
-        color: item.parametri?.color || item.color || ""
+        color: item.parametri?.color || item.color || "",
+        isbn: core.isbnFor(item, state, fixedIsbn),
+        // «Come in coda» lascia il prezzo come CronoBridge l'ha preparato.
+        price: state.priceRule && state.priceRule !== "queue" ? price : (item.parametri?.price || "")
       }
     };
     queue[index] = { ...queue[index], lastPrepareSignature: "" };
     await chrome.storage.local.set({ queue, cursor: index });
 
     // Senza una categoria sicura si tiene quella che Vinted propone da sé.
-    const report = await form.prepare(prepared, { keepCategory: !category });
+    const report = await form.prepare(prepared, {
+      keepCategory: !category,
+      strictCategory: true,
+      descriptionSuffix: state.descriptionSuffix || "",
+      photoLimit: state.maxPhotos || 10,
+      textCase: state.textCase
+    });
     if (!report) return { reason: "Il modulo di Vinted non è comparso", technical: true };
 
     // Foto: si ricontrolla finché il numero non smette di cambiare.
@@ -136,6 +150,10 @@
     // Senza una categoria sicura: se Vinted non l'ha già messa da sé, la si
     // sceglie col suo catalogo (parole del titolo e «Consigliato»).
     let chosenCategory = "";
+    // Impostazione «Salta l'annuncio»: niente categoria scelta da Duo AI o da Vinted.
+    if (!category && state.categoryAuto === false) {
+      return { reason: "Da completare a mano: categoria (Duo AI non la sceglie da solo: lo hai impostato tu)", technical: false };
+    }
     if (!category && !form.currentCategory()) {
       const until = Date.now() + timing.categoryWait;
       while (!form.currentCategory() && Date.now() < until) await wait(Math.min(500, timing.tick));
@@ -149,10 +167,16 @@
     for (let pass = 0; pass < 3; pass++) {
       await wait(timing.settle);
       // Profumi (categoria scelta da noi o proposta da Vinted): sempre nuovi.
-      const perfume = core.isPerfume(form.currentCategory()) || core.isPerfume((category || []).join(" "));
+      const perfume = state.perfumeNew !== false && (core.isPerfume(form.currentCategory()) || core.isPerfume((category || []).join(" ")));
       if (perfume) condition = core.PERFUME_CONDITION;
       const categoryText = (category || []).join(" > ") || chosenCategory || form.currentCategory();
-      if (form.currentCategory()) await form.details(prepared, { condition, parcel: state.parcel, forceCondition: perfume, categoryText });
+      if (form.currentCategory()) {
+        await form.details(prepared, {
+          condition, parcel: state.parcel, categoryText,
+          forceCondition: perfume || Boolean(state.forceCondition),
+          brandFromTitle: state.brandFromTitle !== false
+        });
+      }
       if (hasPhotos && !form.photoCount()) await form.waitPhotos(sent);
       missing = form.verify();
       if (item.description && !report.descriptionFixed) missing.push("descrizione");
@@ -163,7 +187,9 @@
     }
     const technical = missing.some(m => ["titolo", "prezzo", "foto", "descrizione"].includes(m));
     if (missing.includes("foto")) missing[missing.indexOf("foto")] = `foto (${form.photoCount()} caricate)`;
-    if (missing.includes("categoria")) missing[missing.indexOf("categoria")] = "categoria (scegline una nella coda)";
+    if (missing.includes("categoria")) {
+      missing[missing.indexOf("categoria")] = category ? `categoria («${category.at(-1)}» non trovata su Vinted)` : "categoria (scegline una nella coda)";
+    }
     return { reason: `${technical ? "Non compilati" : "Da completare a mano"}: ${[...new Set(missing)].join(", ")}`, technical };
   }
 
@@ -232,6 +258,13 @@
       await window.CronoBridgeForm.refreshPrice();
       await window.CronoBridgeForm.parcel?.(state.parcel);
       await wait(Math.min(800, timing.settle));
+    }
+    // Promozioni a pagamento («Vendi prima con un boost»): Duo AI non le compra mai.
+    for (const paid of document.querySelectorAll('[data-testid="bump-checkbox--input"], input[type="checkbox"][name*="bump" i]')) {
+      if (paid.checked) { paid.click(); await wait(300); }
+    }
+    if ([...document.querySelectorAll('[data-testid="bump-checkbox--input"], input[type="checkbox"][name*="bump" i]')].some(paid => paid.checked)) {
+      return block(state, item, "Il boost a pagamento resta selezionato: non pubblico");
     }
     const before = new Set(errorTexts());
     await writeState({ phase: "submitting", key: item.key });
@@ -305,7 +338,8 @@
     if (index < 0) return stop("");
     if (state.mode !== "check") {
       const record = (await chrome.storage.local.get(core.DAY_KEY))[core.DAY_KEY];
-      if (core.usedToday(record) >= core.DAILY_CAP) return stop(`Raggiunto il limite di ${core.DAILY_CAP} annunci al giorno. Riprendi domani.`);
+      const cap = Math.min(state.dailyCap || core.DAILY_CAP, core.DAILY_CAP);
+      if (core.usedToday(record) >= cap) return stop(`Raggiunto il limite di ${cap} annunci al giorno. Riprendi domani.`);
     }
     if (!core.isNewListingPath(path())) return go("https://www.vinted.it/items/new");
     // Un modulo già usato (pagina non ricaricata, o ricaricata a metà) si riapre pulito.
@@ -359,7 +393,7 @@
           : state.phase === "filling" ? "Compilo il modulo…" : "Preparo il prossimo…";
     const blocked = state.blocked || [];
     const html = `
-      <b>Pilota automatico · ${MODE_TEXT[state.mode] || ""}</b>
+      <b>Duo AI · ${MODE_TEXT[state.mode] || ""}</b>
       <p class="cbap-count">${state.done || 0} di ${state.limit} ${state.mode === "check" ? "provati" : state.mode === "draft" ? "in bozza" : "pubblicati"}${blocked.length ? ` · ${blocked.length} saltati` : ""}</p>
       <p>${escapeHtml(doing)}</p>
       ${blocked.length ? `<ul>${blocked.slice(-4).map(b => `<li><span>${escapeHtml(b.title.slice(0, 50))}</span><small>${escapeHtml(b.reason)}</small></li>`).join("")}</ul>` : ""}

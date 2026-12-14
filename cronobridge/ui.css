@@ -484,3 +484,21 @@ html[data-cb-theme="dark"] .choiceCard:hover { background: #202c40; }
 html[data-cb-theme="dark"] .selectControl select { color: var(--ink); background: #111926; border-color: var(--line-strong); }
 @media (max-width: 900px) { .queueHeading, .queueLaunchControls { align-items: stretch; flex-direction: column; }.queueLaunchControls #start { width: 100%; } }
 @media (max-width: 760px) { .choiceGroup, .settingsControls, .priceStrategy { grid-template-columns: 1fr; }.settingsFooter { align-items: stretch; flex-direction: column; }.settingsFooter button { width: 100%; } }
+
+/* Duo AI nella coda di CronoBridge */
+.duoAiStep { border-color: #b9d6f5; }
+.duoAiBadge { font-size: 12px; letter-spacing: .02em; color: #fff; background: linear-gradient(135deg, #257de0, #00a888); }
+.duoAiSettings .duoai { margin-top: 12px; }
+.duoAiStatus:empty { display: none; }
+.duoAiStatus { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); }
+.duoAiStatus p { margin: 0 0 6px; }
+.duoAiStatus ul { margin: 6px 0 8px; padding-left: 18px; max-height: 220px; overflow: auto; }
+.duoAiStatus li small { display: block; color: var(--muted); }
+.duoAiStatus .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.duoAiPreviewBox { margin-top: 12px; }
+.duoAiTable { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+.duoAiTable table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.duoAiTable th, .duoAiTable td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.duoAiTable th { position: sticky; top: 0; background: var(--surface-soft); font-size: 12px; }
+.duoAiTable td small { display: block; color: #b32842; }
+.duoAiTable tr.is-skip td { opacity: .75; }

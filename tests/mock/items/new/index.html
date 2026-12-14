@@ -66,9 +66,11 @@
       return box;
     }
 
-    function details(clothes, conditions = ['Nuovo con cartellino', 'Nuovo senza cartellino', 'Ottime', 'Buone', 'Discrete']) {
+    function details(clothes, conditions = ['Nuovo con cartellino', 'Nuovo senza cartellino', 'Ottime', 'Buone', 'Discrete'], book = false) {
       const d = $('#details');
       d.innerHTML = '';
+      // Libri: c'è il campo ISBN (facoltativo).
+      if (book) d.insertAdjacentHTML('beforeend', '<input data-testid="isbn--input" name="isbn">');
       if (clothes) {
         d.append(menu('brand-select-dropdown', 'Seleziona un brand', (q) => (q === 'Nike' ? cell('Nike') : '')
           + cell('Annuncio senza brand', '', 'role="radio" id="empty-brand"') + (q ? cell(`Utilizza "${q}" come brand`, '', 'role="radio" id="custom-select-brand"') : ''), { search: 'brand-search-input' }));
@@ -89,6 +91,7 @@
           <div id="category"></div>
           <div id="details"></div>
           <input data-testid="price-input--input" name="price">
+          <label><input type="checkbox" data-testid="bump-checkbox--input" value="1"> Vendi prima con un boost</label>
           <div id="errors"></div>
           <button type="button" data-testid="upload-form-save-draft-button">Salva bozza</button>
           <button type="button" data-testid="upload-form-save-button">Carica</button>
@@ -99,9 +102,11 @@
           onPick: (row, button) => {
             button.textContent = row.querySelector('.web_ui__Cell__title').textContent;
             window.mock.category = `${row.querySelector('.web_ui__Cell__body').textContent} > ${button.textContent}`;
-            details(/T-shirt/.test(button.textContent));
+            details(/T-shirt/.test(button.textContent), undefined, /Narrativa/.test(button.textContent));
           },
         }));
+      // Con ?maxdesc=N la descrizione ha un limite di caratteri, come su Vinted.
+      if (query.get('maxdesc')) $('[name="description"]').maxLength = Number(query.get('maxdesc'));
       const file = $('[data-testid="add-photos-input"]');
       // Come Vinted: il campo si svuota subito e le foto arrivano una alla
       // volta (?lente=1). Con ?scarta=1 l'ultima viene rifiutata.
@@ -145,6 +150,8 @@
         const value = (id) => $(`[data-testid="${id}-input"]`)?.textContent || '';
         const record = {
           title: $('[name="title"]').value,
+          description: $('[name="description"]').value,
+          isbn: $('[name="isbn"]')?.value || '',
           price: $('[name="price"]').value,
           condition: value('category-condition-single-list'),
           category: window.mock.category,
@@ -152,6 +159,7 @@
           size: value('category-size-single-grid'),
           photos: document.querySelectorAll('[data-testid="media-upload-grid"] img').length,
           parcel: $('[data-testid="package_type_selector_2--input"]')?.checked,
+          boost: $('[data-testid="bump-checkbox--input"]').checked,
         };
         setTimeout(() => {
           if (window.mock.outcome === 'ok') { window.mock.published.push(record); window.__path = `/member/${1000 + window.mock.clicks}`; }
@@ -160,6 +168,8 @@
       });
     }
     renderForm();
+    // Con ?boost=1 il boost a pagamento parte già selezionato.
+    if (query.get('boost')) $('[data-testid="bump-checkbox--input"]').checked = true;
     // Vinted rinnova la sessione e dopo un attimo torna al modulo.
     if (query.get('via') === '/session-refresh') setTimeout(() => { window.__path = '/items/new'; }, 1500);
     if (query.get('captcha')) document.body.insertAdjacentHTML('beforeend', '<iframe title="captcha" width="300" height="200"></iframe>');

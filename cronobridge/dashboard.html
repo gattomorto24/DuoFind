@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <script src="preferences.js"></script>
     <link rel="stylesheet" href="ui.css">
+    <link rel="stylesheet" href="duo-ai.css">
     <title>Coda di pubblicazione - CronoBridge 4.2</title>
   </head>
   <body>
@@ -76,6 +77,27 @@
         </div>
       </section>
 
+      <section id="duoAiCard" class="workflow-step duoAiStep">
+        <span class="step-index duoAiBadge">AI</span>
+        <div class="workflow-content">
+          <div class="section-heading queueHeading">
+            <div><h2>Duo AI · Pubblica in automatico</h2><p id="duoAiLead" class="muted">Duo AI apre Vinted e lavora la coda da solo: compila ogni annuncio, controlla che sia tutto a posto e, se vuoi, lo pubblica. Poi passa al successivo.</p></div>
+            <div class="queueLaunchControls"><button id="duoAiStart" class="primary" type="button">Avvia Duo AI</button></div>
+          </div>
+          <div id="duoAiStatus" class="duoAiStatus" aria-live="polite"></div>
+          <details id="duoAiSettings" class="advanced-options duoAiSettings" open>
+            <summary>Impostazioni di Duo AI</summary>
+            <div id="duoAiForm"></div>
+          </details>
+          <details id="duoAiPreviewBox" class="advanced-options duoAiPreviewBox">
+            <summary>Anteprima: cosa farà Duo AI con la coda</summary>
+            <p class="muted settingNote">Calcolata qui con le impostazioni di sopra, senza aprire Vinted. Dove c’è scritto «la cerca su Vinted», la categoria la sceglie Duo AI sul modulo.</p>
+            <div id="duoAiPreview"></div>
+          </details>
+          <p class="muted settingNote"><strong>Attenzione:</strong> le regole di Vinted non permettono di pubblicare con strumenti automatici. Vinted può limitare o chiudere l’account: il rischio è tuo. «Prova» non pubblica nulla. Le stesse impostazioni le trovi in DuoFind, nella pagina Vinted.</p>
+        </div>
+      </section>
+
       <p class="workflow-note">CronoBridge compila i campi disponibili. Prima di pubblicare, controlla sempre l’annuncio direttamente sulla piattaforma.</p>
     </main>
     <div id="progressOverlay" class="cb-progress-overlay" aria-live="polite" aria-hidden="true">
@@ -88,5 +110,8 @@
     <script src="archive-db.js"></script>
     <script src="category-rules.js"></script>
     <script src="dashboard.js"></script>
+    <script src="autopilot-core.js"></script>
+    <script src="duo-ai-form.js"></script>
+    <script src="duo-ai-panel.js"></script>
   </body>
 </html>

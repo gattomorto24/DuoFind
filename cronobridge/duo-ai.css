@@ -1,0 +1,29 @@
+/* Duo AI: il modulo delle impostazioni (duo-ai-form.js). Prende colori e
+   caratteri dalla pagina che lo ospita (DuoFind o CronoBridge). */
+.duoai { --duoai-accent: var(--accent, var(--blue, #257de0)); display: grid; gap: 12px; font-size: 14px; color: inherit; }
+.duoai small { display: block; opacity: .72; font-size: 12px; line-height: 1.35; font-weight: 400; }
+.duoai-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.duoai-mode { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px; cursor: pointer; }
+.duoai-mode:has(input:checked) { border-color: var(--duoai-accent); background: color-mix(in srgb, var(--duoai-accent) 9%, transparent); }
+.duoai input[type=radio], .duoai input[type=checkbox] { accent-color: var(--duoai-accent); }
+.duoai-mode input { margin-top: 3px; }
+.duoai-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; align-items: start; }
+.duoai-row[hidden] { display: none; }
+.duoai-field { display: grid; gap: 4px; }
+.duoai-field > span { font-weight: 600; font-size: 13px; }
+.duoai input:not([type=radio]):not([type=checkbox]), .duoai select, .duoai textarea {
+  font: inherit; width: 100%; min-height: 38px; box-sizing: border-box; padding: 7px 9px; border-radius: 9px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: color-mix(in srgb, currentColor 3%, transparent); color: inherit;
+}
+.duoai select option { color: #1d2433; background: #fff; }
+.duoai textarea { resize: vertical; min-height: 64px; }
+.duoai-toggle { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.duoai-toggle input { margin-top: 3px; }
+.duoai-group { border: 1px solid color-mix(in srgb, currentColor 14%, transparent); border-radius: 12px; padding: 0 12px; }
+.duoai-group > summary { cursor: pointer; padding: 10px 0; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; list-style: none; }
+.duoai-group > summary::-webkit-details-marker { display: none; }
+.duoai-group > summary::before { content: "›"; display: inline-block; width: 10px; transition: transform .15s; }
+.duoai-group[open] > summary::before { transform: rotate(90deg); }
+.duoai-sum { font-size: 12px; opacity: .7; }
+.duoai-body { display: grid; gap: 12px; padding: 2px 0 14px; }
+@media (max-width: 560px) { .duoai-modes { grid-template-columns: 1fr; } }

@@ -2,6 +2,30 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.2.0
+
+**Duo AI**: il pilota automatico ha un nome, molte più impostazioni ed è anche dentro CronoBridge.
+
+- **Apri CronoBridge.** Nel riquadro di DuoFind (l'icona in alto in Chrome), accanto ad «Apri DuoFind», c'è «Apri CronoBridge»: la coda di pubblicazione classica, dove puoi fare le solite cose. In fondo c'è la nuova sezione **Duo AI · Pubblica in automatico**, con le stesse modalità di DuoFind («Prova» non pubblica nulla). Mentre Duo AI lavora, il riquadro di DuoFind mostra a che punto è e il tasto «Ferma».
+- **Impostazioni nuove**, le stesse in DuoFind e in CronoBridge (cambiandole in un posto cambiano anche nell'altro):
+  - **Categoria per tutti**: per esempio «Narrativa» se stai pubblicando solo libri. Duo AI la mette a tutti e non ne indovina altre: è più veloce e non sbaglia. Se Vinted non la trova, l'annuncio si salta. Se la lasci vuota vale la «Categoria universale» di CronoBridge, se l'hai impostata.
+  - **ISBN di riserva** per i libri che non ne hanno uno. Prima Duo AI cerca quello scritto nel titolo o nella descrizione («ISBN 978-88-…»), controllando la cifra di controllo. Attenzione: Vinted riempie da solo autore e titolo del libro in base all'ISBN, e non si possono cambiare. Con quello di riserva, l'annuncio mostra autore e titolo di quel libro.
+  - **Se la categoria non è sicura**: Duo AI la cerca nel catalogo di Vinted (come nella 2.1.4), oppure salta l'annuncio.
+  - **Condizione per tutti** (per esempio tutti «Ottime») e, a parte, quella da usare quando eBay non la dice. **Profumi sempre «Nuovo con cartellino»** resta, e si può spegnere.
+  - **Marca per tutti** e «Cerca la marca nel titolo» (si può spegnere).
+  - **Prezzo**: come in coda (Originale o Adattato di CronoBridge), quello di eBay, oppure quello di eBay più o meno una percentuale con l'arrotondamento che vuoi (a 0,50 €, all'euro, a 5 €). **Prezzo minimo**: sotto, l'annuncio si salta.
+  - **Maiuscole**: come CronoBridge (tutto minuscolo tranne la prima lettera) oppure come sono scritte, così «Il nome della rosa di Umberto Eco» resta così. I testi scritti TUTTI IN MAIUSCOLO si sistemano comunque.
+  - **Testo in fondo a ogni descrizione** (spedizione, saluti, «guarda gli altri miei annunci»). Se la descrizione è troppo lunga per Vinted si accorcia lei, mai il tuo testo.
+  - **Foto**: quante caricarne (fino a 5, 10 o 20) e quante almeno averne per pubblicare.
+  - **Al massimo al giorno**: 10, 20, 30 o 50 annunci.
+  - **Quanti annunci per giro**: ora anche 50.
+- **Anteprima in CronoBridge**: prima di partire vedi, annuncio per annuncio, categoria, condizione, prezzo e ISBN che userà Duo AI, e quali salterà e perché. Si aggiorna appena cambi un'impostazione.
+- **Categorie con i nomi di oggi.** Quando apri il modulo «Vendi», Duo AI salva il catalogo di Vinted (al massimo una volta a settimana): la «Categoria per tutti» e la «Categoria universale» di CronoBridge lo usano, al posto della vecchia lista con nomi che Vinted non usa più («Intrattenimento > Libri…»).
+- **Più sicuro anche partendo da CronoBridge**: gli annunci che DuoFind sa già su Vinted, o non più in vendita su eBay, non si pubblicano.
+- **Mai il boost a pagamento.** Il modulo di Vinted ha «Vendi prima con un boost» (da 1,15 €): se fosse selezionato, Duo AI lo toglie prima di «Carica», e se non ci riesce non pubblica.
+- **Calici da vino, bicchieri da birra, libri sul vino** non vengono più scambiati per alcolici e saltati.
+- Corretto: una categoria che CronoBridge aveva solo indovinato (anche «Varie», che su Vinted non esiste) veniva presa per sicura.
+
 ## 2.1.4
 
 Provata a lungo sul vero modulo di Vinted (18 annunci di prova, in «Prova», senza pubblicare).

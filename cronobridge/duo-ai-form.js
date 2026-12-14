@@ -1,0 +1,134 @@
+// Duo AI: il modulo con le impostazioni del pilota automatico. Lo stesso
+// nella pagina Vinted di DuoFind e nella coda di CronoBridge. Script classico
+// (CronoBridge) che l'app importa per l'effetto: tutto sta in
+// globalThis.DuoAiForm. Le regole e i valori ammessi sono in autopilot-core.js.
+(() => {
+  const core = globalThis.CronoBridgeAutopilotCore;
+  if (!core) throw new Error("Duo AI: manca autopilot-core.js");
+
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const MODES = {
+    check: ["Prova", "Compila e controlla ogni annuncio, senza pubblicare nulla"],
+    draft: ["Salva bozze", "Salva su Vinted senza mettere in vendita (se il tuo account ha le bozze)"],
+    publish: ["Pubblica", "Mette in vendita davvero, uno dopo l'altro"]
+  };
+  const ROUND_LABELS = { 0: "non arrotondare", 0.5: "a 0,50 €", 1: "all'euro", 5: "a 5 €" };
+  const euro = n => `${String(n).replace(".", ",")} €`;
+
+  const select = (name, values, chosen) => `<select name="${name}">${values.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(chosen) ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
+  const field = (label, control, note = "") => `<label class="duoai-field"><span>${label}</span>${control}${note ? `<small>${note}</small>` : ""}</label>`;
+  const toggle = (name, checked, title, note = "") => `<label class="duoai-toggle"><input type="checkbox" name="${name}" ${checked ? "checked" : ""}><span><b>${title}</b>${note ? `<small>${note}</small>` : ""}</span></label>`;
+  const group = (id, title, body, open = false) => `<details class="duoai-group" data-group="${id}" ${open ? "open" : ""}><summary><b>${title}</b><span class="duoai-sum" data-sum="${id}"></span></summary><div class="duoai-body">${body}</div></details>`;
+
+  /**
+   * @param {HTMLElement} root dove disegnare il modulo
+   * @param {{options?: object, crono?: {category?: string, isbn?: string, priceStrategy?: string}, categories?: string[], onChange?: (options: object) => void}} ctx
+   */
+  function render(root, ctx = {}) {
+    const o = core.normalizeOptions(ctx.options || {});
+    const crono = ctx.crono || {};
+    const categories = [...new Set(ctx.categories || [])];
+    const listId = `duoai-cats-${Math.random().toString(36).slice(2, 8)}`;
+    const queueLabel = crono.priceStrategy === "adjusted" ? "Come in coda (CronoBridge: Adattato, +10%)" : "Come in coda (CronoBridge: Originale)";
+    root.classList.add("duoai");
+    root.innerHTML = `
+      <div class="duoai-modes" role="radiogroup" aria-label="Cosa fare">
+        ${Object.entries(MODES).map(([mode, [title, sub]]) => `<label class="duoai-mode"><input type="radio" name="mode" value="${mode}" ${o.mode === mode ? "checked" : ""}><span><b>${title}</b><small>${sub}</small></span></label>`).join("")}
+      </div>
+      <div class="duoai-row">
+        ${field("Quanti annunci", select("limit", core.LIMITS.map(n => [n, String(n)]), o.limit))}
+        ${field("Pausa fra uno e l'altro", select("pauseSec", core.PAUSES.map(n => [n, n < 120 ? `${n} secondi` : `${n / 60} minuti`]), o.pauseSec))}
+      </div>
+      ${group("category", "Categoria e libri", `
+        ${field("Categoria per tutti", `<input name="category" list="${listId}" value="${esc(o.category)}" placeholder="Automatica: per ogni annuncio la sua" autocomplete="off"><datalist id="${listId}">${categories.map(c => `<option value="${esc(c)}"></option>`).join("")}</datalist>`,
+          `Scrivi per cercare (per esempio «Narrativa»). Se la imposti, Duo AI la mette a tutti e non ne indovina altre.${crono.category ? ` Se la lasci vuota vale la categoria universale di CronoBridge: <b>${esc(crono.category)}</b>.` : ""}`)}
+        ${toggle("categoryAuto", o.categoryAuto, "Se la categoria non è sicura, Duo AI la cerca nel catalogo di Vinted", "Con le parole del titolo e i consigli di Vinted. Se lo spegni, quegli annunci si saltano.")}
+        ${field("ISBN di riserva", `<input name="isbn" value="${esc(o.isbn)}" inputmode="numeric" placeholder="${crono.isbn ? `Quello di CronoBridge: ${esc(crono.isbn)}` : "Per esempio 9788804668237"}" autocomplete="off">`,
+          "Per i libri senza ISBN. Prima Duo AI cerca quello scritto nel titolo o nella descrizione. <b>Attenzione:</b> Vinted mette da solo autore e titolo del libro in base all'ISBN, e non si possono cambiare: con quello di riserva, questi annunci mostreranno autore e titolo del libro di quell'ISBN. <span data-isbn-note></span>")}
+      `, true)}
+      ${group("condition", "Condizione e marca", `
+        <div class="duoai-row">
+          ${field("Condizione per tutti", select("forceCondition", [["", "Quella dell'annuncio"], ...core.CONDITIONS.map(c => [c, c])], o.forceCondition))}
+          ${field("Se eBay non la dice", select("defaultCondition", [["", "Salta l'annuncio"], ...core.CONDITIONS.map(c => [c, c])], o.defaultCondition))}
+        </div>
+        ${toggle("perfumeNew", o.perfumeNew, "Profumi sempre «Nuovo con cartellino»", "Vale anche se sopra scegli un'altra condizione per tutti.")}
+        ${field("Marca per tutti", `<input name="brand" value="${esc(o.brand)}" placeholder="Quella dell'annuncio" autocomplete="off">`, "Per esempio se pubblichi tutti oggetti della stessa marca.")}
+        ${toggle("brandFromTitle", o.brandFromTitle, "Cerca la marca nel titolo", "La mette solo se Vinted la conosce con lo stesso nome; se no «Annuncio senza brand».")}
+      `)}
+      ${group("price", "Prezzo", `
+        ${field("Prezzo su Vinted", select("priceRule", [["queue", queueLabel], ["original", "Prezzo di eBay"], ["percent", "Prezzo di eBay più o meno una percentuale"]], o.priceRule))}
+        <div class="duoai-row" data-when="percent">
+          ${field("Percentuale", `<input name="pricePercent" type="number" min="-50" max="200" step="1" value="${esc(o.pricePercent)}">`, "Per esempio 10 = +10%, −20 = sconto del 20%.")}
+          ${field("Arrotonda", select("priceRound", core.PRICE_ROUNDS.map(v => [v, ROUND_LABELS[v]]), o.priceRound))}
+        </div>
+        ${field("Prezzo minimo", `<input name="minPrice" type="number" min="0" step="0.5" value="${esc(o.minPrice || "")}" placeholder="Nessuno">`, "Gli annunci che costerebbero meno li salta. <span data-price-example></span>")}
+      `)}
+      ${group("text", "Descrizione e foto", `
+        ${field("Maiuscole in titolo e descrizione", select("textCase", [["cronobridge", "Come CronoBridge: minuscolo, tranne la prima lettera"], ["keep", "Come sono scritte (sistema solo i testi TUTTI MAIUSCOLI)"]], o.textCase), "«Come sono scritte» lascia nomi e marche con la maiuscola: «Il nome della rosa di Umberto Eco».")}
+        ${field("Testo in fondo a ogni descrizione", `<textarea name="descriptionSuffix" rows="3" maxlength="500" placeholder="Per esempio: Spedisco entro 24 ore. Guarda gli altri miei annunci!">${esc(o.descriptionSuffix)}</textarea>`, "Se la descrizione è troppo lunga per Vinted, si accorcia lei, mai questo testo.")}
+        <div class="duoai-row">
+          ${field("Foto da caricare", select("maxPhotos", core.PHOTO_MAX.map(n => [n, `fino a ${n}`]), o.maxPhotos))}
+          ${field("Foto almeno", select("minPhotos", core.PHOTO_MIN.map(n => [n, n === 1 ? "1 (sempre)" : `${n}, se no salta`]), o.minPhotos))}
+        </div>
+      `)}
+      ${group("safety", "Spedizione e limiti", `
+        <div class="duoai-row">
+          ${field("Dimensione del pacco", select("parcel", core.PARCELS.map(p => [p, p]), o.parcel), "Per vasi, piatti e quadri Vinted offre solo pacchi a peso: lì resta il suo consiglio.")}
+          ${field("Al massimo al giorno", select("dailyCap", core.DAILY_CAPS.map(n => [n, `${n} annunci`]), o.dailyCap))}
+        </div>
+      `)}`;
+    const update = () => {
+      const now = read(root);
+      summaries(root, now, crono);
+      ctx.onChange?.(now);
+    };
+    root.addEventListener("change", update);
+    root.addEventListener("input", event => { if (event.target.matches("input[type=number], input[name=isbn]")) summaries(root, read(root), crono); });
+    summaries(root, o, crono);
+    return { read: () => read(root) };
+  }
+
+  /** Le impostazioni scritte nel modulo, nei limiti ammessi. */
+  function read(root) {
+    const value = name => root.querySelector(`[name="${name}"]`);
+    const raw = {};
+    for (const el of root.querySelectorAll("[name]")) {
+      if (el.type === "radio") { if (el.checked) raw[el.name] = el.value; } else if (el.type === "checkbox") raw[el.name] = el.checked;
+      else raw[el.name] = el.value;
+    }
+    if (!value("mode")) delete raw.mode;
+    return core.normalizeOptions(raw);
+  }
+
+  function summaries(root, o, crono = {}) {
+    const set = (id, text) => { const el = root.querySelector(`[data-sum="${id}"]`); if (el) el.textContent = text; };
+    const cat = o.category || crono.category;
+    set("category", [cat ? cat.split(" > ").at(-1) : o.categoryAuto ? "automatica" : "solo se sicura", o.isbn || crono.isbn ? "ISBN di riserva" : ""].filter(Boolean).join(" · "));
+    set("condition", [o.forceCondition || (o.defaultCondition ? `di riserva: ${o.defaultCondition}` : "senza condizione: salta"), o.brand ? `marca ${o.brand}` : ""].filter(Boolean).join(" · "));
+    set("price", [o.priceRule === "queue" ? "come in coda" : o.priceRule === "original" ? "eBay" : `eBay ${o.pricePercent >= 0 ? "+" : "−"}${Math.abs(o.pricePercent)}%`, o.minPrice ? `minimo ${euro(o.minPrice)}` : ""].filter(Boolean).join(" · "));
+    set("text", [o.descriptionSuffix ? "testo in fondo" : "", `fino a ${o.maxPhotos} foto`].filter(Boolean).join(" · "));
+    set("safety", `pacco ${o.parcel.toLowerCase()} · max ${o.dailyCap} al giorno`);
+    const percent = root.querySelector('[data-when="percent"]');
+    if (percent) percent.hidden = o.priceRule !== "percent";
+    const example = root.querySelector("[data-price-example]");
+    if (example) example.textContent = o.priceRule === "percent" ? `Esempio: 23 € su eBay → ${euro(core.priceFor({ originalPrice: "23" }, o))} su Vinted.` : "";
+    const isbnNote = root.querySelector("[data-isbn-note]");
+    const typed = root.querySelector('[name="isbn"]')?.value || "";
+    if (isbnNote) {
+      isbnNote.textContent = !typed.trim() ? "" : !core.isbnShape(typed) ? "⚠ Servono 10 o 13 cifre: così non lo uso."
+        : core.validIsbn(typed) ? "✓ ISBN valido." : "⚠ La cifra di controllo non torna: controlla di averlo copiato bene.";
+    }
+  }
+
+  /** Riassunto di una riga, per il riquadro di stato. */
+  function describe(o = {}, crono = {}) {
+    const parts = [MODES[o.mode]?.[0] || "", `${o.limit} annunci`];
+    const cat = o.category || crono.category;
+    if (cat) parts.push(`categoria ${cat.split(" > ").at(-1)}`);
+    if (o.forceCondition) parts.push(o.forceCondition);
+    if (o.priceRule === "percent") parts.push(`prezzo ${o.pricePercent >= 0 ? "+" : "−"}${Math.abs(o.pricePercent)}%`);
+    return parts.filter(Boolean).join(" · ");
+  }
+
+  globalThis.DuoAiForm = { render, read, describe, MODES };
+})();

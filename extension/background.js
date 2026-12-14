@@ -29,7 +29,7 @@ import { sellerSearchUrl, storeUrl } from '../app/js/import/ebay-seller.js';
 import { toDeleteFromData } from '../app/js/services/to-delete.js';
 import { vintedProfileUrl } from '../app/js/import/vinted-profile.js';
 import * as autopilot from '../cronobridge/autopilot-service.js';
-import { mergeQueue, queueSummary, EBAY_PHOTO } from '../app/js/services/vinted-package.js';
+import { mergeQueue, queueSummary, EBAY_PHOTO, KEY_PREFIX, isClosed } from '../app/js/services/vinted-package.js';
 import { STORE_NAMES, putMany, notifyChange } from '../app/js/db/db.js';
 import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, sorterItemId, listingRowFromSorter, publishedLinks, firstVintedProfile } from '../app/js/services/wardrobe-link.js';
 import { fetchLatestRelease, normalizeRepo, compareVersions, CHECK_EVERY_MS } from '../app/js/services/update-check.js';
@@ -571,11 +571,11 @@ async function openApp(hash = '') {
 
 // Chi può chiedere cosa.
 const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
-  'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'bgRunNow', 'bgDone', 'bgState',
+  'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'bgRunNow', 'bgDone', 'bgState',
   'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen']);
 const FROM_PLATFORM_PAGE = new Set(['prefs', 'lookup', 'captureRecord', 'openApp']);
 const FROM_BRIDGE = new Set(['ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
-  'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry']);
+  'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions']);
 // Tutte le richieste di DuoFind; le altre (per esempio quelle di CronoBridge,
 // in maiuscolo) non ricevono risposta da qui: le gestisce il loro ascoltatore.
 const KNOWN = new Set([...FROM_EXTENSION, ...FROM_PLATFORM_PAGE, ...FROM_BRIDGE, 'ebayDesc']);
@@ -629,7 +629,8 @@ async function handle(msg, sender) {
     case 'cbQueueAdd': return cbQueueAdd(msg.items);
     case 'openTool': return openTool(msg.page);
     case 'cbAutoState': return autopilot.state();
-    case 'cbAutoStart': return autopilot.start(msg.options, msg.exclude);
+    case 'cbAutoStart': return autopilot.start(msg.options, [...(Array.isArray(msg.exclude) ? msg.exclude : []), ...await autopilotExclusions()]);
+    case 'cbAutoOptions': return autopilot.options(msg.options);
     case 'cbAutoStop': return autopilot.stop();
     case 'cbAutoRetry': return autopilot.retry();
     case 'bgRunNow': return startBackground({ manual: !!msg.manual });
@@ -679,6 +680,29 @@ async function cbQueueAdd(items) {
   const r = mergeQueue(saved.queue || [], items.map((it) => ({ ...it, status: 'pending' })), saved.cursor);
   await chrome.storage.local.set({ queue: r.queue, cursor: r.cursor, targetPlatform: 'vinted', cronoBridgeWindowsClosed: false });
   return { added: r.added, updated: r.updated, kept: r.kept, ...queueSummary(r.queue) };
+}
+
+/**
+ * Annunci della coda che Duo AI non deve pubblicare: DuoFind sa che sono già
+ * su Vinted (doppio trovato o da controllare) o non più in vendita su eBay.
+ * Lo stesso controllo dell'app, fatto qui perché il pilota può partire anche
+ * da CronoBridge.
+ */
+async function autopilotExclusions() {
+  const [{ queue = [] }, listings, matches, settings] = await Promise.all([
+    chrome.storage.local.get('queue'), repo.getAllListings(), repo.getAllMatches(), repo.loadSettings(),
+  ]);
+  const byId = new Map(listings.map((l) => [l.id, l]));
+  const t = settings.thresholds;
+  const paired = new Set();
+  for (const m of matches) {
+    if (m.status === 'rejected' || !byId.has(m.aId) || !byId.has(m.bId)) continue;
+    if (m.status === 'confirmed' || m.score >= t.possible) { paired.add(m.aId); paired.add(m.bId); }
+  }
+  return (Array.isArray(queue) ? queue : [])
+    .filter((q) => q?.status === 'pending' && typeof q.key === 'string' && q.key.startsWith(KEY_PREFIX))
+    .map((q) => q.key)
+    .filter((key) => { const id = key.slice(KEY_PREFIX.length); return paired.has(id) || (byId.has(id) && isClosed(byId.get(id))); });
 }
 
 const TOOL_PAGES = new Set(['dashboard', 'sidecar', 'exporter', 'smistatore', 'archivio', 'settings', 'ebay-photo']);
