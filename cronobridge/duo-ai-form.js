@@ -58,6 +58,7 @@
         ${field("Categoria per tutti", `<input name="category" list="${listId}" value="${esc(o.category)}" placeholder="Automatica: per ogni annuncio la sua" autocomplete="off"><datalist id="${listId}">${categories.map(c => `<option value="${esc(c)}"></option>`).join("")}</datalist>`,
           `Scrivi per cercare (per esempio «Narrativa»). Se la imposti, Duo AI la mette a tutti e non ne indovina altre.${crono.category ? ` Se la lasci vuota vale la categoria universale di CronoBridge: <b>${esc(crono.category)}</b>.` : ""}`)}
         ${toggle("categoryAuto", o.categoryAuto, "Se la categoria non è sicura, Duo AI la cerca nel catalogo di Vinted", "Con le parole del titolo e i consigli di Vinted. Se lo spegni, quegli annunci si saltano.")}
+        ${toggle("legacy", o.legacy, "Funzionamento legacy", "La categoria come prima della 2.3: regole di CronoBridge e consigli di Vinted, senza il vocabolario di Duo AI. Accendilo se le categorie non entrano.")}
         ${field("ISBN di riserva", `<input name="isbn" value="${esc(o.isbn)}" inputmode="numeric" placeholder="${crono.isbn ? `Quello di CronoBridge: ${esc(crono.isbn)}` : "Per esempio 9788804668237"}" autocomplete="off">`,
           "Per i libri senza ISBN. Prima Duo AI cerca quello scritto nel titolo o nella descrizione. <b>Attenzione:</b> Vinted mette da solo autore e titolo del libro in base all'ISBN, e non si possono cambiare: con quello di riserva, questi annunci mostreranno autore e titolo del libro di quell'ISBN. <span data-isbn-note></span>")}
       `, true)}
@@ -119,7 +120,7 @@
   function summaries(root, o, crono = {}) {
     const set = (id, text) => { const el = root.querySelector(`[data-sum="${id}"]`); if (el) el.textContent = text; };
     const cat = o.category || crono.category;
-    set("category", [cat ? cat.split(" > ").at(-1) : o.categoryAuto ? "automatica" : "solo se sicura", o.isbn || crono.isbn ? "ISBN di riserva" : ""].filter(Boolean).join(" · "));
+    set("category", [cat ? cat.split(" > ").at(-1) : o.categoryAuto ? "automatica" : "solo se sicura", o.legacy ? "legacy" : "", o.isbn || crono.isbn ? "ISBN di riserva" : ""].filter(Boolean).join(" · "));
     const skip = (o.skipCategories || []).map(v => skipGroups().find(g => g.id === v)?.label || v.split(" > ").at(-1));
     set("skip", !skip.length ? "nessuna" : skip.length <= 2 ? skip.join(", ") : `${skip.length} categorie`);
     set("condition", [o.forceCondition || (o.defaultCondition ? `di riserva: ${o.defaultCondition}` : "senza condizione: salta"), o.brand ? `marca ${o.brand}` : ""].filter(Boolean).join(" · "));
@@ -143,6 +144,7 @@
     const parts = [MODES[o.mode]?.[0] || "", `${o.limit} annunci`];
     const cat = o.category || crono.category;
     if (cat) parts.push(`categoria ${cat.split(" > ").at(-1)}`);
+    if (o.legacy) parts.push("legacy");
     if (o.forceCondition) parts.push(o.forceCondition);
     if (o.skipCategories?.length) parts.push(`salta ${o.skipCategories.length} categori${o.skipCategories.length === 1 ? "a" : "e"}`);
     if (o.priceRule === "percent") parts.push(`prezzo ${o.pricePercent >= 0 ? "+" : "−"}${Math.abs(o.pricePercent)}%`);

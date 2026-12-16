@@ -39,6 +39,9 @@
     // Senza una categoria sicura Duo AI la cerca nel catalogo di Vinted;
     // false = l'annuncio si salta.
     categoryAuto: true,
+    // Funzionamento legacy: la categoria come prima della 2.3 (regole di
+    // CronoBridge e consigli di Vinted), senza il vocabolario di Duo AI.
+    legacy: false,
     // Categorie da saltare: gruppi di DuoAiCategorie.SKIP_GROUPS («profumi»…)
     // o percorsi scritti per intero («Casa > Animali»).
     skipCategories: [],
@@ -87,6 +90,7 @@
       perfumeNew: v.perfumeNew !== false,
       category: splitPath(v.category).join(" > ").slice(0, 200),
       categoryAuto: v.categoryAuto !== false,
+      legacy: v.legacy === true,
       skipCategories: [...new Set((Array.isArray(v.skipCategories) ? v.skipCategories : [])
         .map(x => splitPath(x).join(" > ").slice(0, 200)).filter(Boolean))].slice(0, 60),
       isbn: isbnShape(v.isbn) ? cleanIsbn(v.isbn) : "",
@@ -216,14 +220,36 @@
    * (item.categoryPath no: CronoBridge ce la indovina cercando pezzi di parole.)
    */
   function categoryFor(item = {}, fixedPath = [], rules = [], options = {}) {
+    const plan = categoryPlan(item, fixedPath, rules, options);
+    return plan.chosen || plan.guesses[0] || null;
+  }
+
+  /**
+   * Le categorie da provare, in ordine. «chosen»: scelta da te (per tutti,
+   * nei dati dell'annuncio, universale): se Vinted non la trova non se ne
+   * prova un'altra. «guesses»: indovinate, la prima che Vinted accetta vince:
+   * il vocabolario di Duo AI (solo risposte «sicure», mai in legacy), poi le
+   * regole di CronoBridge.
+   */
+  function categoryPlan(item = {}, fixedPath = [], rules = [], options = {}) {
     for (const chosen of [options.category, item.parametri?.categoryFinal, item.parametri?.categoryPath, fixedPath]) {
       const path = splitPath(chosen);
-      if (path.length) return path;
+      if (path.length) return { chosen: path, guesses: [] };
     }
-    // Il vocabolario di Duo AI (duo-ai-categorie.js), se la pagina lo ha: solo
-    // le risposte «sicure». Se no, le regole di CronoBridge come prima.
-    const guess = vocabularyGuess(item);
-    if (guess?.path && guess.confidence === "sicura") return splitPath(guess.path);
+    const guesses = [];
+    const add = path => {
+      if (path?.length && !guesses.some(g => normalize(g.join(" ")) === normalize(path.join(" ")))) guesses.push(path);
+    };
+    if (!options.legacy) {
+      const guess = vocabularyGuess(item);
+      if (guess?.path && guess.confidence === "sicura") add(splitPath(guess.path));
+    }
+    add(ruleCategory(item, rules));
+    return { chosen: null, guesses };
+  }
+
+  /** La categoria delle regole di CronoBridge (parole intere nel titolo), oppure null. */
+  function ruleCategory(item = {}, rules = []) {
     const text = normalize(`${item.title || ""} ${item.sourceCategory || ""}`);
     const best = rules
       .map((rule, index) => ({ rule, index, score: rule.words.filter(w => hasWords(text, w)).length * (rule.priority || 1) }))
@@ -231,6 +257,7 @@
       .sort((a, b) => b.score - a.score || a.index - b.index)[0];
     if (!best) return null;
     const rule = best.rule;
+    if (!Array.isArray(rule.path) || !rule.path.length) return null;
     if (rule.path[0] === "Donna") {
       // Uomo o donna deve essere scritto: le regole da sole direbbero «Donna».
       // Le taglie da bambino hanno un altro ramo: si scelgono a mano.
@@ -323,7 +350,7 @@
   globalThis.CronoBridgeAutopilotCore = {
     STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
-    DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, missingData, skipByOptions, skipByCategory, categoryCandidates,
+    DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, missingData, skipByOptions, skipByCategory, categoryCandidates,
     cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, parsePrice, priceFor, photoCount, splitPath,
     nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol, dayOf, usedToday
   };

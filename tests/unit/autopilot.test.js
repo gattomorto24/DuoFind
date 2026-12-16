@@ -148,6 +148,29 @@ describe('Pilota automatico: regole', (it) => {
     root.querySelector('input[name=skipCategories][value=libri]').checked = true;
     assert.deepEqual(globalThis.DuoAiForm.read(root).skipCategories.sort(), ['Casa > Animali', 'libri', 'profumi']);
   });
+  it('Duo AI 2.3.1: funzionamento legacy e categorie di riserva', () => {
+    assert.equal(core.normalizeOptions({}).legacy, false);
+    assert.equal(core.normalizeOptions({ legacy: true }).legacy, true);
+    assert.equal(core.normalizeOptions({ legacy: 'sì' }).legacy, false, 'solo true lo accende');
+    const rules = [{ words: ['controller'], path: ['Elettronica', 'Videogiochi', 'Accessori'] }];
+    const t = { title: 'Controller colore militare PS5' };
+    const plan = core.categoryPlan(t, [], rules, core.normalizeOptions({}));
+    assert.equal(plan.chosen, null);
+    assert.deepEqual(plan.guesses.map((p) => p.join(' > ')), ['Elettronica > Videogiochi e console > Controller', 'Elettronica > Videogiochi > Accessori'], 'prima il vocabolario, poi le regole');
+    const legacy = core.normalizeOptions({ legacy: true });
+    assert.deepEqual(core.categoryPlan(t, [], rules, legacy).guesses, [['Elettronica', 'Videogiochi', 'Accessori']], 'legacy: solo le regole');
+    assert.deepEqual(core.categoryFor(t, [], rules, legacy), ['Elettronica', 'Videogiochi', 'Accessori']);
+    assert.equal(core.categoryFor({ title: 'Controller colore militare PS5' }, [], [], legacy), null, 'legacy senza regole: decide Vinted');
+    const mine = core.categoryPlan(t, ['Casa', 'Vasi'], rules, core.normalizeOptions({}));
+    assert.deepEqual([mine.chosen, mine.guesses], [['Casa', 'Vasi'], []], 'quella scelta da te non ha riserve');
+    assert.equal(core.categoryFor({ title: 'x' }, [], [{ words: ['x'], path: [] }]), null, 'regola rotta: nessuna categoria, niente errori');
+    const root = document.createElement('div');
+    globalThis.DuoAiForm.render(root, { options: legacy });
+    assert.ok(root.querySelector('input[name=legacy]').checked);
+    root.querySelector('input[name=legacy]').checked = false;
+    assert.equal(globalThis.DuoAiForm.read(root).legacy, false);
+    assert.ok(/legacy/.test(globalThis.DuoAiForm.describe(legacy)));
+  });
   it('cosa manca per pubblicare da solo', () => {
     assert.deepEqual(core.missingData(item(1), {}, [], RULES), []);
     assert.deepEqual(core.missingData(item(1, { sourceCondition: '', imageUrls: [], description: '' }), {}, [], RULES), ['descrizione', 'foto', 'condizione']);
@@ -453,6 +476,20 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(s.done, 0);
     assert.ok(/Lampadari di cristallo/.test(s.blocked[0]?.reason), JSON.stringify(s.blocked));
     assert.equal(win.mock.clicks, 0);
+  }));
+  it('Duo AI 2.3.1: categoria del vocabolario che Vinted non ha: prova le altre e pubblica', () => withPage('', async (win) => {
+    win.DuoAiCategorie.classify = () => ({ path: 'Casa > Oggetti inventati > Cose di prova', confidence: 'sicura', candidates: [] });
+    win.start([item(1, { title: 'Vaso blu di prova', description: 'Un vaso blu.' })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].category, 'Casa > Accessori per la casa > Vasi');
+  }));
+  it('Duo AI 2.3.1: funzionamento legacy, il vocabolario non conta', () => withPage('', async (win) => {
+    win.DuoAiCategorie.classify = () => ({ path: 'Libri e media > Libri > Narrativa', confidence: 'sicura', candidates: [] });
+    win.start([item(1, { title: 'Vaso blu di prova', description: 'Un vaso blu.' })], { legacy: true });
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].category, 'Casa > Accessori per la casa > Vasi');
   }));
   it('Duo AI: poche foto o prezzo basso, salta senza toccare il modulo', () => withPage('', async (win) => {
     win.start([item(1), item(2, { price: '3', originalPrice: '3' })], { minPhotos: 2 });

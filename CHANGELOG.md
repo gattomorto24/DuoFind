@@ -2,6 +2,15 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.3.1
+
+**Le categorie entrano di nuovo**, e c'è il tasto «Funzionamento legacy».
+
+- **Categorie di riserva.** Con la 2.3.0, se Vinted scriveva la categoria del vocabolario anche solo un po' diversa, la categoria non entrava e l'annuncio si fermava. Ora Duo AI prova una dopo l'altra: la categoria del vocabolario, poi quella delle regole di CronoBridge, poi la cerca nel catalogo di Vinted con le parole del titolo. Se il menu di Vinted non risponde al primo colpo, riprova (fino a tre volte).
+- **Ricerca più tollerante.** Se Vinted chiama la voce in un modo leggermente diverso (per esempio «Controller e gamepad» invece di «Controller»), Duo AI la trova lo stesso, ma solo nello stesso reparto. Con due voci alla pari non sceglie a caso.
+- **Funzionamento legacy.** Nelle impostazioni di Duo AI, in «Categoria e libri», c'è un nuovo interruttore: la categoria si sceglie come prima della 2.3 (regole di CronoBridge e consigli di Vinted), senza il vocabolario. Anche così valgono le categorie di riserva.
+- La categoria scelta da te («Categoria per tutti» o quella universale di CronoBridge) non si cambia mai: se Vinted non la trova, l'annuncio si salta come prima.
+
 ## 2.3.0
 
 **Duo AI conosce tutte le categorie di Vinted** e puoi dirgli quali saltare.

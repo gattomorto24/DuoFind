@@ -3493,23 +3493,40 @@
   }
 
   // Categoria: si cerca l'ultima voce e si prende quella col percorso giusto.
+  // Prima il percorso identico; se Vinted lo scrive un po' diverso, la voce
+  // con lo stesso nome (o un nome che comincia uguale, «Controller» →
+  // «Controller e gamepad») nello stesso reparto, con più parole del percorso
+  // in comune. Mai a caso: con due voci alla pari non sceglie. Il menu di
+  // Vinted a volte non risponde al primo colpo: fino a tre tentativi.
   async function pickCategory(path) {
     const id = "catalog-select-dropdown";
-    if (!await openMenu(id)) return false;
     const leaf = evaNormalize(path.at(-1));
     const parents = evaNormalize(path.slice(0, -1).join(" "));
-    searchMenu("#catalog-search-input", path.at(-1));
-    const matches = () => menuContent(id) ? menuRows(menuContent(id)).filter(row => rowTitle(row) === leaf) : [];
-    let choice = await waitFor(() => matches().find(row => rowBody(row) === parents), 5000);
-    // Percorso scritto un po' diverso (o solo il nome, «Narrativa»): va bene
-    // solo se la voce è una sola, nello stesso reparto.
-    if (!choice) {
-      const same = matches();
-      if (same.length === 1 && (path.length === 1 || rowBody(same[0]).startsWith(evaNormalize(path[0])))) choice = same[0];
+    const dept = evaNormalize(path[0]);
+    const parentWords = parents.split(" ").filter(w => w.length >= 3);
+    const score = r => {
+      const close = r.title === leaf ? 100 : (r.title.startsWith(`${leaf} `) || leaf.startsWith(`${r.title} `)) ? 40 : 0;
+      if (!close) return 0;
+      if (r.body === parents) return close + 1000;
+      // Solo il nome («Narrativa»): nessun reparto da controllare.
+      if (path.length > 1 && !r.body.startsWith(dept)) return 0;
+      return close + r.body.split(" ").filter(w => parentWords.includes(w)).length * 3;
+    };
+    if (!leaf) return false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!await openMenu(id)) { await wait(400); continue; }
+      // Una ricerca diversa in mezzo, se la stessa non cambia i risultati.
+      if (attempt) await searchCatalog("");
+      const rows = (await searchCatalog(path.at(-1))).map(r => ({ ...r, score: score(r) })).filter(r => r.score > 0).sort((a, b) => b.score - a.score);
+      if (!rows.length) continue;
+      const [best, second] = rows;
+      const sure = best.score >= 1000 || (!second || second.score < best.score) && (path.length > 1 || rows.length === 1);
+      if (!sure) break;
+      best.row.click();
+      if (await waitFor(() => menuValue(id) === best.title, 3000)) return true;
     }
-    if (!choice) { await closeMenu(id); return false; }
-    choice.click();
-    return Boolean(await waitFor(() => menuValue(id) === leaf, 3000));
+    await closeMenu(id);
+    return false;
   }
 
   async function pickCondition(value) {
@@ -3783,6 +3800,7 @@
       refreshPrice,
       parcel: selectParcel,
       pickCategory: pickVintedCategory,
+      selectCategory: path => trySelectCategory(path, { force: true, attempts: 2 }),
       verify: verifyForm,
       isbn: () => cleanIsbn(isbnInput()?.value || "")
     };

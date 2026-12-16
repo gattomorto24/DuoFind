@@ -109,7 +109,10 @@
     // Categoria universale e ISBN di CronoBridge valgono anche qui, se Duo AI non ne ha.
     const { queue = [], fixedCategoryPath = [], fixedIsbn = "" } = await chrome.storage.local.get(["queue", "fixedCategoryPath", "fixedIsbn"]);
     const rules = typeof EVA_CATEGORY_RULES === "undefined" ? [] : EVA_CATEGORY_RULES;
-    const category = core.categoryFor(item, fixedCategoryPath, rules, state);
+    // Le categorie da provare: quella scelta da te, oppure quelle indovinate
+    // (vocabolario, regole), una dopo l'altra finché Vinted ne accetta una.
+    const plan = core.categoryPlan(item, fixedCategoryPath, rules, state);
+    let category = plan.chosen || plan.guesses[0] || null;
     let condition = core.conditionFor(item, state);
     const price = core.priceFor(item, state);
     const prepared = {
@@ -146,6 +149,30 @@
     const hasPhotos = Boolean(item.imageUrls?.length || item.archiveImageKeys?.length);
     const sent = report.imagesAttached || report.imagesUploaded || 0;
     if (hasPhotos && form.photoCount() < sent) await form.waitPhotos(sent);
+
+    // La categoria indovinata non è entrata (nome un po' diverso su Vinted,
+    // modulo lento): si provano le altre, poi la scelta col catalogo di
+    // Vinted qui sotto. Quella scelta da te invece non si cambia mai.
+    const sameLeaf = path => {
+      const now = core.normalize(form.currentCategory());
+      const want = core.normalize(path.at(-1));
+      return Boolean(now && want) && (now === want || now.startsWith(`${want} `) || want.startsWith(`${now} `));
+    };
+    if (category && !plan.chosen && !sameLeaf(category)) {
+      const tried = [category.join(" > ")];
+      category = null;
+      for (const path of plan.guesses.slice(1)) {
+        tried.push(path.join(" > "));
+        if (form.selectCategory && await form.selectCategory(path).catch(() => false) && sameLeaf(path)) { category = path; break; }
+      }
+      // Una seconda volta la prima: a volte il menu di Vinted non risponde al primo colpo.
+      if (!category && form.selectCategory && await form.selectCategory(plan.guesses[0]).catch(() => false) && sameLeaf(plan.guesses[0])) category = plan.guesses[0];
+      if (!category) console.info("Duo AI: categorie non entrate, uso il catalogo di Vinted:", tried);
+      prepared.categoryPath = category || [];
+      prepared.parametri.categoryPath = category || [];
+      prepared.parametri.categoryFinal = category ? category.join(" > ") : "";
+      if (!category) prepared.sourceCategory = "";
+    }
 
     // Senza una categoria sicura: se Vinted non l'ha già messa da sé, la si
     // sceglie col suo catalogo (parole del titolo e «Consigliato»).
