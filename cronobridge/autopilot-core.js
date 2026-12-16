@@ -17,6 +17,7 @@
   const CONDITIONS = ["Nuovo con cartellino", "Nuovo senza cartellino", "Ottime", "Buone", "Discrete"];
   const LIMITS = [1, 3, 5, 10, 20, 30, 50];
   const PAUSES = [10, 20, 30, 45, 90, 180, 300];
+  const ATTEMPTS = [1, 2, 3, 5];
   // Dopo tanti annunci di fila non riusciti ci si ferma: di solito vuol dire
   // che Vinted ha cambiato la pagina.
   const MAX_FAILURES_IN_A_ROW = 3;
@@ -42,6 +43,13 @@
     // Funzionamento legacy: la categoria come prima della 2.3 (regole di
     // CronoBridge e consigli di Vinted), senza il vocabolario di Duo AI.
     legacy: false,
+    // Controllo completo della scheda (2.3.3): col tuo consenso (permesso
+    // «debugger» di Chrome) i clic sui menu di Vinted sono clic veri del mouse
+    // e la scheda resta attiva anche se ne usi un'altra.
+    fullControl: false,
+    // Tentativi per annuncio prima di saltarlo (pagina che non risponde,
+    // menu che non si aprono): ogni volta con un modulo nuovo.
+    attempts: 3,
     // Categorie da saltare: gruppi di DuoAiCategorie.SKIP_GROUPS («profumi»…)
     // o percorsi scritti per intero («Casa > Animali»).
     skipCategories: [],
@@ -91,6 +99,8 @@
       category: splitPath(v.category).join(" > ").slice(0, 200),
       categoryAuto: v.categoryAuto !== false,
       legacy: v.legacy === true,
+      fullControl: v.fullControl === true,
+      attempts: pick(ATTEMPTS, Number(v.attempts), d.attempts),
       skipCategories: [...new Set((Array.isArray(v.skipCategories) ? v.skipCategories : [])
         .map(x => splitPath(x).join(" > ").slice(0, 200)).filter(Boolean))].slice(0, 60),
       isbn: isbnShape(v.isbn) ? cleanIsbn(v.isbn) : "",
@@ -383,7 +393,7 @@
   const usedToday = (record, now = new Date()) => (record?.date === dayOf(now) ? record.count || 0 : 0);
 
   globalThis.CronoBridgeAutopilotCore = {
-    STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, MAX_FAILURES_IN_A_ROW,
+    STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
     cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, parsePrice, priceFor, photoCount, splitPath,

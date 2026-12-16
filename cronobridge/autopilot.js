@@ -105,7 +105,7 @@
     const form = window.CronoBridgeForm;
     // Le impostazioni dicono di saltarlo (poche foto, prezzo basso): non si tocca il modulo.
     const skip = core.skipByOptions(item, state);
-    if (skip) return { reason: skip, technical: false };
+    if (skip) return { reason: skip, technical: false, retry: false };
     // Categoria universale e ISBN di CronoBridge valgono anche qui, se Duo AI non ne ha.
     const { queue = [], fixedCategoryPath = [], fixedIsbn = "" } = await chrome.storage.local.get(["queue", "fixedCategoryPath", "fixedIsbn"]);
     const rules = typeof EVA_CATEGORY_RULES === "undefined" ? [] : EVA_CATEGORY_RULES;
@@ -179,7 +179,7 @@
     let chosenCategory = "";
     // Impostazione «Salta l'annuncio»: niente categoria scelta da Duo AI o da Vinted.
     if (!category && state.categoryAuto === false) {
-      return { reason: "Da completare a mano: categoria (Duo AI non la sceglie da solo: lo hai impostato tu)", technical: false };
+      return { reason: "Da completare a mano: categoria (Duo AI non la sceglie da solo: lo hai impostato tu)", technical: false, retry: false };
     }
     if (!category && !form.currentCategory()) {
       const until = Date.now() + timing.categoryWait;
@@ -213,11 +213,35 @@
       }
     }
     const technical = missing.some(m => ["titolo", "prezzo", "foto", "descrizione"].includes(m));
+    // Si riprova con un modulo nuovo solo se è la pagina a non aver risposto:
+    // una taglia o una condizione che l'annuncio non ha non arriva riprovando.
+    const fromData = m => (m === "taglia" && !prepared.parametri.size) || (m === "condizioni" && !condition);
+    const retry = missing.some(m => !fromData(m));
     if (missing.includes("foto")) missing[missing.indexOf("foto")] = `foto (${form.photoCount()} caricate)`;
     if (missing.includes("categoria")) {
       missing[missing.indexOf("categoria")] = category ? `categoria («${category.at(-1)}» non trovata su Vinted)` : "categoria (scegline una nella coda)";
     }
-    return { reason: `${technical ? "Non compilati" : "Da completare a mano"}: ${[...new Set(missing)].join(", ")}`, technical };
+    return { reason: `${technical ? "Non compilati" : "Da completare a mano"}: ${[...new Set(missing)].join(", ")}`, technical, retry };
+  }
+
+  /**
+   * Un altro tentativo con un modulo nuovo, invece di saltare l'annuncio.
+   * Non conta fra i «non riusciti di fila». false se i tentativi sono finiti.
+   */
+  async function again(state, item, reason) {
+    const max = core.ATTEMPTS.includes(Number(state.attempts)) ? Number(state.attempts) : 3;
+    const tries = { ...(state.tries || {}) };
+    const done = (tries[item.key] || 1);
+    if (done >= max) return false;
+    tries[item.key] = done + 1;
+    await writeState({
+      tries,
+      retrying: { key: item.key, title: item.title || item.itemId || "", reason, attempt: done + 1, of: max },
+      phase: "waiting",
+      key: "",
+      nextAt: Date.now() + (window.__cronoBridgeAutopilotTiming ? 0 : 4000)
+    });
+    return true;
   }
 
   async function markItem(key, patch) {
@@ -237,6 +261,7 @@
       failures,
       seen: [...(state.seen || []), item.key],
       blocked: [...(state.blocked || []), { key: item.key, title: item.title || item.itemId || "", reason }],
+      retrying: null,
       phase: "waiting",
       key: "",
       nextAt: Date.now() + (window.__cronoBridgeAutopilotTiming ? 0 : 5000)
@@ -262,6 +287,7 @@
       done: (state.done || 0) + 1,
       failures: 0,
       seen: [...(state.seen || []), key],
+      retrying: null,
       phase: "waiting",
       key: "",
       nextAt: Date.now() + (state.mode === "check" ? 5 : state.pauseSec) * (window.__cronoBridgeAutopilotTiming ? 0 : 1000)
@@ -398,7 +424,12 @@
     const stillBlocked = blockedByVinted();
     if (stillBlocked) return stop(stillBlocked);
     // Dati mancanti nell'annuncio non dicono nulla sulla pagina di Vinted.
-    if (problem) return block(now, item, problem.reason, { fail: problem.technical });
+    if (problem) {
+      // Prima di saltarlo, un altro tentativo da capo (se il problema non è nei dati).
+      if (problem.retry !== false && await again(now, item, problem.reason)) return null;
+      const tries = now.tries?.[item.key] || 1;
+      return block(now, item, tries > 1 ? `${problem.reason} (dopo ${tries} tentativi)` : problem.reason, { fail: problem.technical });
+    }
     if (now.mode === "check") return succeed(now, item.key);
     return submit(now, item);
   }
@@ -432,7 +463,10 @@
       <b>Duo AI · ${MODE_TEXT[state.mode] || ""}</b>
       <p class="cbap-count">${state.done || 0} di ${state.limit} ${state.mode === "check" ? "provati" : state.mode === "draft" ? "in bozza" : "pubblicati"}${blocked.length ? ` · ${blocked.length} saltati` : ""}</p>
       <p>${escapeHtml(doing)}</p>
-      ${state.running && state.mode === "check" ? `<p class="cbap-note"><b>Modalità Prova:</b> compilo e controllo ogni annuncio, ma non premo «Carica». Per pubblicare scegli «Pubblica» in Duo AI.</p>` : ""}
+      ${state.running && state.retrying ? `<p class="cbap-note">Riprovo «${escapeHtml(String(state.retrying.title).slice(0, 40))}» (tentativo ${state.retrying.attempt} di ${state.retrying.of}): ${escapeHtml(state.retrying.reason)}</p>` : ""}
+      ${state.running && state.trusted ? `<p class="cbap-note">Controllo completo della scheda attivo.</p>` : ""}
+      ${state.running && state.trustedNote ? `<p class="cbap-note">${escapeHtml(state.trustedNote)}</p>` : ""}
+      ${state.running && state.mode === "check" ?`<p class="cbap-note"><b>Modalità Prova:</b> compilo e controllo ogni annuncio, ma non premo «Carica». Per pubblicare scegli «Pubblica» in Duo AI.</p>` : ""}
       ${blocked.length ? `<ul>${blocked.slice(-4).map(b => `<li><span>${escapeHtml(b.title.slice(0, 50))}</span><small>${escapeHtml(b.reason)}</small></li>`).join("")}</ul>` : ""}
       ${state.running ? `<p class="cbap-note">Lascia aperta questa scheda e non scrivere nel modulo.</p><button type="button" data-cbap="stop">Ferma</button>` : `<button type="button" data-cbap="close">Chiudi</button>`}`;
     if (html !== lastHtml) { panel.innerHTML = html; lastHtml = html; }
@@ -462,6 +496,8 @@
   async function hello(state) {
     const answer = await chrome.runtime.sendMessage({ type: "CB_AUTO_HELLO" }).catch(() => null);
     if (answer?.owner) ownerRun = state.runId;
+    // Controllo completo: i clic sui menu li fa il service worker (content.js, pressReal).
+    window.__cronoBridgeTrusted = Boolean(answer?.owner && answer?.trusted);
   }
 
   // Dopo la pubblicazione la scheda è su un'altra pagina: serve sapere se è

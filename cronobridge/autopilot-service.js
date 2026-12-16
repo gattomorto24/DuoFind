@@ -10,6 +10,61 @@ const MOVED_KEY = 'duofindMoved';
 const read = async () => (await chrome.storage.local.get(core.STATE_KEY))[core.STATE_KEY] || null;
 const write = (value) => chrome.storage.local.set({ [core.STATE_KEY]: value });
 
+// ------------------------------------------------------------ Controllo completo
+// Col permesso facoltativo «debugger» (dato da te con l'interruttore in Duo
+// AI) il service worker si collega alla sola scheda del pilota e:
+//  - fa i clic veri del mouse che la pagina gli chiede (CB_AUTO_CLICK);
+//  - le dice che è in primo piano e attiva, così Chrome non la rallenta
+//    quando usi un'altra scheda o finestra.
+// Niente altro: non legge la rete, non tocca le altre schede, non aggira le
+// verifiche anti-robot (davanti a quelle il pilota si ferma come sempre).
+const attached = new Set();
+
+const hasDebugger = async () => {
+  try { return Boolean(chrome.debugger) && await chrome.permissions.contains({ permissions: ['debugger'] }); } catch { return false; }
+};
+
+async function cdp(tabId, method, params = {}) {
+  return chrome.debugger.sendCommand({ tabId }, method, params);
+}
+
+/** Collega il debugger alla scheda e la tiene «in primo piano». true se ci riesce. */
+async function takeControl(tabId) {
+  if (tabId == null || !await hasDebugger()) return false;
+  try {
+    if (!attached.has(tabId)) {
+      try { await chrome.debugger.attach({ tabId }, '1.3'); } catch (error) {
+        // Già collegato da una copia precedente del service worker: va bene.
+        if (!/already attached/i.test(String(error?.message || error))) throw error;
+      }
+      attached.add(tabId);
+    }
+    await cdp(tabId, 'Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
+    await cdp(tabId, 'Page.setWebLifecycleState', { state: 'active' }).catch(() => {});
+    return true;
+  } catch (error) {
+    console.warn('Duo AI: controllo completo non disponibile:', error);
+    attached.delete(tabId);
+    return false;
+  }
+}
+
+async function releaseControl(tabId) {
+  if (tabId == null || !attached.has(tabId)) return;
+  attached.delete(tabId);
+  try { await chrome.debugger.detach({ tabId }); } catch { /* già staccato */ }
+}
+
+/** Clic vero del mouse nel punto (x, y) della pagina (pixel CSS dalla finestra). */
+async function trustedClick(tabId, x, y) {
+  if (!attached.has(tabId) || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const at = { x: Math.round(x), y: Math.round(y) };
+  await cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+  await cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mousePressed', ...at, button: 'left', buttons: 1, clickCount: 1 });
+  await cdp(tabId, 'Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, button: 'left', buttons: 0, clickCount: 1 });
+  return true;
+}
+
 async function tabExists(tabId) {
   if (tabId == null) return false;
   try { await chrome.tabs.get(tabId); return true; } catch { return false; }
@@ -27,6 +82,7 @@ async function halt(current, reason) {
   }
   const next = { ...current, running: false, phase: 'idle', reason, finishedAt: new Date().toISOString() };
   await write(next);
+  await releaseControl(current.tabId);
   return next;
 }
 
@@ -66,7 +122,9 @@ export async function start(options, exclude = []) {
   await write(run);
   await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'idle', [core.OPTIONS_KEY]: core.normalizeOptions(options) });
   const tab = await chrome.tabs.create({ url: NEW_LISTING_URL });
-  await write({ ...(await read()), tabId: tab.id });
+  // Controllo completo: solo se l'hai acceso e hai dato il permesso.
+  const trusted = run.fullControl ? await takeControl(tab.id) : false;
+  await write({ ...(await read()), tabId: tab.id, trusted, trustedNote: run.fullControl && !trusted ? 'Controllo completo non attivo (permesso non dato o rifiutato): lavoro nel modo di prima.' : '' });
   return state();
 }
 
@@ -113,12 +171,37 @@ export async function retry() {
 
 if (globalThis.chrome?.runtime?.onMessage) {
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.type !== 'CB_AUTO_HELLO') return false;
-    read().then((current) => sendResponse({ owner: Boolean(sender.tab && current?.tabId === sender.tab.id) }));
-    return true;
+    if (message?.type === 'CB_AUTO_HELLO') {
+      read().then(async (current) => {
+        const owner = Boolean(sender.tab && current?.running && current.tabId === sender.tab.id);
+        // A ogni pagina nuova si rimette la scheda «in primo piano» (anche dopo un riavvio del service worker).
+        const trusted = owner && current.trusted ? await takeControl(sender.tab.id) : false;
+        sendResponse({ owner: Boolean(sender.tab && current?.tabId === sender.tab.id), trusted });
+      });
+      return true;
+    }
+    if (message?.type === 'CB_AUTO_CLICK') {
+      read().then(async (current) => {
+        const tabId = sender.tab?.id;
+        if (!current?.running || !current.trusted || tabId == null || current.tabId !== tabId) return sendResponse({ ok: false });
+        if (!attached.has(tabId) && !await takeControl(tabId)) return sendResponse({ ok: false });
+        sendResponse({ ok: await trustedClick(tabId, Number(message.x), Number(message.y)).catch(() => false) });
+      });
+      return true;
+    }
+    return false;
   });
   chrome.tabs?.onRemoved?.addListener(async (tabId) => {
+    attached.delete(tabId);
     const current = await read();
     if (current?.running && current.tabId === tabId) await halt(current, 'La scheda di Vinted è stata chiusa.');
+  });
+  // «Annulla» sull'avviso di Chrome: si continua nel modo di prima, senza fermarsi.
+  chrome.debugger?.onDetach?.addListener(async ({ tabId }) => {
+    attached.delete(tabId);
+    const current = await read();
+    if (current?.running && current.tabId === tabId && current.trusted) {
+      await write({ ...current, trusted: false, trustedNote: 'Controllo completo tolto (avviso di Chrome chiuso): continuo nel modo di prima.' });
+    }
   });
 }

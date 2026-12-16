@@ -172,6 +172,18 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(globalThis.DuoAiForm.read(root).legacy, false);
     assert.ok(/legacy/.test(globalThis.DuoAiForm.describe(legacy)));
   });
+  it('Duo AI 2.3.3: controllo completo e tentativi nelle impostazioni', () => {
+    const d = core.normalizeOptions({});
+    assert.deepEqual([d.fullControl, d.attempts], [false, 3]);
+    assert.deepEqual([core.normalizeOptions({ fullControl: true, attempts: 5 }).fullControl, core.normalizeOptions({ attempts: 5 }).attempts], [true, 5]);
+    assert.equal(core.normalizeOptions({ attempts: 99 }).attempts, 3, 'valori strani: quello consigliato');
+    assert.equal(core.normalizeOptions({ fullControl: 'sì' }).fullControl, false);
+    const root = document.createElement('div');
+    globalThis.DuoAiForm.render(root, { options: { attempts: 2 } });
+    assert.ok(root.querySelector('input[name=fullControl]'), 'c\'è l\'interruttore');
+    assert.equal(globalThis.DuoAiForm.read(root).attempts, 2);
+    assert.equal(globalThis.DuoAiForm.read(root).fullControl, false);
+  });
   it('Duo AI 2.3.2: libri riconosciuti da editore, edizione, ISBN', () => {
     const books = [
       'I MISTERI DELLA JUNGLA NERA di Emilio Salgari Malipiero 1971(codice 337)',
@@ -367,6 +379,7 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(shirt.size, 'M');
     assert.equal(shirt.condition, 'Buone');
     assert.ok(/taglia/.test(s.blocked[0].reason), 'senza taglia non si pubblica: ' + s.blocked[0].reason);
+    assert.ok(!/tentativi/.test(s.blocked[0].reason), 'la taglia che manca nei dati non si riprova: ' + s.blocked[0].reason);
   }));
   it('il rinnovo della sessione non è una disconnessione', () => withPage('?via=/session-refresh', async (win) => {
     win.start([item(1)]);
@@ -497,7 +510,16 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     const s = await finished(win);
     assert.equal(s.done, 0);
     assert.ok(/Lampadari di cristallo/.test(s.blocked[0]?.reason), JSON.stringify(s.blocked));
+    assert.ok(/dopo 3 tentativi/.test(s.blocked[0]?.reason), 'prima di saltarlo lo riprova da capo: ' + s.blocked[0]?.reason);
+    assert.equal(s.blocked.length, 1, 'un solo annuncio saltato, non tre');
+    assert.equal(s.failures || 0, 0, 'i nuovi tentativi non contano come «non riusciti di fila»');
     assert.equal(win.mock.clicks, 0);
+  }));
+  it('Duo AI 2.3.3: con «1 tentativo» salta subito; i dati mancanti non si riprovano', () => withPage('', async (win) => {
+    win.start([item(1, { title: 'Vaso blu di prova' }), item(2, { title: 'Maglietta donna di prova' })], { category: 'Casa > Lampadari di cristallo', attempts: 1 });
+    const s = await finished(win);
+    assert.equal(s.blocked.length, 2, JSON.stringify(s.blocked));
+    assert.ok(!/tentativi/.test(s.blocked[0].reason), s.blocked[0].reason);
   }));
   it('Duo AI 2.3.1: categoria del vocabolario che Vinted non ha: prova le altre e pubblica', () => withPage('', async (win) => {
     win.DuoAiCategorie.classify = () => ({ path: 'Casa > Oggetti inventati > Cose di prova', confidence: 'sicura', candidates: [] });

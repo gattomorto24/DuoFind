@@ -3349,6 +3349,30 @@
   const rowBody = row => evaNormalize(row.querySelector('[class*="Cell__body"]')?.textContent || "");
   const menuRows = content => [...content.querySelectorAll('[role="radio"], [role="checkbox"]')];
 
+  // Clic vero del mouse (Duo AI › Controllo completo della scheda, col tuo
+  // consenso): lo fa il service worker nel punto dell'elemento. Solo se quel
+  // punto è davvero l'elemento (niente finestre sopra); altrimenti false e si
+  // usa il clic simulato di sempre.
+  async function pressReal(element) {
+    if (!window.__cronoBridgeTrusted || !element?.isConnected || !globalThis.chrome?.runtime?.id) return false;
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+    await wait(80);
+    const r = element.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || !(hit === element || element.contains(hit) || hit.contains(element))) return false;
+    const answer = await chrome.runtime.sendMessage({ type: "CB_AUTO_CLICK", x, y }).catch(() => null);
+    return Boolean(answer?.ok);
+  }
+
+  /** Clic su una voce dei menu di Vinted: vero se si può, simulato se no. */
+  async function tap(element, simulated = el => el.click()) {
+    if (!element) return;
+    if (!await pressReal(element)) simulated(element);
+  }
+
   async function waitFor(read, timeout = 3000) {
     const until = Date.now() + timeout;
     for (;;) {
@@ -3363,13 +3387,17 @@
     const button = byTestId(`${id}-input`);
     if (!button) return null;
     button.scrollIntoView({ block: "center", behavior: "instant" });
-    clickLikeHuman(button);
+    await tap(button, clickLikeHuman);
+    const opened = await waitFor(() => menuContent(id));
+    if (opened || !window.__cronoBridgeTrusted) return opened;
+    // Il clic vero non l'ha aperto: una volta col clic simulato.
+    if (byTestId(`${id}-input`)) clickLikeHuman(byTestId(`${id}-input`));
     return waitFor(() => menuContent(id));
   }
 
   async function closeMenu(id) {
     if (!menuContent(id)) return;
-    clickLikeHuman(byTestId(`${id}-input`));
+    await tap(byTestId(`${id}-input`), clickLikeHuman);
     await waitFor(() => !menuContent(id), 1500);
   }
 
@@ -3436,7 +3464,7 @@
       row = (await searchCatalog(search)).find(r => r.title === title && r.body === body);
     }
     if (!row) return false;
-    row.row.click();
+    await tap(row.row);
     return Boolean(await waitFor(() => menuValue("catalog-select-dropdown") === title, 3000));
   }
 
@@ -3522,7 +3550,7 @@
       const [best, second] = rows;
       const sure = best.score >= 1000 || (!second || second.score < best.score) && (path.length > 1 || rows.length === 1);
       if (!sure) break;
-      best.row.click();
+      await tap(best.row);
       if (await waitFor(() => menuValue(id) === best.title, 3000)) return true;
     }
     await closeMenu(id);
@@ -3535,7 +3563,7 @@
     const wanted = evaNormalize(value);
     const row = content && menuRows(content).find(r => rowTitle(r) === wanted);
     if (!row) { await closeMenu(id); return false; }
-    row.click();
+    await tap(row);
     return Boolean(await waitFor(() => menuValue(id) === wanted, 2000));
   }
 
@@ -3557,7 +3585,7 @@
     };
     const row = await waitFor(find, 5000);
     if (!row) { await closeMenu(id); return false; }
-    row.click();
+    await tap(row);
     await wait(400);
     await closeMenu(id);
     return Boolean(menuValue(id)) && !menuValue(id).startsWith("seleziona");
@@ -3649,7 +3677,7 @@
       return [title, ...title.split("/")].some(part => evaNormalize(part) === wanted);
     });
     if (!row) { await closeMenu(id); return false; }
-    row.click();
+    await tap(row);
     await wait(400);
     await closeMenu(id);
     return !menuValue(id).startsWith("seleziona");
@@ -3663,7 +3691,7 @@
     for (const color of colors.slice(0, 2)) {
       const row = menuContent(id) && menuRows(menuContent(id)).find(r => rowTitle(r) === evaNormalize(color));
       if (!row) continue;
-      if (row.getAttribute("aria-checked") !== "true") row.click();
+      if (row.getAttribute("aria-checked") !== "true") await tap(row);
       chosen++;
       await wait(300);
     }
@@ -3692,7 +3720,7 @@
     const wanted = { Piccolo: /^piccol/, Medio: /^medi/, Grande: /^grand/ }[parcel] || /^medi/;
     const option = options.find(o => wanted.test(o.name));
     if (!option) return null;
-    if (!option.input.checked) option.input.click();
+    if (!option.input.checked) await tap(option.input);
     await wait(300);
     return option.input.checked;
   }

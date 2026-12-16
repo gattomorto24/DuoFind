@@ -88,6 +88,11 @@
           ${field("Foto almeno", select("minPhotos", core.PHOTO_MIN.map(n => [n, n === 1 ? "1 (sempre)" : `${n}, se no salta`]), o.minPhotos))}
         </div>
       `)}
+      ${group("control", "Controllo della scheda", `
+        ${toggle("fullControl", o.fullControl, "Controllo completo della scheda di Vinted", "Con il tuo consenso Duo AI clicca sui menu di Vinted come un clic vero del mouse e tiene la scheda attiva anche se usi un'altra finestra: si salta molto meno. Chrome ti chiede il permesso una volta sola. Mentre lavora, in cima alla scheda compare l'avviso «DuoFind ha avviato il debug di questo browser»: è normale; se premi «Annulla» Duo AI continua nel modo di prima. Non risolve e non aggira mai le verifiche anti-robot.")}
+        <small class="duoai-note" data-control-note></small>
+        ${field("Tentativi per annuncio", select("attempts", core.ATTEMPTS.map(n => [n, n === 1 ? "1 (salta subito)" : `${n}, poi salta`]), o.attempts), "Se un annuncio non si compila (menu che non si apre, pagina lenta), Duo AI riapre il modulo e lo rifà da capo. I dati che mancano nell'annuncio (per esempio la taglia) non si riprovano.")}
+      `, true)}
       ${group("safety", "Spedizione e limiti", `
         <div class="duoai-row">
           ${field("Dimensione del pacco", select("parcel", core.PARCELS.map(p => [p, p]), o.parcel), "Per vasi, piatti e quadri Vinted offre solo pacchi a peso: lì resta il suo consiglio.")}
@@ -100,6 +105,27 @@
       ctx.onChange?.(now);
     };
     root.addEventListener("change", update);
+    // Il consenso: si chiede a Chrome appena accendi l'interruttore (serve il clic).
+    root.addEventListener("change", event => {
+      if (event.target.name !== "fullControl") return;
+      const box = event.target;
+      const note = root.querySelector("[data-control-note]");
+      if (!box.checked) { if (note) note.textContent = ""; return; }
+      const perms = globalThis.chrome?.permissions;
+      if (!perms?.request) { if (note) note.textContent = "Qui non posso chiedere il permesso: accendilo dalla pagina di DuoFind o di CronoBridge."; box.checked = false; update(); return; }
+      perms.request({ permissions: ["debugger"] }).then(granted => {
+        if (note) note.textContent = granted ? "✓ Permesso dato: vale dal prossimo giro." : "Permesso non dato: Duo AI lavora nel modo di prima.";
+        if (!granted) { box.checked = false; update(); }
+      }).catch(error => {
+        if (note) note.textContent = `Chrome non ha chiesto il permesso: ${error?.message || error}`;
+        box.checked = false; update();
+      });
+    });
+    // Acceso ma permesso tolto (da chrome://extensions): lo si dice.
+    globalThis.chrome?.permissions?.contains?.({ permissions: ["debugger"] }).then(has => {
+      const note = root.querySelector("[data-control-note]");
+      if (note && o.fullControl && !has) note.textContent = "⚠ Il permesso non c'è più: spegni e riaccendi l'interruttore per darlo di nuovo.";
+    }).catch(() => {});
     root.addEventListener("input", event => { if (event.target.matches("input[type=number], input[name=isbn]")) summaries(root, read(root), crono); });
     summaries(root, o, crono);
     return { read: () => read(root) };
@@ -126,6 +152,7 @@
     set("condition", [o.forceCondition || (o.defaultCondition ? `di riserva: ${o.defaultCondition}` : "senza condizione: salta"), o.brand ? `marca ${o.brand}` : ""].filter(Boolean).join(" · "));
     set("price", [o.priceRule === "queue" ? "come in coda" : o.priceRule === "original" ? "eBay" : `eBay ${o.pricePercent >= 0 ? "+" : "−"}${Math.abs(o.pricePercent)}%`, o.minPrice ? `minimo ${euro(o.minPrice)}` : ""].filter(Boolean).join(" · "));
     set("text", [o.descriptionSuffix ? "testo in fondo" : "", `fino a ${o.maxPhotos} foto`].filter(Boolean).join(" · "));
+    set("control", `${o.fullControl ? "controllo completo" : "normale"} · ${o.attempts} tentativ${o.attempts === 1 ? "o" : "i"}`);
     set("safety", `pacco ${o.parcel.toLowerCase()} · max ${o.dailyCap} al giorno`);
     const percent = root.querySelector('[data-when="percent"]');
     if (percent) percent.hidden = o.priceRule !== "percent";

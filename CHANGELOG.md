@@ -2,6 +2,13 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.3.3
+
+**Duo AI salta molto meno annunci.**
+
+- **Controllo completo della scheda, con il tuo consenso.** Nelle impostazioni di Duo AI, nel nuovo gruppo «Controllo della scheda», c'è l'interruttore «Controllo completo della scheda di Vinted». Quando lo accendi Chrome ti chiede il permesso, una volta sola. Da quel momento Duo AI clicca sui menu di Vinted (categoria, condizioni, marca, taglia, colore, pacco) come un clic vero del mouse, e tiene la scheda attiva anche se stai usando un'altra scheda o finestra: Chrome non la rallenta più. Mentre lavora, in cima alla scheda compare l'avviso «DuoFind ha avviato il debug di questo browser»: è normale. Se premi «Annulla» Duo AI non si ferma, continua nel modo di prima. Lavora solo sulla scheda che apre lui e non aggira mai le verifiche anti-robot: davanti a quelle si ferma come sempre.
+- **Prima di saltare un annuncio lo riprova.** Se un annuncio non si compila (un menu che non si apre, la pagina lenta, una categoria che non entra) Duo AI riapre il modulo pulito e lo rifà da capo, fino a 3 volte (si cambia in «Tentativi per annuncio»: 1, 2, 3 o 5). Nel riquadro su Vinted vedi «Riprovo … (tentativo 2 di 3)». Se alla fine lo salta, il motivo dice «dopo 3 tentativi». I nuovi tentativi non contano fra i «tre annunci di fila non riusciti».
+- I dati che mancano nell'annuncio (per esempio la taglia di un vestito o una condizione sconosciuta) non si riprovano: riprovando non arriverebbero.
 ## 2.3.2
 
 **I libri prendono la categoria da soli, il pilota non resta più fermo, e le note di rilascio sono dentro DuoFind.**
