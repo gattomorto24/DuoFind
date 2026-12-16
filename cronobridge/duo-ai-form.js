@@ -151,5 +151,8 @@
     return parts.filter(Boolean).join(" · ");
   }
 
-  globalThis.DuoAiForm = { render, read, describe, MODES };
+  /** Il testo del tasto di avvio: dice subito se pubblicherà davvero. */
+  const startLabel = mode => ({ check: "Avvia la prova (non pubblica)", draft: "Avvia: salva bozze", publish: "Avvia e pubblica" }[mode] || "Avvia la prova (non pubblica)");
+
+  globalThis.DuoAiForm = { render, read, describe, startLabel, MODES };
 })();

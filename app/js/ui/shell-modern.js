@@ -23,7 +23,7 @@ export const SECTIONS = [
   { key: 'items', title: 'Annunci', icon: 'grid', routes: ['annunci', 'duplicati', 'solo-ebay', 'solo-vinted'] },
   { key: 'vinted', title: 'Vinted', icon: 'send', routes: ['vinted'] },
   { key: 'import', title: 'Importa', icon: 'upload', routes: ['importa'], bottom: true },
-  { key: 'settings', title: 'Impostazioni', icon: 'settings', routes: ['impostazioni'], bottom: true },
+  { key: 'settings', title: 'Impostazioni', icon: 'settings', routes: ['impostazioni', 'novita'], bottom: true },
 ];
 
 /** Titolo della scheda e riga sotto il titolo, per ogni pagina. */
@@ -38,6 +38,7 @@ export const PAGES = {
   vinted: { tab: 'Vinted', sub: 'Prepara gli annunci da eBay e pubblicali con CronoBridge' },
   importa: { tab: 'Importa', sub: 'Aggiungi annunci da file, link o dai tuoi profili' },
   impostazioni: { tab: 'Impostazioni', sub: 'Aggiornamento automatico, foto, dati, aspetto e versione' },
+  novita: { tab: 'Note di rilascio', sub: 'Le novità di ogni versione, con giorno e ora di pubblicazione' },
 };
 
 export const sectionOf = (route) => SECTIONS.find((s) => s.routes.includes(route)) || SECTIONS[0];

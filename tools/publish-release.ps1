@@ -31,6 +31,11 @@ $log = Get-Content -Raw -Encoding UTF8 (Join-Path $root 'CHANGELOG.md')
 $m = [regex]::Match($log, ('(?ms)^## ' + [regex]::Escape($version) + '[ \t]*\r?\n(.+?)(?=^## |\z)'))
 if (-not $m.Success -or -not $m.Groups[1].Value.Trim()) { Fail "Manca la sezione '## $version' in CHANGELOG.md." }
 $notes = $m.Groups[1].Value.Trim()
+# La pagina «Note di rilascio» di DuoFind deve avere anche questa versione.
+$relNotes = Join-Path $root 'app\js\data\release-notes.js'
+if (-not (Test-Path $relNotes) -or -not (Select-String -Path $relNotes -SimpleMatch "`"version`":  `"$version`"" -Quiet)) {
+  Fail "La versione $version manca nelle note di rilascio: esegui tools\build-release-notes.ps1 e fai il commit."
+}
 
 Step 'Test automatici'
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-tests.ps1')

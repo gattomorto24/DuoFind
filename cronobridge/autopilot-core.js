@@ -240,12 +240,46 @@
     const add = path => {
       if (path?.length && !guesses.some(g => normalize(g.join(" ")) === normalize(path.join(" ")))) guesses.push(path);
     };
+    // Editore, edizione o ISBN dicono «libro» più di qualunque parola del
+    // titolo («La buona terra» non è terriccio): prima la categoria dei libri.
+    const book = bookCategory(item, options);
+    add(book);
     if (!options.legacy) {
       const guess = vocabularyGuess(item);
-      if (guess?.path && guess.confidence === "sicura") add(splitPath(guess.path));
+      if (guess?.path && guess.confidence === "sicura" && !(book && !/^Libri e media\b/.test(guess.path))) add(splitPath(guess.path));
     }
     add(ruleCategory(item, rules));
     return { chosen: null, guesses };
+  }
+
+  // ------------------------------------------------------------ Libri
+  // Molti titoli di libri non dicono «libro»: «I misteri della jungla nera di
+  // Emilio Salgari Malipiero 1971». Li riconoscono l'editore, l'edizione
+  // («1^ ed. 1965», «prima edizione»), la rilegatura o l'ISBN.
+  const BOOK_PUBLISHER = /\b(mondadori|einaudi|feltrinelli|adelphi|rizzoli|garzanti|bompiani|sellerio|longanesi|giunti|salani|piemme|sonzogno|mursia|fabbri editori|sansoni|vallardi|utet|laterza|zanichelli|hoepli|marsilio|neri pozza|newton compton|curcio|bietti|corbaccio|dall oglio|malipiero|paoline|san paolo|club degli editori|euroclub|mondolibri|urania|fanucci|baldini|guanda|sperling|frassinelli|vallecchi|le monnier|treves|carabba|bur rizzoli|oscar mondadori|edizioni|editore|editori|editrice)\b/;
+  const BOOK_WORDS = /\b(libro|libri|romanzo|romanzi|racconti|racconto|poesie|novelle|paperback|hardcover|brossura|rilegato|rilegatura|tascabile|copertina rigida|copertina flessibile|isbn|prima edizione|i edizione|1a edizione|1 edizione|(?:1|i)\s?(?:a\s)?ed(?:iz)?\s\d{4}|grandi narratori|grandi scrittori)\b/;
+  // Libri «per finta» o con una categoria loro.
+  const NOT_A_BOOK = /\b(rivist\w*|giornal\w*|fascicol\w*|dvd|vhs|blu ray|cd|vinile|vinili|lp|45 giri|33 giri|fumett\w*|manga|puzzle|gioco|giochi|poster|cartolin\w*|francobolli|figurine|album|calendario|agenda|quaderno|segnalibro|portalibri|libreria|scaffale|lampada|t shirt|maglietta)\b/;
+
+  /** «Libri e media > Libri > …» se l'annuncio è un libro, oppure null. */
+  function bookCategory(item = {}, options = {}) {
+    // Solo il titolo (e la categoria di eBay): nella descrizione «romanzo» o
+    // «Mondadori» possono comparire anche per un telefono. Dalla descrizione
+    // conta solo un ISBN valido.
+    const title = normalize(item.title || "");
+    const text = normalize(`${item.title || ""} ${item.sourceCategory || ""}`);
+    if (NOT_A_BOOK.test(title)) return null;
+    const isbn = [item.parametri?.isbn, item.isbn].some(isbnShape) || Boolean(isbnFromText(item));
+    if (!isbn && !BOOK_PUBLISHER.test(text) && !BOOK_WORDS.test(text)) return null;
+    // Il vocabolario sa distinguere narrativa, saggistica, ragazzi… se ha un'idea.
+    if (!options.legacy) {
+      const guess = vocabularyGuess(item);
+      const inBooks = [guess?.path, ...(guess?.candidates || []).map(c => c.path)].find(p => /^Libri e media > Libri > /.test(p || ""));
+      if (inBooks) return splitPath(inBooks);
+    }
+    if (/\b(fiab\w*|favol\w*|per bambini|per ragazzi|libro per l infanzia)\b/.test(text)) return ["Libri e media", "Libri", "Bambini e ragazzi", "Ragazzi"];
+    if (/\b(saggio|saggi|saggistica|biografia|autobiografia|manuale|enciclopedia|dizionario|atlante|trattato)\b/.test(title)) return ["Libri e media", "Libri", "Saggistica"];
+    return ["Libri e media", "Libri", "Narrativa"];
   }
 
   /** La categoria delle regole di CronoBridge (parole intere nel titolo), oppure null. */
@@ -281,9 +315,10 @@
       if (path.length) return [path.join(" > ")];
     }
     const guess = vocabularyGuess(item);
-    if (!guess) return [];
-    if (guess.path) return [guess.path];
-    return guess.candidates?.[0]?.ambiguous || [];
+    if (guess?.path) return [guess.path];
+    const book = bookCategory(item, options);
+    if (book) return [book.join(" > ")];
+    return guess?.candidates?.[0]?.ambiguous || [];
   }
 
   /** «Categoria da saltare: Profumi» se l'annuncio è fra quelle da saltare, oppure "". */
@@ -350,7 +385,7 @@
   globalThis.CronoBridgeAutopilotCore = {
     STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
-    DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, missingData, skipByOptions, skipByCategory, categoryCandidates,
+    DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
     cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, parsePrice, priceFor, photoCount, splitPath,
     nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol, dayOf, usedToday
   };

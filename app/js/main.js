@@ -11,6 +11,7 @@ import { renderListings } from './ui/views/listings.js';
 import { renderMatches } from './ui/views/matches.js';
 import { renderImport } from './ui/views/import.js';
 import { renderSettings } from './ui/views/settings.js';
+import { renderReleaseNotes } from './ui/views/release-notes.js';
 import { renderVinted } from './ui/views/vinted.js';
 import { renderCleanup } from './ui/views/cleanup.js';
 import { checkStatusUI, scheduleAutoStatusCheck, setStatusHooks, backgroundRunning } from './ui/status-runner.js';
@@ -37,8 +38,9 @@ const ROUTES = {
   vinted: { title: 'Pubblica su Vinted', icon: 'send', render: (m, c) => renderVinted(m, c), count: () => state.vintedQueue?.pending || '' },
   importa: { title: 'Importa file', icon: 'upload', render: (m, c) => renderImport(m, c) },
   impostazioni: { title: 'Impostazioni', icon: 'settings', render: (m, c, p) => renderSettings(m, c, p) },
+  novita: { title: 'Note di rilascio', icon: 'sparkle', render: (m) => renderReleaseNotes(m) },
 };
-const NAV = [['', ['dashboard', 'da-cancellare', 'duplicati', 'verificare', 'solo-ebay', 'solo-vinted', 'annunci']], ['Strumenti', ['vinted', 'importa', 'impostazioni']]];
+const NAV = [['', ['dashboard', 'da-cancellare', 'duplicati', 'verificare', 'solo-ebay', 'solo-vinted', 'annunci']], ['Strumenti', ['vinted', 'importa', 'impostazioni', 'novita']]];
 
 let current = { name: 'dashboard', params: {} };
 

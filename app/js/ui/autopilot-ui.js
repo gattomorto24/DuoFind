@@ -67,15 +67,21 @@ export async function openAutopilot(ctx) {
       <p class="tiny muted">Salto gli annunci senza foto, descrizione, prezzo o condizione, e gli alcolici (su Vinted non hanno una categoria). Mi fermo davanti a una verifica anti-robot, se non sei collegato o se non capisco se un annuncio è stato pubblicato.</p>
       <p class="tiny"><b>Attenzione:</b> le regole di Vinted non permettono di pubblicare con strumenti automatici. Vinted può limitare o chiudere l'account: il rischio è tuo. La «Prova» non pubblica nulla.</p>
     </div>
-    <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="ap-go">${ICONS.send}Avvia</button></div>`, { wide: true });
+    <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="ap-go">${ICONS.send}<span data-ap-label>Avvia</span></button></div>`, { wide: true });
   const categories = saved.catalog?.length ? saved.catalog : (globalThis.evaRuleCategoryPaths?.() || []);
   let timer = 0;
   const form = globalThis.DuoAiForm.render(m.querySelector('#duoai-form'), {
     options: saved.options, crono: saved.crono, categories,
     // Si salvano subito: valgono anche per CronoBridge.
-    onChange: (options) => { clearTimeout(timer); timer = setTimeout(() => request('cbAutoOptions', { options }).catch(() => {}), 400); },
+    onChange: (options) => {
+      clearTimeout(timer); timer = setTimeout(() => request('cbAutoOptions', { options }).catch(() => {}), 400);
+      label.textContent = globalThis.DuoAiForm.startLabel(options.mode);
+    },
   });
   const go = m.querySelector('#ap-go');
+  // Il tasto dice se pubblicherà davvero: su un computer nuovo si parte da «Prova».
+  const label = go.querySelector('[data-ap-label]');
+  label.textContent = globalThis.DuoAiForm.startLabel(form.read().mode);
   go.addEventListener('click', () => {
     go.disabled = true;
     const options = form.read();

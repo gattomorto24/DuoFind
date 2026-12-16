@@ -38,7 +38,8 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(core.conditionFor({ sourceCondition: '' }, { defaultCondition: 'Buone' }), 'Buone');
   });
   it('la categoria vale solo se scelta o scritta per intero', withoutVocabulary(() => {
-    assert.deepEqual(core.categoryFor({ title: 'Libro antico' }, [], RULES), ['Intrattenimento', 'Libri']);
+    assert.deepEqual(core.categoryFor({ title: 'Libro antico' }, [], RULES), ['Libri e media', 'Libri', 'Narrativa'], 'un libro: prima la categoria dei libri');
+    assert.deepEqual(core.categoryFor({ title: 'Coso antico' }, [], [{ words: ['coso'], path: ['Intrattenimento', 'Libri'] }]), ['Intrattenimento', 'Libri']);
     assert.equal(core.categoryFor({ title: 'Laptop usato' }, [], RULES), null, '«top» dentro «laptop» non conta');
     assert.equal(core.categoryFor({ title: 'Top rosso' }, [], RULES), null, 'uomo o donna non si capisce');
     assert.deepEqual(core.categoryFor({ title: 'Top donna rosso' }, [], RULES)[0], 'Donna');
@@ -170,6 +171,27 @@ describe('Pilota automatico: regole', (it) => {
     root.querySelector('input[name=legacy]').checked = false;
     assert.equal(globalThis.DuoAiForm.read(root).legacy, false);
     assert.ok(/legacy/.test(globalThis.DuoAiForm.describe(legacy)));
+  });
+  it('Duo AI 2.3.2: libri riconosciuti da editore, edizione, ISBN', () => {
+    const books = [
+      'I MISTERI DELLA JUNGLA NERA di Emilio Salgari Malipiero 1971(codice 337)',
+      'Maja e Michele Irena Jurgielewicz Salani 1984(codice 336)',
+      'IL GRAN SOLE DI HIROSHIMA [Paperback] BRUCKNER KARL 1982(codice 335)',
+      'ERICH MARIA REMARQUE - LA NOTTE DI LISBONA - 1^ED.1965 MONDADORI(codice 334)',
+      "I GRANDI NARRATORI D'OGNI PAESE LA BUONA TERRA PEARL S. BUCK MONDADORI 1947(333)",
+      'Kathleen E. Woodiwiss - LA DONNA DEL FIUME - Sonzogno 1a ed. marzo 1( codice 54)',
+      'SCHILLER 1960 GUGLIELMO TELL EDIZIONI PAOLINE GRANDI SCRITTORI ( codice 57)',
+    ];
+    for (const title of books) {
+      const path = core.categoryFor({ title }, [], [], core.normalizeOptions({ categoryAuto: false }));
+      assert.ok(path && path.slice(0, 2).join(' > ') === 'Libri e media > Libri', `${title} → ${path?.join(' > ')}`);
+      assert.ok(core.bookCategory({ title }, core.normalizeOptions({ legacy: true })), `anche in legacy: ${title}`);
+    }
+    assert.ok(core.bookCategory({ title: 'Cosa qualsiasi', description: 'ISBN 978-88-04-66823-7' }), 'l\'ISBN basta');
+    for (const title of ['DVD Il nome della rosa Mondadori video', 'Topolino fumetto Mondadori 1975', 'Puzzle Ravensburger 1000 pezzi', 'Collana di perle', 'Vaso blu di prova', 'Rivista Panorama Mondadori 1980']) {
+      assert.equal(core.bookCategory({ title }), null, `non è un libro: ${title}`);
+    }
+    assert.ok(/Libri/.test(core.skipByOptions({ title: books[0], imageUrls: ['a'], price: '9' }, core.normalizeOptions({ skipCategories: ['libri'] }))), '«salta libri» vale anche per questi');
   });
   it('cosa manca per pubblicare da solo', () => {
     assert.deepEqual(core.missingData(item(1), {}, [], RULES), []);
@@ -512,5 +534,14 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(s.done, 1, JSON.stringify(s.blocked));
     assert.equal(win.mock.clicks, 0);
     assert.equal(win.mock.store.queue[0].status, 'pending');
+    assert.ok(/Prova finita: non ho pubblicato niente/.test(s.reason), s.reason);
+    assert.equal(globalThis.DuoAiForm.startLabel('check'), 'Avvia la prova (non pubblica)');
+    assert.equal(globalThis.DuoAiForm.startLabel('publish'), 'Avvia e pubblica');
+  }));
+  it('Duo AI 2.3.2: un libro senza la parola «libro» prende la categoria e si pubblica', () => withPage('', async (win) => {
+    win.start([item(1, { title: 'ERICH MARIA REMARQUE - LA NOTTE DI LISBONA - 1^ED.1965 MONDADORI', description: 'Prima edizione, buone condizioni.' })], { categoryAuto: false });
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].category, 'Libri e media > Libri > Narrativa');
   }));
 });

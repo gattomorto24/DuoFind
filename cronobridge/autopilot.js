@@ -20,7 +20,7 @@
 
   const PANEL_ID = "cbap-panel";
   // I test usano tempi brevi.
-  const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000, loginGrace: 8000, sessionWait: 60000, categoryWait: 2500 }, window.__cronoBridgeAutopilotTiming || {});
+  const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000, loginGrace: 8000, sessionWait: 60000, categoryWait: 2500, fillTimeout: 180000 }, window.__cronoBridgeAutopilotTiming || {});
   // Il giro di cui questa scheda è la scheda del pilota ("" = nessuno).
   let ownerRun = "";
   let working = false;
@@ -361,8 +361,10 @@
 
     const { queue = [] } = await chrome.storage.local.get("queue");
     const index = core.nextIndex(queue, state);
-    if (state.done >= state.limit) return stop("");
-    if (index < 0) return stop("");
+    // «Prova» finita: che sia chiaro che non è stato pubblicato niente.
+    const end = state.mode === "check" ? "Prova finita: non ho pubblicato niente. Per pubblicare davvero scegli «Pubblica» nelle impostazioni di Duo AI." : "";
+    if (state.done >= state.limit) return stop(end);
+    if (index < 0) return stop(end);
     if (state.mode !== "check") {
       const record = (await chrome.storage.local.get(core.DAY_KEY))[core.DAY_KEY];
       const cap = Math.min(state.dailyCap || core.DAILY_CAP, core.DAILY_CAP);
@@ -379,7 +381,14 @@
     const filling = await writeState({ phase: "filling", key: item.key, fresh: false });
     let problem;
     try {
-      problem = await fill(item, filling, index);
+      // Tempo massimo per compilare un annuncio: se la pagina di Vinted non
+      // risponde più (menu che non si apre, foto che non arrivano) si salta
+      // quell'annuncio e si passa al prossimo, invece di restare fermi.
+      const minutes = Math.round(timing.fillTimeout / 60000) || 1;
+      problem = await Promise.race([
+        fill(item, filling, index),
+        wait(timing.fillTimeout).then(() => ({ reason: `Il modulo di Vinted non ha finito di compilarsi in ${minutes} minut${minutes === 1 ? "o" : "i"}: lo salto e passo al prossimo`, technical: true }))
+      ]);
     } catch (error) {
       console.warn("Pilota automatico:", error);
       problem = { reason: `Errore: ${error?.message || error}`, technical: true };
@@ -423,6 +432,7 @@
       <b>Duo AI · ${MODE_TEXT[state.mode] || ""}</b>
       <p class="cbap-count">${state.done || 0} di ${state.limit} ${state.mode === "check" ? "provati" : state.mode === "draft" ? "in bozza" : "pubblicati"}${blocked.length ? ` · ${blocked.length} saltati` : ""}</p>
       <p>${escapeHtml(doing)}</p>
+      ${state.running && state.mode === "check" ? `<p class="cbap-note"><b>Modalità Prova:</b> compilo e controllo ogni annuncio, ma non premo «Carica». Per pubblicare scegli «Pubblica» in Duo AI.</p>` : ""}
       ${blocked.length ? `<ul>${blocked.slice(-4).map(b => `<li><span>${escapeHtml(b.title.slice(0, 50))}</span><small>${escapeHtml(b.reason)}</small></li>`).join("")}</ul>` : ""}
       ${state.running ? `<p class="cbap-note">Lascia aperta questa scheda e non scrivere nel modulo.</p><button type="button" data-cbap="stop">Ferma</button>` : `<button type="button" data-cbap="close">Chiudi</button>`}`;
     if (html !== lastHtml) { panel.innerHTML = html; lastHtml = html; }

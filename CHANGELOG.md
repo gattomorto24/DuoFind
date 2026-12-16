@@ -2,6 +2,15 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.3.2
+
+**I libri prendono la categoria da soli, il pilota non resta più fermo, e le note di rilascio sono dentro DuoFind.**
+
+- **Libri riconosciuti anche senza la parola «libro».** Titoli come «La notte di Lisbona – 1^ ed. 1965 Mondadori» o «I misteri della jungla nera di Emilio Salgari Malipiero 1971» prima restavano senza categoria. Ora Duo AI riconosce un libro dall'editore (Mondadori, Salani, Sonzogno, Edizioni Paoline, Malipiero, Einaudi, Rizzoli…), dall'edizione («1^ ed.», «prima edizione»), dalla rilegatura («paperback», «brossura») o dall'ISBN, e lo mette in Libri › Narrativa (Saggistica o Ragazzi quando il titolo lo dice). Riviste, fumetti, DVD e dischi no. Vale anche con «Funzionamento legacy» e con «Salta l'annuncio» acceso, e «Categorie da saltare › Libri» li salta.
+- **Il pilota non resta più fermo su un annuncio.** Se la pagina di Vinted smette di rispondere mentre compila (un menu che non si apre, foto che non arrivano), dopo 3 minuti salta quell'annuncio, dice perché e passa al prossimo. Dopo tre di fila si ferma, come sempre.
+- **«Prova» o «Pubblica» si capisce subito.** Il tasto di avvio dice cosa farà: «Avvia la prova (non pubblica)», «Avvia: salva bozze» o «Avvia e pubblica». Durante la prova il riquadro su Vinted lo ricorda, e alla fine dice «Prova finita: non ho pubblicato niente». Su un computer nuovo Duo AI parte sempre da «Prova»: per pubblicare scegli «Pubblica».
+- **Nuova pagina «Note di rilascio».** In Impostazioni › Informazioni c'è il tasto «Note di rilascio»: apre una pagina con tutte le versioni dalla 2.0 in poi, con le novità di ognuna e il giorno e l'ora in cui è stata pubblicata. La versione che stai usando è segnata con «Installata». Nell'interfaccia 2.0 la trovi anche come scheda accanto a «Impostazioni», e con la ricerca (Ctrl+K).
+- Le note sono dentro DuoFind e si leggono anche senza internet. Se GitHub è raggiungibile, la pagina aggiunge da sola le versioni uscite dopo e l'ora esatta di pubblicazione.
 ## 2.3.1
 
 **Le categorie entrano di nuovo**, e c'è il tasto «Funzionamento legacy».
@@ -86,6 +95,11 @@ Provata a lungo sul vero modulo di Vinted (18 annunci di prova, in «Prova», se
 - **Inizia da «Prova»**: la compilazione è controllata sul modulo di Vinted, ma la pubblicazione automatica non è ancora stata verificata con un annuncio vero. La prima volta fai un solo annuncio.
 - Attenzione: le regole di Vinted non permettono gli strumenti automatici; l'account può essere limitato.
 
+## 2.0.3
+
+- Aggiunto il pulsante con cestino «CANCELLA» nella sezione «Da cancellare» per avviare l'eliminazione di un annuncio Vinted.
+- Ripristinato e reso esplicito il filtro: Tutti, Solo Vinted e Solo eBay; la scelta viene ricordata.
+- Migliorati i messaggi diagnostici e la gestione delle finestre di conferma.
 ## 2.0.2
 
 - **Da cancellare: scegli cosa vedere.** In cima alla pagina, «Mostra»: tutti e due gli elenchi, solo «Da cancellare su Vinted» (quelli che mancano su eBay) o solo «Da cancellare su eBay» (quelli che mancano su Vinted). Ogni scelta mostra quanti sono e resta salvata.

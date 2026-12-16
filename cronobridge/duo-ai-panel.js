@@ -38,6 +38,8 @@
         clearTimeout(saveTimer);
         saveTimer = setTimeout(() => send("cbAutoOptions", { options }).catch(() => {}), 400);
         drawPreview(options);
+        const button = el("#duoAiStart");
+        if (button && !button.disabled) button.textContent = globalThis.DuoAiForm.startLabel(options.mode);
       }
     });
     el("#duoAiPreviewBox").addEventListener("toggle", () => drawPreview(form.read()));
@@ -153,7 +155,7 @@
     const pending = typeof state === "undefined" ? 1 : state.queue.filter(item => item?.status === "pending").length;
     const button = el("#duoAiStart");
     button.disabled = Boolean(s.running) || !pending || !platformOk();
-    button.textContent = s.running ? "Duo AI è al lavoro" : "Avvia Duo AI";
+    button.textContent = s.running ? "Duo AI è al lavoro" : globalThis.DuoAiForm.startLabel(form?.read().mode);
     el("#duoAiLead").textContent = !platformOk()
       ? "Duo AI lavora solo su Vinted: sceglilo nel passo 1."
       : !pending ? "Carica la coda (passo 2): Duo AI lavora gli annunci ancora da pubblicare."
