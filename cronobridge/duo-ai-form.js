@@ -57,12 +57,12 @@
           ${field("Categoria di partenza su eBay", select("sourceCategory", [...ctx.sourceCategories.map(c => [c.id, c.label]), ["custom", "Altra categoria eBay (ID)"]], ctx.source?.categoryId ?? "267"))}
           <div data-source-custom hidden>${field("ID categoria eBay", '<input name="sourceCategoryId" inputmode="numeric" maxlength="10" placeholder="ID numerico della categoria eBay">')}</div>
           ${field("Quanto scansionare su eBay", select("sourceScan", [["batch", "Fermati quando trovi abbastanza annunci da pubblicare"], ["all", "Leggi tutta la categoria, poi prepara il lotto"]], ctx.source?.scanAll ? "all" : "batch"))}
-          <small class="duoai-note">Uso l’archivio Vinted già salvato e prendo soltanto articoli della categoria eBay scelta, compresi quelli già in coda ancora da pubblicare. «Quanti annunci» limita il lotto e le pubblicazioni: per esempio 50 libri. Con «Tutta la categoria» leggo anche 4.000 articoli, ma pubblico fino al limite scelto.</small>
+          <small class="duoai-note">Uso l’archivio Vinted già salvato e prendo soltanto articoli della categoria eBay scelta, compresi quelli già in coda ancora da pubblicare. «Quanti annunci» imposta la dimensione del lotto anche se scansioni tutta la categoria.</small>
         </div>
         <small class="duoai-note" data-source-queue hidden>Uso la coda esistente${ctx.source?.scoped ? ', limitata al lotto appena preparato' : ', che può contenere categorie diverse'}. Per scegliere soltanto i libri seleziona l’origine eBay qui sopra.</small>
       </section>` : ""}
       <div class="duoai-row">
-        ${field("Quanti annunci", select("limit", [...new Set([...core.LIMITS, o.limit])].sort((a, b) => a - b).map(n => [n, String(n)]), o.limit))}
+        ${field("Quanti annunci", `<input name="limit" type="number" inputmode="numeric" min="1" max="${Number.MAX_SAFE_INTEGER}" step="1" required value="${esc(o.limit)}">`)}
         ${field("Pausa fra uno e l'altro", select("pauseSec", core.PAUSES.map(n => [n, n < 120 ? `${n} secondi` : `${n / 60} minuti`]), o.pauseSec))}
       </div>
       ${group("category", "Categoria di destinazione Vinted e ISBN", `
@@ -116,11 +116,8 @@
         <small class="duoai-note" data-control-note></small>
         ${field("Tentativi per annuncio", select("attempts", core.ATTEMPTS.map(n => [n, n === 1 ? "1 (salta subito)" : `${n}, poi salta`]), o.attempts), "Se un annuncio non si compila (menu che non si apre, pagina lenta), Duo AI riapre il modulo e lo rifà da capo. I dati che mancano nell'annuncio (per esempio la taglia) non si riprovano.")}
       `, true)}
-      ${group("safety", "Spedizione e limiti", `
-        <div class="duoai-row">
+      ${group("safety", "Spedizione", `
           ${field("Dimensione del pacco", select("parcel", core.PARCELS.map(p => [p, p]), o.parcel), "Per vasi, piatti e quadri Vinted offre solo pacchi a peso: lì resta il suo consiglio.")}
-          ${field("Al massimo al giorno", select("dailyCap", core.DAILY_CAPS.map(n => [n, `${n} annunci`]), o.dailyCap))}
-        </div>
       `)}`;
     const update = () => {
       const now = read(root);
@@ -158,7 +155,7 @@
     summaries(root, o, crono);
     const source = readSource(root, ctx);
     if (source && source.kind !== "ebay") { root.querySelector("[data-source-ebay]").hidden = true; root.querySelector("[data-source-queue]").hidden = false; }
-    return { read: () => read(root), readSource: () => readSource(root, ctx) };
+    return { read: () => read(root), readSource: () => readSource(root, ctx), checkLimit: () => root.querySelector('[name="limit"]').reportValidity() };
   }
 
   function readSource(root, ctx) {
@@ -194,7 +191,7 @@
     root.querySelectorAll("[data-description-mode]").forEach(el => { el.hidden = el.dataset.descriptionMode !== o.descriptionMode; });
     set("text", [o.descriptionMode === "replace" ? "descrizione personalizzata" : o.descriptionMode === "append" ? "testo in fondo" : "", `fino a ${o.maxPhotos} foto`].filter(Boolean).join(" · "));
     set("control", `${o.fullControl ? "controllo completo" : "normale"} · ${o.attempts} tentativ${o.attempts === 1 ? "o" : "i"}`);
-    set("safety", `pacco ${o.parcel.toLowerCase()} · max ${o.dailyCap} al giorno`);
+    set("safety", `pacco ${o.parcel.toLowerCase()}`);
     const percent = root.querySelector('[data-when="percent"]');
     if (percent) percent.hidden = o.priceRule !== "percent";
     const example = root.querySelector("[data-price-example]");

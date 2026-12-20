@@ -292,8 +292,6 @@
       if (marked && state.mode === "publish" && window.CronoBridgeArchive?.saveArchiveRecord) {
         await window.CronoBridgeArchive.saveArchiveRecord(marked.item, { platform: "vinted", status, index: marked.index, completedAt, listingUrl: location.href });
       }
-      const record = (await chrome.storage.local.get(core.DAY_KEY))[core.DAY_KEY];
-      await chrome.storage.local.set({ [core.DAY_KEY]: { date: core.dayOf(), count: core.usedToday(record) + 1 } });
     }
     return writeState({
       done: (state.done || 0) + 1,
@@ -450,11 +448,6 @@
     const end = state.mode === "check" ? "Prova finita: non ho pubblicato niente. Per pubblicare davvero scegli «Pubblica» nelle impostazioni di Duo AI." : "";
     if (state.done >= state.limit) return stop(end);
     if (index < 0) return stop(end);
-    if (state.mode !== "check") {
-      const record = (await chrome.storage.local.get(core.DAY_KEY))[core.DAY_KEY];
-      const cap = Math.min(state.dailyCap || core.DAILY_CAP, core.DAILY_CAP);
-      if (core.usedToday(record) >= cap) return stop(`Raggiunto il limite di ${cap} annunci al giorno. Riprendi domani.`);
-    }
     if (!core.isNewListingPath(path())) return go("https://www.vinted.it/items/new");
     // Un modulo già usato (pagina non ricaricata, o ricaricata a metà) si riapre pulito.
     if (state.phase === "filling" || (!state.fresh && state.seen?.length)) {

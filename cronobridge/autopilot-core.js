@@ -4,9 +4,6 @@
 // globalThis.CronoBridgeAutopilotCore.
 (() => {
   const STATE_KEY = "cronoBridgeAutopilot";
-  const DAY_KEY = "cronoBridgeAutopilotDay";
-  const DAILY_CAP = 50;
-  const DAILY_CAPS = [10, 20, 30, 50];
   const PRICE_RULES = ["queue", "original", "percent"];
   const PRICE_ROUNDS = ["0", "0.5", "1", "5"];
   const PHOTO_MAX = [5, 10, 20];
@@ -15,7 +12,6 @@
   const MODES = ["check", "draft", "publish"];
   const PARCELS = ["Piccolo", "Medio", "Grande"];
   const CONDITIONS = ["Nuovo con cartellino", "Nuovo senza cartellino", "Ottime", "Buone", "Discrete"];
-  const LIMITS = [1, 3, 5, 10, 20, 30, 50];
   const PAUSES = [10, 20, 30, 45, 90, 180, 300];
   const ATTEMPTS = [1, 2, 3, 5];
   // Dopo tanti annunci di fila non riusciti ci si ferma: di solito vuol dire
@@ -73,8 +69,7 @@
     // «keep» = com'è scritto (si sistema solo il testo TUTTO MAIUSCOLO).
     textCase: "cronobridge",
     maxPhotos: 10,
-    minPhotos: 1,
-    dailyCap: DAILY_CAP
+    minPhotos: 1
   });
 
   const pick = (list, value, fallback) => (list.includes(value) ? value : fallback);
@@ -88,12 +83,12 @@
   function normalizeOptions(value = {}) {
     const v = value || {};
     const d = DEFAULT_OPTIONS;
-    const limit = Math.round(Number(v.limit));
+    const limit = Number(v.limit);
     const pause = Math.round(Number(v.pauseSec));
     const descriptionSuffix = String(v.descriptionSuffix ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 500);
     return {
       mode: pick(MODES, v.mode, d.mode),
-      limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 50) : d.limit,
+      limit: Number.isSafeInteger(limit) && limit > 0 ? limit : d.limit,
       pauseSec: Number.isFinite(pause) && pause > 0 ? Math.min(Math.max(pause, 10), 900) : d.pauseSec,
       parcel: pick(PARCELS, v.parcel, d.parcel),
       defaultCondition: v.defaultCondition === undefined ? d.defaultCondition
@@ -121,8 +116,7 @@
       descriptionReplacement: String(v.descriptionReplacement ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 2000),
       textCase: v.textCase === "keep" ? "keep" : "cronobridge",
       maxPhotos: pick(PHOTO_MAX, Number(v.maxPhotos), d.maxPhotos),
-      minPhotos: pick(PHOTO_MIN, Number(v.minPhotos), d.minPhotos),
-      dailyCap: pick(DAILY_CAPS, Number(v.dailyCap), d.dailyCap)
+      minPhotos: pick(PHOTO_MIN, Number(v.minPhotos), d.minPhotos)
     };
   }
 
@@ -494,14 +488,11 @@
   // «/session-refresh»: Vinted rinnova l'accesso e torna da solo. Si aspetta.
   const isSessionPath = path => /^\/session/i.test(path);
 
-  const dayOf = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const usedToday = (record, now = new Date()) => (record?.date === dayOf(now) ? record.count || 0 : 0);
-
   globalThis.CronoBridgeAutopilotCore = {
-    STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
+    STATE_KEY, OPTIONS_KEY, MODES, PARCELS, CONDITIONS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
     vintedTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, isNoIsbn, vintedIsbn, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
-    nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol, dayOf, usedToday
+    nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol
   };
 })();

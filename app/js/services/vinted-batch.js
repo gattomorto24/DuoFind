@@ -72,7 +72,7 @@ export async function collectVintedBatch({
   request, sleep, onProgress = () => {}, ctl = {}, match, scanAll = false,
 } = {}) {
   limit = Number(limit);
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('Scegli da 1 a 50 annunci per lotto.');
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Scegli un numero intero di annunci maggiore di zero.');
   if (category.id && !/^\d{1,10}$/.test(category.id)) throw new Error('ID della categoria eBay non valido.');
   checkStopped(ctl);
   const eligible = (compared, allowed) => batchCandidates(compared.listings, { ...compared, settings, inQueue, ids: allowed }).slice(0, limit);

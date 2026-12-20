@@ -140,9 +140,10 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(core.descriptionError(form.read()), '');
   });
   it('Duo AI: impostazioni nei limiti', () => {
-    const o = core.normalizeOptions({ limit: 80, pricePercent: 900, priceRound: '3', maxPhotos: 7, minPhotos: 9, dailyCap: 999, forceCondition: 'Boh', category: ' Casa >  Vasi ', descriptionSuffix: 'x'.repeat(900), brand: '  Royal   Copenhagen ' });
+    const o = core.normalizeOptions({ limit: 300, pricePercent: 900, priceRound: '3', maxPhotos: 7, minPhotos: 9, dailyCap: 50, forceCondition: 'Boh', category: ' Casa >  Vasi ', descriptionSuffix: 'x'.repeat(900), brand: '  Royal   Copenhagen ' });
     assert.deepEqual([o.limit, o.pricePercent, o.priceRound, o.maxPhotos, o.minPhotos, o.dailyCap, o.forceCondition, o.category, o.descriptionSuffix.length, o.brand],
-      [50, 200, '5', 10, 1, 50, '', 'Casa > Vasi', 500, 'Royal Copenhagen']);
+      [300, 200, '5', 10, 1, undefined, '', 'Casa > Vasi', 500, 'Royal Copenhagen']);
+    assert.equal(core.normalizeOptions({ limit: '1.5' }).limit, core.DEFAULT_OPTIONS.limit);
     const d = core.normalizeOptions({});
     assert.deepEqual([d.categoryAuto, d.brandFromTitle, d.perfumeNew, d.priceRule, d.pricePercent, d.minPrice], [true, true, true, 'queue', 10, 0]);
     assert.equal(core.normalizeOptions({ pricePercent: '' }).pricePercent, 10, 'campo vuoto: il valore consigliato');
@@ -267,7 +268,7 @@ describe('Pilota automatico: regole', (it) => {
     assert.ok(!core.isSuccessPath('/member/register/select_type'));
     assert.ok(!core.isSuccessPath('/items/456/edit'));
     const o = core.normalizeOptions({ mode: 'boh', limit: 999, pauseSec: 1, parcel: 'Enorme' });
-    assert.deepEqual([o.mode, o.limit, o.pauseSec, o.parcel], ['check', 50, 10, 'Medio']);
+    assert.deepEqual([o.mode, o.limit, o.pauseSec, o.parcel], ['check', 999, 10, 'Medio']);
   });
   it('dall\'app: non ripubblica ciò che è già su Vinted o non è più in vendita', () => {
     const byId = new Map([['a', {}], ['b', {}], ['c', { availability: { state: 'sold' } }]]);
@@ -381,15 +382,20 @@ describe('Duo AI in CronoBridge (coda di pubblicazione)', (it) => {
       const italian = doc.querySelector('[name="forceItalian"]');
       assert.equal(italian.checked, false);
       italian.click();
+      const count = doc.querySelector('[name="limit"]');
+      count.value = '200';
+      count.dispatchEvent(new Event('change', { bubbles: true }));
       await new Promise((r) => setTimeout(r, 600));
       assert.equal(win.mock.store.duoAiOptions?.forceCondition, 'Ottime');
       assert.equal(win.mock.store.duoAiOptions?.forceItalian, true);
+      assert.equal(win.mock.store.duoAiOptions?.limit, 200);
       doc.querySelector('#duoAiStart').click();
       await new Promise((r) => setTimeout(r, 300));
       const startMsg = win.mock.sent.find((m) => m.type === 'cbAutoStart');
       assert.ok(startMsg, 'avvio chiesto al service worker');
       assert.equal(startMsg.options.forceCondition, 'Ottime');
       assert.equal(startMsg.options.forceItalian, true);
+      assert.equal(startMsg.options.limit, 200);
       assert.ok(/al lavoro/.test(doc.querySelector('#duoAiStatus').textContent), doc.querySelector('#duoAiStatus').textContent);
       assert.ok(doc.querySelector('#duoAiStart').disabled, 'non si avvia due volte');
     } finally { frame.remove(); }
@@ -500,7 +506,6 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.ok(first.parcel, 'pacco medio scelto');
     assert.deepEqual(win.mock.store.queue.map((q) => q.status), ['published', 'pending', 'published']);
     assert.equal(win.mock.store.cronoBridgeArchiveItems.length, 2);
-    assert.equal(win.mock.store.cronoBridgeAutopilotDay.count, 2);
   }));
   it('un errore di Vinted: l\'annuncio non risulta pubblicato e non si riprova da solo', () => withPage('?esito=errore', async (win) => {
     win.start([item(1)]);
@@ -749,12 +754,15 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.ok(/foto/.test(s.blocked[0].reason), s.blocked[0].reason);
     assert.equal(win.mock.clicks, 0);
   }));
-  it('Duo AI: limite al giorno scelto da te', () => withPage('', async (win) => {
-    win.mock.store.cronoBridgeAutopilotDay = { date: win.CronoBridgeAutopilotCore.dayOf(), count: 10 };
-    win.start([item(1)], { dailyCap: 10 });
+  it('Duo AI: supera il vecchio limite di 50 e si ferma alla quantità del lotto', () => withPage('', async (win) => {
+    const now = new Date();
+    const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+    win.mock.store.cronoBridgeAutopilotDay = { date, count: 50 };
+    win.start([item(1), item(2), item(3)], { dailyCap: 50, limit: 51, done: 49 });
     const s = await finished(win);
-    assert.ok(/limite di 10/.test(s.reason), s.reason);
-    assert.equal(win.mock.clicks, 0);
+    assert.equal(s.done, 51, s.reason);
+    assert.equal(win.mock.clicks, 2);
+    assert.equal(win.mock.store.queue[2].status, 'pending');
   }));
   it('«Prova»: compila ma non preme «Carica»', () => withPage('', async (win) => {
     win.start([item(1)], { mode: 'check' });

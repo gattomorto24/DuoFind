@@ -57,12 +57,14 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     try {
       await openAutopilot();
       assert.equal(modalRoot.querySelector('[name="sourceCategory"]').value, '267');
+      modalRoot.querySelector('[name="limit"]').value = '300';
       modalRoot.querySelector('#ap-go').click();
       const until = Date.now() + 15000;
       while (!requests.some((r) => r.type === 'cbAutoStart') && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
       const start = requests.find((r) => r.type === 'cbAutoStart');
       assert.ok(start, modalRoot.querySelector('#ap-progress')?.textContent || 'pilota non avviato');
       assert.equal(start.options.mode, 'check', 'la prova non diventa pubblicazione');
+      assert.equal(start.options.limit, 300);
       assert.equal(start.sourceCategoryId, '267');
       assert.deepEqual(start.onlyKeys, [`duofind:ebay:${eId(10)}`]);
       assert.equal(requests.find((r) => r.type === 'sellerPage').categoryId, '267');
@@ -123,11 +125,11 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     assert.equal(pages.length, 1);
     assert.equal(pages[0].categoryId, '267');
   });
-  it('riusa 600 libri Vinted già salvati, prepara 50 nuovi e riprende al lotto successivo', async () => {
+  it('riusa 600 libri Vinted già salvati, prepara 300 nuovi e riprende al lotto successivo', async () => {
     await fresh();
     const calls = [];
     const existing = Array.from({ length: 600 }, (_, i) => `Libro storico catalogo ${i + 1}`);
-    const source = [...existing, ...Array.from({ length: 60 }, (_, i) => `Opera inedita diversa ${i + 1}`)];
+    const source = [...existing, ...Array.from({ length: 310 }, (_, i) => `Opera inedita diversa ${i + 1}`)];
     const request = async (type, p) => {
       calls.push({ type, page: p.page, categoryId: p.categoryId });
       assert.equal(type, 'sellerPage');
@@ -142,9 +144,9 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     // Un altro annuncio non letto nel lotto deve restare attivo.
     await repo.upsertListings([E(9999, { availability: { state: 'active' } })]);
     await repo.setAvailability([[E(9999).id, { state: 'active', method: 'page' }]]);
-    const run = () => collectVintedBatch({ settings: settings(), request, sleep: noSleep, match: noMatch, inQueue, limit: 50 });
+    const run = () => collectVintedBatch({ settings: settings(), request, sleep: noSleep, match: noMatch, inQueue, limit: 300 });
     const first = await run();
-    assert.equal(first.picked.length, 50);
+    assert.equal(first.picked.length, 300);
     assert.equal(first.picked[0].externalId, eId(605));
     assert.equal(calls[0].type, 'sellerPage');
     assert.ok(calls.filter((c) => c.type === 'sellerPage').every((c) => c.categoryId === '267'));

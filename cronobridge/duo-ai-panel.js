@@ -68,6 +68,7 @@
   }
 
   async function start() {
+    if (!form.checkLimit()) return;
     const button = el("#duoAiStart");
     button.disabled = true;
     button.textContent = "Avvio Duo AI…";

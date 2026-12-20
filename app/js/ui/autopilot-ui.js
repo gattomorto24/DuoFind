@@ -80,7 +80,7 @@ export async function openAutopilot(ctx) {
   const categories = saved.catalog?.length ? saved.catalog : (globalThis.evaRuleCategoryPaths?.() || []);
   let timer = 0;
   const form = globalThis.DuoAiForm.render(m.querySelector('#duoai-form'), {
-    options: ctx?.limit ? { ...saved.options, limit: Math.min(50, ctx.limit) } : saved.options, crono: saved.crono, categories,
+    options: ctx?.limit ? { ...saved.options, limit: ctx.limit } : saved.options, crono: saved.crono, categories,
     sourceCategories: SOURCE_CATEGORIES,
     source: { kind: ctx?.keys ? 'queue' : 'ebay', scoped: !!ctx?.keys },
     // Si salvano subito: valgono anche per CronoBridge.
@@ -94,6 +94,7 @@ export async function openAutopilot(ctx) {
   const label = go.querySelector('[data-ap-label]');
   label.textContent = globalThis.DuoAiForm.startLabel(form.read().mode);
   go.addEventListener('click', () => {
+    if (!form.checkLimit()) return;
     go.disabled = true;
     starting = true;
     label.textContent = 'Avvio Duo AI…';

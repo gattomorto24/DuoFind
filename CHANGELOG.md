@@ -2,6 +2,13 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.4.3
+
+**Quantità del lotto a scelta.**
+
+- In «Quanti annunci» puoi digitare un numero intero anche superiore a 50. La stessa scelta è disponibile in CronoBridge e in «Prepara per Vinted».
+- Rimosso il tetto giornaliero interno di Duo AI. Il pilota lavora fino alla quantità scelta e si ferma quando Vinted chiede di rallentare.
+
 ## 2.4.2
 
 **Italiano per tutto il lotto di libri.**

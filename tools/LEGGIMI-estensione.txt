@@ -127,7 +127,8 @@ Puoi scegliere "Duo AI" e la modalita "Prova" o "Pubblica" senza
 rileggere il guardaroba. Se vuoi acquisire gli annunci Vinted pubblicati
 dopo l'ultimo aggiornamento, usa "Aggiorna" nella Home.
 La prova compila senza mettere in vendita. Il pilota lanciato dal lotto
-lavora solo quel lotto. Il limite massimo resta 50 annunci al giorno.
+lavora solo quel lotto. In "Quanti annunci" digita la quantità che vuoi
+lavorare. La quantità si applica al lotto e il programma non impone un tetto giornaliero.
 
 In Duo AI > Descrizione e foto > Descrizione su Vinted puoi scegliere
 "Sostituisci la descrizione con questa" e scrivere il testo del giro.

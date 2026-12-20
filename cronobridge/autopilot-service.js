@@ -91,13 +91,11 @@ export async function state() {
   let current = await read();
   // Dopo un riavvio del browser la scheda non c'è più.
   if (current?.running && !await tabExists(current.tabId)) current = await halt(current, 'La scheda di Vinted è stata chiusa.');
-  const { queue = [], [core.DAY_KEY]: day } = await chrome.storage.local.get(['queue', core.DAY_KEY]);
+  const { queue = [] } = await chrome.storage.local.get('queue');
   return {
     ...(current || {}),
     running: Boolean(current?.running),
     failed: queue.filter((q) => q.status === 'pending' && q.autoError).map((q) => ({ key: q.key, title: q.title || '', reason: q.autoError })),
-    today: core.usedToday(day),
-    dailyCap: core.DAILY_CAP,
   };
 }
 

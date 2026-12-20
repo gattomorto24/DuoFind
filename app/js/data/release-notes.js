@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.4.3",
+        "publishedAt":  null,
+        "notes":  "**Quantità del lotto a scelta.**\n\n- In «Quanti annunci» puoi digitare un numero intero anche superiore a 50. La stessa scelta è disponibile in CronoBridge e in «Prepara per Vinted».\n- Rimosso il tetto giornaliero interno di Duo AI. Il pilota lavora fino alla quantità scelta e si ferma quando Vinted chiede di rallentare."
+    },
+    {
         "version":  "2.4.2",
         "publishedAt":  null,
         "notes":  "**Italiano per tutto il lotto di libri.**\n\n- In «Categoria di destinazione Vinted e ISBN», il Pilota automatico salva la scelta «Imposta sempre Italiano per i libri». Quando è attiva, sostituisce anche una lingua già selezionata.\n- Duo AI seleziona e verifica la voce Italiano nel menu scorrevole dei libri. La compilazione automatica del campo vuoto vale anche per i libri senza ISBN, con `0000000000000`."

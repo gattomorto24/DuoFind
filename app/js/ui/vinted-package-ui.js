@@ -52,10 +52,10 @@ export async function openVintedPackage({ ids = null } = {}) {
       </label>
       <label id="pkg-custom-wrap" hidden>ID categoria eBay <input id="pkg-custom" inputmode="numeric" placeholder="Numero presente nell'indirizzo della categoria eBay"></label>`}
       <label>Numero massimo di nuovi annunci nel lotto
-        <input id="pkg-count" type="number" min="1" max="50" step="1" value="${Math.min(50, chosen?.length || 50)}">
+        <input id="pkg-count" type="number" min="1" max="${Number.MAX_SAFE_INTEGER}" step="1" required value="${chosen?.length || 50}">
       </label>
       <label class="check"><input type="checkbox" id="pkg-zip"> Scarica anche un file ZIP con foto e testi</label>
-      <p class="tiny muted">Escludo annunci già presenti su Vinted, possibili duplicati e articoli già in coda o pubblicati. Leggo eBay una pagina alla volta e mi fermo quando ho abbastanza annunci nuovi (massimo 50 per lotto). Foto, testi e prezzo arrivano da eBay.</p>
+      <p class="tiny muted">Escludo annunci già presenti su Vinted, possibili duplicati e articoli già in coda o pubblicati. Leggo eBay una pagina alla volta e mi fermo alla quantità che hai scelto. Foto, testi e prezzo arrivano da eBay.</p>
       <div id="pkg-progress"></div>
     </div>
     <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="pkg-go">${ICONS.send}Prepara</button></div>`,
@@ -63,8 +63,10 @@ export async function openVintedPackage({ ids = null } = {}) {
   const go = m.querySelector('#pkg-go');
   m.querySelector('#pkg-category')?.addEventListener('change', (e) => { m.querySelector('#pkg-custom-wrap').hidden = e.target.value !== 'custom'; });
   go.addEventListener('click', () => {
+    const count = m.querySelector('#pkg-count');
+    if (!count.reportValidity()) return;
     go.disabled = true;
-    const n = Number(m.querySelector('#pkg-count').value);
+    const n = count.valueAsNumber;
     const wantZip = m.querySelector('#pkg-zip').checked;
     const prepareBatch = async () => {
       if (statusCheckRunning() || updateRunning()) throw new Error('È già in corso una lettura degli annunci: attendi che finisca.');

@@ -36,7 +36,7 @@ Si usa con Chrome o Edge aggiornati. Non è un programma da eseguire facendo dop
 4. Apri DuoFind dalla sua icona e configura **Impostazioni › I tuoi profili** con i tuoi collegamenti eBay e Vinted. Accedi ai due siti nello stesso browser quando richiesto.
 5. In **Duo AI** scegli **Origine degli annunci › Scegli una categoria dal mio eBay**, la categoria (per esempio Libri e riviste) e la quantità. Per il primo controllo usa **Prova**, che compila senza pubblicare; **Pubblica** avvia invece la messa in vendita.
 
-Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli; la quantità scelta limita comunque preparazione e pubblicazioni (massimo 50 al giorno). In **Duo AI › Descrizione e foto** puoi scegliere **Sostituisci la descrizione con questa** e scrivere il testo da usare per tutti gli articoli del giro.
+Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli. La quantità scelta limita la preparazione e le pubblicazioni del lotto. In **Duo AI › Descrizione e foto** puoi scegliere **Sostituisci la descrizione con questa** e scrivere il testo da usare per tutti gli articoli del giro.
 
 Duo AI normalizza automaticamente i titoli destinati a Vinted e rispetta la lunghezza esposta dal modulo. Un rifiuto esplicito di formato permette un solo tentativo con un titolo più semplice. L’ISBN-10 si può riprovare come ISBN-13 della stessa edizione quando il codice è valido.
 

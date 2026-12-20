@@ -730,7 +730,7 @@ async function cbQueue() {
 
 // Aggiunge alla coda di CronoBridge gli annunci preparati da DuoFind.
 async function cbQueueAdd(items) {
-  if (!Array.isArray(items) || !items.length || items.length > 500) throw new Error('Nessun annuncio da aggiungere');
+  if (!Array.isArray(items) || !items.length) throw new Error('Nessun annuncio da aggiungere');
   for (const it of items) {
     if (!it || typeof it.key !== 'string' || !it.key.startsWith('duofind:') || typeof it.title !== 'string') throw new Error('Dati dell\'annuncio non validi');
     if (!Array.isArray(it.imageUrls) || it.imageUrls.some((u) => !EBAY_PHOTO.test(String(u)))) throw new Error('Sono consentite solo foto di eBay');
