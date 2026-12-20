@@ -2,6 +2,13 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.4.1
+
+**Lingua automatica per i libri quando Vinted la richiede.**
+
+- Se il menu «Lingua» è vuoto, Duo AI seleziona Italiano. Una lingua già compilata resta selezionata.
+- Per i libri senza ISBN il segnaposto è `0000000000000`. Anche le impostazioni salvate con dieci zeri usano il nuovo segnaposto.
+
 ## 2.4.0
 
 **Titoli Vinted formattati prima dell’invio.**

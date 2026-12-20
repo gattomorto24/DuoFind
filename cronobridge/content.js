@@ -135,6 +135,16 @@
         '[data-testid*="shipping"][data-testid$="-content"]'
       ]
     },
+    bookLanguage: {
+      labels: ["lingua", "lingua del libro", "language", "book language"],
+      exactLabel: true,
+      inputs: [
+        ':is(input, button, select, [role="combobox"])[data-testid*="language" i]:not([data-testid*="search" i])',
+        ':is(input, button, select, [role="combobox"]):is([name="language"], [name="language_id"], [id="language"], [id="book_language"])',
+        ':is(input, button, select, [role="combobox"]):is([placeholder="Seleziona una lingua" i], [aria-label="Seleziona una lingua" i], [placeholder="Select a language" i], [aria-label="Select a language" i])'
+      ],
+      contents: ['[data-testid*="language" i][data-testid*="content" i]']
+    },
     isbn: {
       labels: ["isbn", "codice isbn"],
       textOnly: true,
@@ -786,7 +796,7 @@
   async function fillFixedIsbn() {
     const { fixedIsbn = "", queue = [], cursor = 0 } = await chrome.storage.local.get(["fixedIsbn", "queue", "cursor"]);
     const itemIsbn = queue[cursor]?.parametri?.isbn || "";
-    const isbn = cleanIsbn(fixedIsbn || itemIsbn);
+    const isbn = globalThis.CronoBridgeAutopilotCore.vintedIsbn(fixedIsbn || itemIsbn);
     if (!isbn) {
       showPanelNotice("Nessun ISBN preimpostato. Inseriscilo nella dashboard e salva la categoria.");
       return false;
@@ -801,7 +811,9 @@
       return false;
     }
     const ok = setElementValue(target, isbn);
-    showPanelNotice(ok ? `ISBN inserito: ${isbn}.` : "Non sono riuscito a scrivere l'ISBN in questo campo.");
+    const language = ok && await completeBookLanguage(true);
+    showPanelNotice(ok ? language === false ? `ISBN inserito: ${isbn}. Scegli la lingua del libro.` : `ISBN inserito: ${isbn}.`
+      : "Non sono riuscito a scrivere l'ISBN in questo campo.");
     return ok;
   }
 
@@ -2247,6 +2259,7 @@
     if (!value) return false;
     writeInputLikeUser(input, value);
     await wait(window.__cronoBridgeAutopilotTiming?.isbnSettle ?? 1200);
+    await completeBookLanguage(true);
     return cleanIsbn(isbnInput()?.value || "") === value && await restoreListingTexts() !== false;
   }
 
@@ -2817,8 +2830,9 @@
         const title = box.querySelector(".c-input__title, label[for]");
         return title && normalizedLabels.includes(evaNormalize(title.textContent));
       });
-    const titledControl = titledBox?.querySelector('input, button, [role="button"], [role="combobox"]');
+    const titledControl = titledBox?.querySelector('input, button, select, [role="button"], [role="combobox"]');
     if (isUsableControl(titledControl)) return titledControl;
+    if (field.exactLabel) return null;
 
     const controls = [...document.querySelectorAll('main input, main button, main [role="button"]')]
       .filter(el => isUsableControl(el));
@@ -3788,7 +3802,7 @@
     return option.input.checked;
   }
 
-  // Condizione, marca, taglia, colore e pacco. Torna i nomi di quelli che non
+  // Condizione, marca, taglia, colore, lingua del libro e pacco. Torna i nomi di quelli che non
   // è riuscito a scegliere: in quel caso l'annuncio non va pubblicato.
   let lastListingTexts = null;
   async function restoreListingTexts() {
@@ -3828,11 +3842,14 @@
       await pickColors(sanitizeColorValues(paramValues(params.color).length ? paramValues(params.color) : suggestCategoryDetails(item).colors));
     }
     const isbn = isbnInput();
-    const bookIsbn = params.isbn || (isbn ? globalThis.CronoBridgeAutopilotCore?.isbnFor(item, { category: categoryText }) || "0000000000" : "");
-    if (isbn && bookIsbn && cleanIsbn(isbn.value) !== cleanIsbn(bookIsbn)) {
+    const core = globalThis.CronoBridgeAutopilotCore;
+    const bookIsbn = isbn && (core.vintedIsbn(params.isbn) || core.isbnFor(item, { category: categoryText }) || core.NO_ISBN);
+    const isNewIsbn = bookIsbn && cleanIsbn(isbn.value).toUpperCase() !== bookIsbn;
+    if (isNewIsbn) {
       writeInputLikeUser(isbn, bookIsbn);
       await wait(window.__cronoBridgeAutopilotTiming?.isbnSettle ?? 1200);
     }
+    if (isbn && await completeBookLanguage(Boolean(isNewIsbn && core.isNoIsbn(bookIsbn))) === false) failed.push("lingua del libro");
     if (await selectParcel(parcel) === false) failed.push("dimensione del pacco");
     return failed;
   }
@@ -3841,6 +3858,57 @@
   function isbnInput() {
     return [...document.querySelectorAll('[data-testid="isbn--input"], input[name*="isbn" i], input[id*="isbn" i], input[placeholder*="isbn" i], input[aria-label*="isbn" i]')]
       .find(el => el.getClientRects().length && !el.closest("#eva-panel,#eva-queue-panel,#cbap-panel")) || null;
+  }
+
+  function bookLanguageControl() {
+    return findDetailTrigger(VINTED_DETAIL_FIELDS.bookLanguage);
+  }
+
+  function bookLanguageValue(control) {
+    if (!control) return "";
+    const value = evaNormalize(control.getAttribute("aria-valuetext") || (control.tagName === "SELECT"
+      ? control.value && control.selectedOptions[0]?.textContent
+      : control.value || control.getAttribute("data-value") || control.textContent || ""));
+    return /^(?:lingua|language)$|^(?:selezion|scegli|select|choose)/.test(value) ? "" : value;
+  }
+
+  async function completeBookLanguage(waitForField = false) {
+    if (!isbnInput()) return null;
+    const control = waitForField
+      ? await waitFor(bookLanguageControl, window.__cronoBridgeAutopilotTiming?.bookLanguageWait ?? 3000)
+      : bookLanguageControl();
+    if (!control || bookLanguageValue(control)) return null;
+    const italian = /^(?:italiano|italian)$/;
+    if (control.tagName === "SELECT") {
+      const option = [...control.options].find(el => !el.disabled && italian.test(evaNormalize(el.textContent)));
+      if (!option) return false;
+      setElementValue(control, option.value);
+    } else {
+      const field = VINTED_DETAIL_FIELDS.bookLanguage;
+      const lists = () => [...document.querySelectorAll('[role="listbox"], [role="menu"]')].filter(isUsableControl);
+      const existingLists = lists();
+      const menu = () => {
+        const id = control.getAttribute("aria-controls") || control.getAttribute("aria-owns");
+        const owned = id && document.getElementById(id);
+        if (isUsableControl(owned)) return owned;
+        const named = [...document.querySelectorAll(field.contents.join(","))].find(isUsableControl);
+        return named || lists().find(el => !existingLists.includes(el));
+      };
+      if (!menu()) {
+        control.scrollIntoView({ block: "center", behavior: "instant" });
+        await tap(control, clickLikeHuman);
+      }
+      const option = await waitFor(() => [...(menu()?.querySelectorAll('[role="radio"], [role="option"], [role="checkbox"], [role="button"], button, li') || [])]
+        .filter(el => isUsableControl(el) && el.getAttribute("aria-disabled") !== "true")
+        .find(el => italian.test(rowTitle(el))), 2500);
+      if (!option) {
+        if (menu()) await tap(control, clickLikeHuman);
+        return false;
+      }
+      const row = option.querySelector('[role="radio"], [role="option"], [role="checkbox"], [role="button"], button') || option;
+      await tap(row);
+    }
+    return Boolean(await waitFor(() => italian.test(bookLanguageValue(bookLanguageControl())), 1200));
   }
 
   function isEmptyMenu(id) {
@@ -3864,6 +3932,8 @@
     if (sizeMenuId() && isEmptyMenu(sizeMenuId())) missing.push("taglia");
     const isbn = isbnInput();
     if (isbn && !/^(?:\d{9}[\dXx]|\d{13})$/.test(cleanIsbn(isbn.value))) missing.push("ISBN");
+    const language = isbn && bookLanguageControl();
+    if (language && !bookLanguageValue(language)) missing.push("lingua del libro");
     const parcels = [...document.querySelectorAll('input[type="radio"][data-testid^="package_type_selector_"]')];
     if (parcels.length && !parcels.some(r => r.checked)) missing.push("dimensione del pacco");
     return missing;
@@ -3910,6 +3980,7 @@
       refreshPrice,
       repairTitle: repairVintedTitle,
       repairIsbn: repairVintedIsbn,
+      completeBookLanguage,
       restoreTexts: restoreListingTexts,
       parcel: selectParcel,
       pickCategory: pickVintedCategory,

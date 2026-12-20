@@ -194,7 +194,7 @@
     }
     if (chosenCategory) await markItem(item.key, { autoCategory: chosenCategory });
 
-    // Brand, condizioni, taglia, colori e pacco compaiono dopo la categoria:
+    // I dettagli, compresa la lingua del libro, possono comparire dopo la categoria:
     // si compilano, si controlla il modulo e, se manca qualcosa, si ripassa.
     let missing = [];
     for (let pass = 0; pass < 3; pass++) {
@@ -326,6 +326,7 @@
     tried.add(field);
     if (field === "title") return Boolean(await form?.repairTitle?.());
     if (field === "isbn") return !state.forceIsbn && Boolean(await form?.repairIsbn?.());
+    if (field === "language") return Boolean(await form?.completeBookLanguage?.(true));
     if (!form?.refreshPrice) return false;
     await form.refreshPrice();
     await wait(Math.min(1500, timing.settle));
@@ -362,6 +363,11 @@
     for (;;) {
       const siteBlock = blockedByVinted();
       if (siteBlock) return stop(siteBlock);
+      const selectedLanguage = await window.CronoBridgeForm?.completeBookLanguage?.();
+      if (selectedLanguage === false) return block(state, item, "Da completare a mano: lingua del libro", { fail: false });
+      if (selectedLanguage && await window.CronoBridgeForm?.restoreTexts?.() === false) {
+        return block(state, item, "Vinted ha cambiato il titolo o la descrizione prima dell’invio.");
+      }
       const button = await waitForButton(state.mode);
       if (!button) {
         if (previousRejection) return rejectedByForm(state, item, previousRejection);

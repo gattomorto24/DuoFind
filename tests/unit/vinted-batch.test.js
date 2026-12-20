@@ -196,8 +196,8 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
   });
   it('ISBN mancante: dieci zeri solo per i libri; ISBN reale prima del segnaposto', () => {
     const core = globalThis.CronoBridgeAutopilotCore;
-    assert.equal(core.isbnFor({ title: 'Libro antico' }, {}), '0000000000');
-    assert.equal(core.isbnFor({ title: 'Titolo generico', sourceCategory: 'Libri e riviste' }, {}), '0000000000');
+    assert.equal(core.isbnFor({ title: 'Libro antico' }, {}), '0000000000000');
+    assert.equal(core.isbnFor({ title: 'Titolo generico', sourceCategory: 'Libri e riviste' }, {}), '0000000000000');
     assert.equal(core.isbnFor({ title: 'Vaso blu' }, {}), '');
     assert.ok(!core.validIsbn('0000000000'));
     assert.equal(core.isbnFor({ title: 'Libro', description: 'ISBN 9788804668237', parametri: { isbn: '0000000000' } }, {}), '9788804668237');

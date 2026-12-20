@@ -88,6 +88,16 @@
           $('[name="title"]').value = 'Titolo sbagliato da catalogo ISBN';
           $('[name="description"]').value = 'Descrizione sbagliata da catalogo ISBN';
         });
+        const language = query.get('lingua');
+        if (language === 'catalogo') showBookLanguage('Francese');
+        if (language === 'tardi') {
+          const isbn = $('[name="isbn"]');
+          isbn.addEventListener('change', () => {
+            if (isbn.value === '0000000000000') setTimeout(() => {
+              if (isbn.isConnected) showBookLanguage();
+            }, 250);
+          });
+        }
       }
       if (clothes) {
         d.append(menu('brand-select-dropdown', 'Seleziona un brand', (q) => (q === 'Nike' ? cell('Nike') : '')
@@ -97,6 +107,21 @@
       }
       d.append(menu('category-condition-single-list', '', () => conditions.map((c) => cell(c, 'spiegazione')).join('')));
       d.insertAdjacentHTML('beforeend', [1, 2, 3].map((n) => `<label><input type="radio" name="parcel" data-testid="package_type_selector_${n}--input" ${n === 2 ? 'checked' : ''}></label>`).join(''));
+    }
+
+    function showBookLanguage(selected = '') {
+      if ($('[data-testid="category-book-language-single-list-input"]')) return;
+      const box = menu('category-book-language-single-list', 'Seleziona una lingua',
+        () => ['Francese', 'Italiano', 'Polacco'].map(text => cell(text)).join(''));
+      const control = box.firstChild;
+      if (selected) {
+        if (inputLayout) control.value = selected;
+        else control.textContent = selected;
+      }
+      box.addEventListener('click', event => {
+        if (event.target.closest('[role="radio"]')) $('#errors').replaceChildren();
+      });
+      $('#details').append(box);
     }
 
     function renderForm() {
@@ -177,6 +202,7 @@
           title: $('[name="title"]').value,
           description: $('[name="description"]').value,
           isbn: $('[name="isbn"]')?.value || '',
+          language: value('category-book-language-single-list'),
           price: $('[name="price"]').value,
           condition: value('category-condition-single-list'),
           category: window.mock.category,
@@ -187,6 +213,11 @@
           boost: $('[data-testid="bump-checkbox--input"]').checked,
         };
         setTimeout(() => {
+          if (query.get('lingua') && record.isbn && !['Italiano', 'Francese'].includes(record.language)) {
+            showBookLanguage();
+            $('#errors').innerHTML = '<div role="alert">Seleziona una lingua</div>';
+            return;
+          }
           if (window.mock.outcome === 'formato-titolo' && /[,']/u.test(record.title)) {
             $('#errors').innerHTML = '<div role="alert">Il titolo contiene troppi simboli consecutivi</div>';
             return;
@@ -250,7 +281,7 @@
     window.__cronoBridgeAutopilotTiming = {
       tick: 50, afterSubmit: 2500, errorGrace: 200, settle: 20, buttonWait: 500, loginGrace: 600,
       sessionWait: 20000, categoryWait: 1500, uploadWait: 4000, photoTick: 100, photoStable: 5,
-      prepareSettle: 20, detailWait: 3500, isbnSettle: 20,
+      prepareSettle: 20, detailWait: 3500, isbnSettle: 20, bookLanguageWait: 450,
       searchMin: 40, searchWait: Math.max(900, (Number(query.get('searchDelay')) || 0) + 600),
       searchEmptyWait: Math.max(400, (Number(query.get('searchDelay')) || 0) + 400)
     };

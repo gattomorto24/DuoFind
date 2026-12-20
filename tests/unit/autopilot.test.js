@@ -84,6 +84,7 @@ describe('Pilota automatico: regole', (it) => {
     const forced = core.normalizeOptions({ isbn: '0000000000000', forceIsbn: true });
     assert.equal(core.isbnFor(book, forced, '8804668237'), '0000000000000');
     assert.equal(core.isbnFor(book, { ...forced, forceIsbn: false }), '9788804668237');
+    assert.equal(core.isbnFor(book, { ...forced, isbn: '0000000000' }), '0000000000000');
     assert.ok(core.isbnError(core.normalizeOptions({ isbn: '9788804668238', forceIsbn: true })));
   });
   it('Duo AI: prezzo come in coda, di eBay o con la percentuale', () => {
@@ -422,9 +423,32 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     const book = win.mock.published[0];
     assert.equal(book.category, 'Libri e media > Libri > Narrativa');
     assert.equal(book.condition, 'Buone');
-    assert.equal(book.isbn, '0000000000');
+    assert.equal(book.isbn, '0000000000000');
     assert.equal(book.title, 'Romanzo antico edizione 1890');
     assert.ok(book.description.toLowerCase().includes('volume antico senza codice isbn.'), book.description);
+  }));
+  it('Duo AI: seleziona Italiano quando la lingua compare dopo i tredici zeri', () => withPage('?layout=input&lingua=tardi', async (win) => {
+    win.start([item(1, { title: 'Romanzo antico edizione 1890' })], { isbn: '0000000000' });
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.clicks, 1, 'compilazione completata prima del primo invio');
+    assert.equal(win.mock.published[0].isbn, '0000000000000');
+    assert.equal(win.mock.published[0].language, 'Italiano');
+  }));
+  it('Duo AI: conserva la lingua del libro già compilata dal catalogo', () => withPage('?lingua=catalogo', async (win) => {
+    win.start([item(1, { title: 'Romanzo in francese', isbn: '9788804668237' })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].isbn, '9788804668237');
+    assert.equal(win.mock.published[0].language, 'Francese');
+  }));
+  it('Duo AI: seleziona Italiano dopo il rifiuto esplicito per la lingua e riprova una sola volta', () => withPage('?lingua=errore', async (win) => {
+    win.start([item(1, { title: 'Romanzo antico edizione 1890' })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.clicks, 2);
+    assert.equal(win.mock.published.length, 1);
+    assert.equal(win.mock.published[0].language, 'Italiano');
   }));
   it('modulo INPUT: ISBN reale prioritario, ricerche e dettagli lenti', () => withPage('?layout=input&searchDelay=1900&detailDelay=1700', async (win) => {
     win.start([item(1, { description: 'ISBN 978-88-04-66823-7. Un romanzo.' })]);
@@ -610,7 +634,7 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
       { forceIsbn: true, isbn: '0000000000' });
     const state = await finished(win);
     assert.equal(state.done, 1, JSON.stringify(state.blocked));
-    assert.equal(win.mock.published[0].isbn, '0000000000');
+    assert.equal(win.mock.published[0].isbn, '0000000000000');
     assert.equal(win.mock.store.queue[0].isbn, '9788804668237');
   }));
   it('Duo AI: descrizione sostitutiva esatta dopo l’ISBN e senza consultare la descrizione eBay', () => withPage('?layout=input&isbnAutofill=1', async (win) => {

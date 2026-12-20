@@ -106,7 +106,7 @@
       attempts: pick(ATTEMPTS, Number(v.attempts), d.attempts),
       skipCategories: [...new Set((Array.isArray(v.skipCategories) ? v.skipCategories : [])
         .map(x => splitPath(x).join(" > ").slice(0, 200)).filter(Boolean))].slice(0, 60),
-      isbn: isbnShape(v.isbn) ? cleanIsbn(v.isbn) : "",
+      isbn: isbnShape(v.isbn) ? vintedIsbn(v.isbn) : "",
       forceIsbn: v.forceIsbn === true,
       brand: oneLine(v.brand, 60),
       brandFromTitle: v.brandFromTitle !== false,
@@ -133,7 +133,9 @@
   // ------------------------------------------------------------ ISBN
 
   const cleanIsbn = (value = "") => String(value || "").toUpperCase().replace(/[^0-9X]/g, "");
-  const NO_ISBN = "0000000000";
+  const NO_ISBN = "0000000000000";
+  const isNoIsbn = (value) => /^0{10}(?:0{3})?$/.test(cleanIsbn(value));
+  const vintedIsbn = (value) => isNoIsbn(value) ? NO_ISBN : cleanIsbn(value);
 
   // Dieci o tredici cifre (l'ultima dell'ISBN-10 può essere X).
   const isbnShape = (value = "") => /^(\d{9}[\dX]|\d{13})$/.test(cleanIsbn(value));
@@ -154,8 +156,8 @@
   }
 
   function isbnError(options = {}) {
-    if (!options.forceIsbn || validIsbn(options.isbn) || /^0{10}(?:0{3})?$/.test(cleanIsbn(options.isbn))) return "";
-    return "Per usare sempre lo stesso ISBN, inserisci un codice valido di 10 o 13 cifre oppure il segnaposto di soli zeri.";
+    if (!options.forceIsbn || validIsbn(options.isbn) || isNoIsbn(options.isbn)) return "";
+    return "Per usare sempre lo stesso ISBN, inserisci un codice valido di 10 o 13 cifre oppure tredici zeri per i libri senza ISBN.";
   }
 
   function equivalentIsbn13(value) {
@@ -181,11 +183,11 @@
    * quello di riserva (di Duo AI, poi quello di CronoBridge).
    */
   function isbnFor(item = {}, options = {}, fallback = "") {
-    if (options.forceIsbn) return isbnError(options) ? "" : cleanIsbn(options.isbn);
+    if (options.forceIsbn) return isbnError(options) ? "" : vintedIsbn(options.isbn);
     const values = [item.parametri?.isbn, item.isbn, isbnFromText(item), options.isbn, fallback];
     const real = values.find(validIsbn);
     if (real) return cleanIsbn(real);
-    const marker = values.some(value => /^0{10}(?:0{3})?$/.test(cleanIsbn(value)));
+    const marker = values.some(isNoIsbn);
     const bookPath = [options.category, item.parametri?.categoryPath, item.parametri?.categoryFinal, item.categoryPath]
       .some(value => /\b(libri|books)\b/.test(normalize(splitPath(value).join(" "))));
     return marker || bookPath || bookCategory(item, options) ? NO_ISBN : "";
@@ -269,6 +271,7 @@
     const words = normalize(text);
     if (/\bisbn\b/.test(words) && /\b(format[oa]?|invalid\w*|non (?:valid\w*|corrett\w*)|cifr\w*|digits?)\b/.test(words)) return "isbn";
     if (/\b(titolo|title)\b/.test(words) && /\b(simbol\w*|symbols?|caratter\w*|characters?|maiuscol\w*|uppercase|capital\w*|cort[oa]|short|lunghezza|length|lung[oa]|long|punteggiatur\w*|punctuation|emoj\w*)\b/.test(words)) return "title";
+    if (/\b(lingua|language)\b/.test(words) && /\b(selezion\w*|scegli\w*|specific\w*|obbligatori\w*|richiest\w*|select|choose|required)\b/.test(words)) return "language";
     return "";
   }
 
@@ -496,7 +499,7 @@
     STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
-    vintedTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
+    vintedTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, isNoIsbn, vintedIsbn, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
     nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol, dayOf, usedToday
   };
 })();

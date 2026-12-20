@@ -71,7 +71,7 @@
         ${toggle("categoryAuto", o.categoryAuto, "Se la categoria non è sicura, Duo AI la cerca nel catalogo di Vinted", "Con le parole del titolo e i consigli di Vinted. Se lo spegni, quegli annunci si saltano.")}
         ${toggle("legacy", o.legacy, "Funzionamento legacy", "La categoria come prima della 2.3: regole di CronoBridge e consigli di Vinted, senza il vocabolario di Duo AI. Accendilo se le categorie non entrano.")}
         ${field("ISBN", `<input name="isbn" value="${esc(o.isbn)}" inputmode="numeric" placeholder="${crono.isbn ? `Quello di CronoBridge: ${esc(crono.isbn)}` : "Per esempio 9788804668237"}" autocomplete="off">`,
-          "Come riserva, si usa se dall’annuncio non arriva un ISBN. Se anche qui è vuoto, si usa 0000000000. <span data-isbn-note></span>")}
+          `Se l’annuncio è senza ISBN e lasci il campo vuoto, Duo AI usa ${core.NO_ISBN}. Se Vinted chiede la lingua del libro e il campo è vuoto, seleziona Italiano. <span data-isbn-note></span>`)}
         ${toggle("forceIsbn", o.forceIsbn, "Usa sempre l’ISBN che ho scritto", "Duo AI inserisce questo codice nei moduli con il campo ISBN. Vinted può usarlo per associare un libro del suo catalogo.")}
       `, true)}
       ${skipGroup(o)}
@@ -201,7 +201,7 @@
     const isbnNote = root.querySelector("[data-isbn-note]");
     const typed = root.querySelector('[name="isbn"]')?.value || "";
     if (isbnNote) {
-      isbnNote.textContent = !typed.trim() ? "" : /^0{10}(?:0{3})?$/.test(core.cleanIsbn(typed)) ? "Segnaposto per un libro senza ISBN; non è un ISBN reale."
+      isbnNote.textContent = !typed.trim() ? "" : core.isNoIsbn(typed) ? `Segnaposto per un libro senza ISBN. Duo AI scrive ${core.NO_ISBN}.`
         : !core.isbnShape(typed) ? "⚠ Servono 10 o 13 cifre: così non lo uso."
         : core.validIsbn(typed) ? "✓ ISBN valido." : "⚠ La cifra di controllo non torna: controlla di averlo copiato bene.";
     }
