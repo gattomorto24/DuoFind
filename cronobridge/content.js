@@ -139,6 +139,7 @@
       labels: ["lingua", "lingua del libro", "language", "book language"],
       exactLabel: true,
       inputs: [
+        '#language_book',
         ':is(input, button, select, [role="combobox"])[data-testid*="language" i]:not([data-testid*="search" i])',
         ':is(input, button, select, [role="combobox"]):is([name="language"], [name="language_id"], [id="language"], [id="book_language"])',
         ':is(input, button, select, [role="combobox"]):is([placeholder="Seleziona una lingua" i], [aria-label="Seleziona una lingua" i], [placeholder="Select a language" i], [aria-label="Select a language" i])'
@@ -811,7 +812,7 @@
       return false;
     }
     const ok = setElementValue(target, isbn);
-    const language = ok && await completeBookLanguage(true);
+    const language = ok && await completeBookLanguage({ waitForField: true });
     showPanelNotice(ok ? language === false ? `ISBN inserito: ${isbn}. Scegli la lingua del libro.` : `ISBN inserito: ${isbn}.`
       : "Non sono riuscito a scrivere l'ISBN in questo campo.");
     return ok;
@@ -2253,14 +2254,14 @@
     return true;
   }
 
-  async function repairVintedIsbn() {
+  async function repairVintedIsbn(forceItalian) {
     const input = isbnInput();
     const value = input && globalThis.CronoBridgeAutopilotCore?.equivalentIsbn13(input.value);
     if (!value) return false;
     writeInputLikeUser(input, value);
     await wait(window.__cronoBridgeAutopilotTiming?.isbnSettle ?? 1200);
-    await completeBookLanguage(true);
-    return cleanIsbn(isbnInput()?.value || "") === value && await restoreListingTexts() !== false;
+    const language = await completeBookLanguage({ forceItalian, waitForField: true });
+    return language !== false && cleanIsbn(isbnInput()?.value || "") === value && await restoreListingTexts() !== false;
   }
 
   function titleContainsValue(expected) {
@@ -3814,7 +3815,7 @@
     return titleOk && descriptionOk;
   }
 
-  async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false, categoryText = "", brandFromTitle = true }) {
+  async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false, categoryText = "", brandFromTitle = true, forceItalian = false }) {
     const params = getItemParametri(item);
     const failed = [];
     // I campi dipendenti dalla categoria arrivano con una richiesta separata.
@@ -3849,7 +3850,8 @@
       writeInputLikeUser(isbn, bookIsbn);
       await wait(window.__cronoBridgeAutopilotTiming?.isbnSettle ?? 1200);
     }
-    if (isbn && await completeBookLanguage(Boolean(isNewIsbn && core.isNoIsbn(bookIsbn))) === false) failed.push("lingua del libro");
+    const language = await completeBookLanguage({ forceItalian, waitForField: Boolean(isNewIsbn && core.isNoIsbn(bookIsbn)) });
+    if (language === false) failed.push("lingua del libro");
     if (await selectParcel(parcel) === false) failed.push("dimensione del pacco");
     return failed;
   }
@@ -3861,7 +3863,8 @@
   }
 
   function bookLanguageControl() {
-    return findDetailTrigger(VINTED_DETAIL_FIELDS.bookLanguage);
+    const control = findDetailTrigger(VINTED_DETAIL_FIELDS.bookLanguage);
+    return control?.id === "language_book" || isbnInput() ? control : null;
   }
 
   function bookLanguageValue(control) {
@@ -3872,15 +3875,32 @@
     return /^(?:lingua|language)$|^(?:selezion|scegli|select|choose)/.test(value) ? "" : value;
   }
 
-  async function completeBookLanguage(waitForField = false) {
-    if (!isbnInput()) return null;
+  const isItalian = (value) => /^(?:italiano|italian)$/.test(value);
+
+  // Il menu language_book usa radio dentro righe di una lista scorrevole.
+  // Le opzioni sono presenti anche sotto la piega, senza aprire la ricerca.
+  function italianBookLanguageRow() {
+    const options = document.querySelectorAll('input[type="radio"][id^="language_book-"], [role="radio"][id^="language_book-"]');
+    for (const option of options) {
+      if (option.disabled || option.getAttribute("aria-disabled") === "true") continue;
+      const row = option.closest("li") || option.closest("label") || option;
+      const label = option.getAttribute("aria-label") || option.labels?.[0]?.textContent || rowTitle(row);
+      if (isItalian(evaNormalize(label))) {
+        return [...(option.labels || []), option, row].find(isUsableControl);
+      }
+    }
+    return null;
+  }
+
+  async function completeBookLanguage({ forceItalian = false, waitForField = false } = {}) {
+    if (!isbnInput() && !bookLanguageControl()) return null;
     const control = waitForField
       ? await waitFor(bookLanguageControl, window.__cronoBridgeAutopilotTiming?.bookLanguageWait ?? 3000)
       : bookLanguageControl();
-    if (!control || bookLanguageValue(control)) return null;
-    const italian = /^(?:italiano|italian)$/;
+    const current = bookLanguageValue(control);
+    if (!control || isItalian(current) || (current && !forceItalian)) return null;
     if (control.tagName === "SELECT") {
-      const option = [...control.options].find(el => !el.disabled && italian.test(evaNormalize(el.textContent)));
+      const option = [...control.options].find(el => !el.disabled && isItalian(evaNormalize(el.textContent)));
       if (!option) return false;
       setElementValue(control, option.value);
     } else {
@@ -3894,21 +3914,25 @@
         const named = [...document.querySelectorAll(field.contents.join(","))].find(isUsableControl);
         return named || lists().find(el => !existingLists.includes(el));
       };
-      if (!menu()) {
+      const exactMenu = control.id === "language_book";
+      const liveMenuOpen = () => exactMenu && isUsableControl(document.getElementById("language_book-search-input"));
+      if (!liveMenuOpen() && !menu()) {
         control.scrollIntoView({ block: "center", behavior: "instant" });
         await tap(control, clickLikeHuman);
       }
-      const option = await waitFor(() => [...(menu()?.querySelectorAll('[role="radio"], [role="option"], [role="checkbox"], [role="button"], button, li') || [])]
-        .filter(el => isUsableControl(el) && el.getAttribute("aria-disabled") !== "true")
-        .find(el => italian.test(rowTitle(el))), 2500);
+      const option = await waitFor(() => (exactMenu && italianBookLanguageRow())
+        || [...(menu()?.querySelectorAll('[role="radio"], [role="option"], [role="checkbox"], [role="button"], button, li') || [])]
+          .filter(el => isUsableControl(el) && el.getAttribute("aria-disabled") !== "true")
+          .find(el => isItalian(rowTitle(el))), 2500);
       if (!option) {
-        if (menu()) await tap(control, clickLikeHuman);
+        if (liveMenuOpen() || menu()) await tap(control, clickLikeHuman);
         return false;
       }
-      const row = option.querySelector('[role="radio"], [role="option"], [role="checkbox"], [role="button"], button') || option;
-      await tap(row);
+      const target = exactMenu ? option : option.querySelector('[role="radio"], [role="option"], [role="checkbox"], [role="button"], button') || option;
+      target.scrollIntoView({ block: "nearest", behavior: "instant" });
+      await tap(target);
     }
-    return Boolean(await waitFor(() => italian.test(bookLanguageValue(bookLanguageControl())), 1200));
+    return Boolean(await waitFor(() => isItalian(bookLanguageValue(bookLanguageControl())), 1200));
   }
 
   function isEmptyMenu(id) {
@@ -3921,7 +3945,7 @@
   }
 
   // Controllo finale: legge il modulo così com'è adesso.
-  function verifyForm() {
+  function verifyForm({ forceItalian = false } = {}) {
     const missing = [];
     if (!cleanText(findTitleInput()?.value || "")) missing.push("titolo");
     if (!(parseLocalizedPrice(findPriceInput()?.value || "") > 0)) missing.push("prezzo");
@@ -3932,8 +3956,9 @@
     if (sizeMenuId() && isEmptyMenu(sizeMenuId())) missing.push("taglia");
     const isbn = isbnInput();
     if (isbn && !/^(?:\d{9}[\dXx]|\d{13})$/.test(cleanIsbn(isbn.value))) missing.push("ISBN");
-    const language = isbn && bookLanguageControl();
-    if (language && !bookLanguageValue(language)) missing.push("lingua del libro");
+    const language = bookLanguageControl();
+    const selectedLanguage = bookLanguageValue(language);
+    if (language && (!selectedLanguage || (forceItalian && !isItalian(selectedLanguage)))) missing.push("lingua del libro");
     const parcels = [...document.querySelectorAll('input[type="radio"][data-testid^="package_type_selector_"]')];
     if (parcels.length && !parcels.some(r => r.checked)) missing.push("dimensione del pacco");
     return missing;

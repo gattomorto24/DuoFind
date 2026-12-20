@@ -56,6 +56,7 @@
     // ISBN di riserva per i libri che non ne hanno uno.
     isbn: "",
     forceIsbn: false,
+    forceItalian: false,
     // Marca per tutti ("" = quella dell'annuncio) e ricerca nel titolo.
     brand: "",
     brandFromTitle: true,
@@ -108,6 +109,7 @@
         .map(x => splitPath(x).join(" > ").slice(0, 200)).filter(Boolean))].slice(0, 60),
       isbn: isbnShape(v.isbn) ? vintedIsbn(v.isbn) : "",
       forceIsbn: v.forceIsbn === true,
+      forceItalian: v.forceItalian === true,
       brand: oneLine(v.brand, 60),
       brandFromTitle: v.brandFromTitle !== false,
       priceRule: pick(PRICE_RULES, v.priceRule, d.priceRule),

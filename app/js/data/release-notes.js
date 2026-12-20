@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.4.2",
+        "publishedAt":  null,
+        "notes":  "**Italiano per tutto il lotto di libri.**\n\n- In «Categoria di destinazione Vinted e ISBN», il Pilota automatico salva la scelta «Imposta sempre Italiano per i libri». Quando è attiva, sostituisce anche una lingua già selezionata.\n- Duo AI seleziona e verifica la voce Italiano nel menu scorrevole dei libri. La compilazione automatica del campo vuoto vale anche per i libri senza ISBN, con `0000000000000`."
+    },
+    {
         "version":  "2.4.1",
         "publishedAt":  null,
         "notes":  "**Lingua automatica per i libri quando Vinted la richiede.**\n\n- Se il menu «Lingua» è vuoto, Duo AI seleziona Italiano. Una lingua già compilata resta selezionata.\n- Per i libri senza ISBN il segnaposto è `0000000000000`. Anche le impostazioni salvate con dieci zeri usano il nuovo segnaposto."

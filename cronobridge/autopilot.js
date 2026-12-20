@@ -208,13 +208,14 @@
         detailMissing = await form.details(prepared, {
           condition, parcel: state.parcel, categoryText,
           forceCondition: perfume || Boolean(state.forceCondition),
-          brandFromTitle: state.brandFromTitle !== false
+          brandFromTitle: state.brandFromTitle !== false,
+          forceItalian: state.forceItalian === true
         });
       }
       if (hasPhotos && !form.photoCount()) await form.waitPhotos(sent);
       const restored = await form.restoreTexts?.();
       if (restored === false) detailMissing = [...(detailMissing || []), "testo del modulo"];
-      missing = [...form.verify(), ...(detailMissing || [])];
+      missing = [...form.verify({ forceItalian: state.forceItalian === true }), ...(detailMissing || [])];
       const actualIsbn = state.forceIsbn && form.isbn?.();
       if (actualIsbn && actualIsbn !== prepared.parametri.isbn) missing.push("ISBN richiesto");
       if ((state.descriptionMode === "replace" || item.description) && !report.descriptionFixed) missing.push("descrizione");
@@ -325,8 +326,8 @@
     const form = window.CronoBridgeForm;
     tried.add(field);
     if (field === "title") return Boolean(await form?.repairTitle?.());
-    if (field === "isbn") return !state.forceIsbn && Boolean(await form?.repairIsbn?.());
-    if (field === "language") return Boolean(await form?.completeBookLanguage?.(true));
+    if (field === "isbn") return !state.forceIsbn && Boolean(await form?.repairIsbn?.(state.forceItalian));
+    if (field === "language") return Boolean(await form?.completeBookLanguage?.({ forceItalian: state.forceItalian, waitForField: true }));
     if (!form?.refreshPrice) return false;
     await form.refreshPrice();
     await wait(Math.min(1500, timing.settle));
@@ -363,7 +364,7 @@
     for (;;) {
       const siteBlock = blockedByVinted();
       if (siteBlock) return stop(siteBlock);
-      const selectedLanguage = await window.CronoBridgeForm?.completeBookLanguage?.();
+      const selectedLanguage = await window.CronoBridgeForm?.completeBookLanguage?.({ forceItalian: state.forceItalian });
       if (selectedLanguage === false) return block(state, item, "Da completare a mano: lingua del libro", { fail: false });
       if (selectedLanguage && await window.CronoBridgeForm?.restoreTexts?.() === false) {
         return block(state, item, "Vinted ha cambiato il titolo o la descrizione prima dell’invio.");

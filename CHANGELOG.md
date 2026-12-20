@@ -2,6 +2,13 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.4.2
+
+**Italiano per tutto il lotto di libri.**
+
+- In «Categoria di destinazione Vinted e ISBN», il Pilota automatico salva la scelta «Imposta sempre Italiano per i libri». Quando è attiva, sostituisce anche una lingua già selezionata.
+- Duo AI seleziona e verifica la voce Italiano nel menu scorrevole dei libri. La compilazione automatica del campo vuoto vale anche per i libri senza ISBN, con `0000000000000`.
+
 ## 2.4.1
 
 **Lingua automatica per i libri quando Vinted la richiede.**

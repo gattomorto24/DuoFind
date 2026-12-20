@@ -378,13 +378,18 @@ describe('Duo AI in CronoBridge (coda di pubblicazione)', (it) => {
       const cond = doc.querySelector('[name="forceCondition"]');
       cond.value = 'Ottime';
       cond.dispatchEvent(new Event('change', { bubbles: true }));
+      const italian = doc.querySelector('[name="forceItalian"]');
+      assert.equal(italian.checked, false);
+      italian.click();
       await new Promise((r) => setTimeout(r, 600));
       assert.equal(win.mock.store.duoAiOptions?.forceCondition, 'Ottime');
+      assert.equal(win.mock.store.duoAiOptions?.forceItalian, true);
       doc.querySelector('#duoAiStart').click();
       await new Promise((r) => setTimeout(r, 300));
       const startMsg = win.mock.sent.find((m) => m.type === 'cbAutoStart');
       assert.ok(startMsg, 'avvio chiesto al service worker');
       assert.equal(startMsg.options.forceCondition, 'Ottime');
+      assert.equal(startMsg.options.forceItalian, true);
       assert.ok(/al lavoro/.test(doc.querySelector('#duoAiStatus').textContent), doc.querySelector('#duoAiStatus').textContent);
       assert.ok(doc.querySelector('#duoAiStart').disabled, 'non si avvia due volte');
     } finally { frame.remove(); }
@@ -427,13 +432,14 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(book.title, 'Romanzo antico edizione 1890');
     assert.ok(book.description.toLowerCase().includes('volume antico senza codice isbn.'), book.description);
   }));
-  it('Duo AI: seleziona Italiano quando la lingua compare dopo i tredici zeri', () => withPage('?layout=input&lingua=tardi', async (win) => {
+  it('Duo AI: seleziona Italiano nel menu reale della lingua dopo i tredici zeri', () => withPage('?layout=input&lingua=tardi&menuLingua=vinted', async (win) => {
     win.start([item(1, { title: 'Romanzo antico edizione 1890' })], { isbn: '0000000000' });
     const s = await finished(win);
     assert.equal(s.done, 1, JSON.stringify(s.blocked));
     assert.equal(win.mock.clicks, 1, 'compilazione completata prima del primo invio');
     assert.equal(win.mock.published[0].isbn, '0000000000000');
     assert.equal(win.mock.published[0].language, 'Italiano');
+    assert.equal(win.mock.languageChanges, 1);
   }));
   it('Duo AI: conserva la lingua del libro già compilata dal catalogo', () => withPage('?lingua=catalogo', async (win) => {
     win.start([item(1, { title: 'Romanzo in francese', isbn: '9788804668237' })]);
@@ -442,7 +448,15 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(win.mock.published[0].isbn, '9788804668237');
     assert.equal(win.mock.published[0].language, 'Francese');
   }));
-  it('Duo AI: seleziona Italiano dopo il rifiuto esplicito per la lingua e riprova una sola volta', () => withPage('?lingua=errore', async (win) => {
+  it('Duo AI: forza Italiano anche quando la lingua è già selezionata e il libro ha un ISBN', () => withPage('?lingua=catalogo&menuLingua=vinted', async (win) => {
+    win.start([item(1, { title: 'Romanzo di esempio', isbn: '9788804668237' })], { forceItalian: true });
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.clicks, 1);
+    assert.equal(win.mock.published[0].isbn, '9788804668237');
+    assert.equal(win.mock.published[0].language, 'Italiano');
+  }));
+  it('Duo AI: seleziona Italiano dopo il rifiuto esplicito per la lingua e riprova una sola volta', () => withPage('?lingua=errore&menuLingua=vinted', async (win) => {
     win.start([item(1, { title: 'Romanzo antico edizione 1890' })]);
     const s = await finished(win);
     assert.equal(s.done, 1, JSON.stringify(s.blocked));

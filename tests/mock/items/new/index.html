@@ -110,6 +110,36 @@
     }
 
     function showBookLanguage(selected = '') {
+      if (query.get('menuLingua') === 'vinted') {
+        if ($('#language_book')) return;
+        const box = document.createElement('li');
+        box.innerHTML = '<div>Lingua</div><input id="language_book" placeholder="Seleziona una lingua" readonly>';
+        const trigger = box.querySelector('input');
+        trigger.value = selected;
+        trigger.addEventListener('click', () => {
+          const previous = box.querySelector('[role="group"]');
+          if (previous) { previous.remove(); return; }
+          const menu = document.createElement('div');
+          menu.setAttribute('role', 'group');
+          menu.setAttribute('aria-label', 'Lingua');
+          menu.innerHTML = '<input id="language_book-search-input" placeholder="Cerca una lingua">'
+            + '<ul style="max-height:56px; overflow:auto; margin:0">'
+            + ['Arabo', 'Basco', 'Francese', 'Inglese', 'Italiano', 'Polacco'].map((text, i) => {
+              const id = 'language_book-' + (6435 + i);
+              return `<li style="min-height:44px"><label for="${id}">${text}</label><input id="${id}" type="radio" name="language_book" value="${text}"></li>`;
+            }).join('') + '</ul>';
+          menu.addEventListener('change', event => {
+            if (event.target.name !== 'language_book') return;
+            trigger.value = event.target.value;
+            menu.remove();
+            $('#errors').replaceChildren();
+            window.mock.languageChanges = (window.mock.languageChanges || 0) + 1;
+          });
+          box.append(menu);
+        });
+        $('#details').append(box);
+        return;
+      }
       if ($('[data-testid="category-book-language-single-list-input"]')) return;
       const box = menu('category-book-language-single-list', 'Seleziona una lingua',
         () => ['Francese', 'Italiano', 'Polacco'].map(text => cell(text)).join(''));
@@ -202,7 +232,7 @@
           title: $('[name="title"]').value,
           description: $('[name="description"]').value,
           isbn: $('[name="isbn"]')?.value || '',
-          language: value('category-book-language-single-list'),
+          language: $('#language_book')?.value || value('category-book-language-single-list'),
           price: $('[name="price"]').value,
           condition: value('category-condition-single-list'),
           category: window.mock.category,

@@ -73,6 +73,7 @@
         ${field("ISBN", `<input name="isbn" value="${esc(o.isbn)}" inputmode="numeric" placeholder="${crono.isbn ? `Quello di CronoBridge: ${esc(crono.isbn)}` : "Per esempio 9788804668237"}" autocomplete="off">`,
           `Se l’annuncio è senza ISBN e lasci il campo vuoto, Duo AI usa ${core.NO_ISBN}. Se Vinted chiede la lingua del libro e il campo è vuoto, seleziona Italiano. <span data-isbn-note></span>`)}
         ${toggle("forceIsbn", o.forceIsbn, "Usa sempre l’ISBN che ho scritto", "Duo AI inserisce questo codice nei moduli con il campo ISBN. Vinted può usarlo per associare un libro del suo catalogo.")}
+        ${toggle("forceItalian", o.forceItalian, "Imposta sempre Italiano per i libri", "Vale per tutto il lotto, anche se Vinted ha già selezionato un’altra lingua. Si salva per i prossimi lotti.")}
       `, true)}
       ${skipGroup(o)}
       ${group("condition", "Condizione e marca", `
@@ -185,7 +186,7 @@
   function summaries(root, o, crono = {}) {
     const set = (id, text) => { const el = root.querySelector(`[data-sum="${id}"]`); if (el) el.textContent = text; };
     const cat = o.category || crono.category;
-    set("category", [cat ? cat.split(" > ").at(-1) : o.categoryAuto ? "automatica" : "solo se sicura", o.legacy ? "legacy" : "", o.forceIsbn ? "ISBN forzato" : o.isbn || crono.isbn ? "ISBN di riserva" : ""].filter(Boolean).join(" · "));
+    set("category", [cat ? cat.split(" > ").at(-1) : o.categoryAuto ? "automatica" : "solo se sicura", o.legacy ? "legacy" : "", o.forceIsbn ? "ISBN forzato" : o.isbn || crono.isbn ? "ISBN di riserva" : "", o.forceItalian ? "Italiano per i libri" : ""].filter(Boolean).join(" · "));
     const skip = (o.skipCategories || []).map(v => skipGroups().find(g => g.id === v)?.label || v.split(" > ").at(-1));
     set("skip", !skip.length ? "nessuna" : skip.length <= 2 ? skip.join(", ") : `${skip.length} categorie`);
     set("condition", [o.forceCondition || (o.defaultCondition ? `di riserva: ${o.defaultCondition}` : "senza condizione: salta"), o.brand ? `marca ${o.brand}` : ""].filter(Boolean).join(" · "));
