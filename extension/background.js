@@ -29,8 +29,8 @@ import { sellerSearchUrl, storeUrl } from '../app/js/import/ebay-seller.js';
 import { toDeleteFromData } from '../app/js/services/to-delete.js';
 import { vintedProfileUrl } from '../app/js/import/vinted-profile.js';
 import * as autopilot from '../cronobridge/autopilot-service.js';
-import { mergeQueue, queueSummary, EBAY_PHOTO, KEY_PREFIX, isClosed } from '../app/js/services/vinted-package.js';
-import { refreshVintedForBatch, duplicateQueueKeys } from '../app/js/services/vinted-batch.js';
+import { mergeQueue, queueSummary, EBAY_PHOTO } from '../app/js/services/vinted-package.js';
+import { duplicateQueueKeys } from '../app/js/services/vinted-batch.js';
 import { STORE_NAMES, putMany, notifyChange } from '../app/js/db/db.js';
 import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, sorterItemId, listingRowFromSorter, publishedLinks, firstVintedProfile } from '../app/js/services/wardrobe-link.js';
 import { fetchLatestRelease, normalizeRepo, compareVersions, CHECK_EVERY_MS } from '../app/js/services/update-check.js';
@@ -683,13 +683,13 @@ async function handle(msg, sender) {
     case 'cbQueue': return cbQueue();
     case 'cbQueueAdd': return cbQueueAdd(msg.items);
     case 'openTool': return openTool(msg.page);
-    case 'cbAutoState': return autoPreflightCtl
-      ? { ...(await autopilot.state()), running: true, preparing: true, reason: autoPreflightCtl.phase || 'Lettura del profilo Vinted' }
+    case 'cbAutoState': return autoStartCtl
+      ? { ...(await autopilot.state()), running: true, preparing: true }
       : autopilot.state();
     case 'cbAutoStart': return startCheckedAutopilot(msg);
     case 'cbAutoOptions': return autopilot.options(msg.options);
     case 'cbAutoStop':
-      if (autoPreflightCtl) autoPreflightCtl.stopped = true;
+      if (autoStartCtl) autoStartCtl.stopped = true;
       return autopilot.stop();
     case 'cbAutoRetry': return autopilot.retry();
     case 'bgRunNow': return startBackground({ manual: !!msg.manual });
@@ -741,58 +741,25 @@ async function cbQueueAdd(items) {
   return { added: r.added, updated: r.updated, kept: r.kept, ...queueSummary(r.queue) };
 }
 
-/**
- * Annunci della coda che Duo AI non deve pubblicare: DuoFind sa che sono già
- * su Vinted (doppio trovato o da controllare) o non più in vendita su eBay.
- * Lo stesso controllo dell'app, fatto qui perché il pilota può partire anche
- * da CronoBridge.
- */
-let autoPreflightCtl = null;
+// L'avvio usa solo l'archivio locale. La sincronizzazione aggiorna Vinted
+// a parte, su richiesta o alla scadenza programmata.
+let autoStartCtl = null;
 async function startCheckedAutopilot(msg) {
-  if (autoPreflightCtl) throw new Error('Duo AI sta già controllando il profilo Vinted.');
+  if (autoStartCtl) throw new Error('Duo AI si sta già avviando.');
   const ctl = { stopped: false };
-  autoPreflightCtl = ctl;
+  autoStartCtl = ctl;
   try {
     if ((await autopilot.state()).running) throw new Error('Duo AI sta già lavorando.');
-    const settings = await repo.loadSettings();
-    const readInventory = () => refreshVintedForBatch({
-      settings, ctl, maxAgeMs: 10 * 60000,
-      onProgress: (p) => { ctl.phase = p.phase; },
-      request: (type, payload) => {
-        if (type !== 'vintedProfilePage') throw new Error('Richiesta di controllo non prevista');
-        return vintedProfilePage(payload);
-      },
-    });
-    const compared = globalThis.navigator?.locks?.request
-      ? await navigator.locks.request('duofind-status-check', { ifAvailable: true }, async (lock) => {
-        if (!lock) throw new Error('Una lettura degli annunci è già in corso. Attendi che finisca prima di avviare Duo AI.');
-        return readInventory();
-      }) : await readInventory();
-    const { queue = [] } = await chrome.storage.local.get('queue');
+    const [{ queue = [] }, listings, matches, settings] = await Promise.all([
+      chrome.storage.local.get('queue'), repo.getAllListings(), repo.getAllMatches(), repo.loadSettings(),
+    ]);
     const exclude = [...new Set([...(Array.isArray(msg.exclude) ? msg.exclude : []),
-      ...await autopilotExclusions(), ...duplicateQueueKeys(queue, compared, settings)])];
-    if (ctl.stopped) throw new Error('Avvio interrotto durante il controllo Vinted.');
+      ...duplicateQueueKeys(queue, { listings, matches }, settings)])];
+    if (ctl.stopped) throw new Error('Avvio interrotto.');
     const run = await autopilot.start(msg.options, exclude, msg.onlyKeys, ctl);
     if (ctl.stopped) { await autopilot.stop(); throw new Error('Avvio interrotto.'); }
     return run;
-  } finally { autoPreflightCtl = null; }
-}
-
-async function autopilotExclusions() {
-  const [{ queue = [] }, listings, matches, settings] = await Promise.all([
-    chrome.storage.local.get('queue'), repo.getAllListings(), repo.getAllMatches(), repo.loadSettings(),
-  ]);
-  const byId = new Map(listings.map((l) => [l.id, l]));
-  const t = settings.thresholds;
-  const paired = new Set();
-  for (const m of matches) {
-    if (m.status === 'rejected' || !byId.has(m.aId) || !byId.has(m.bId)) continue;
-    if (m.status === 'confirmed' || m.score >= t.possible) { paired.add(m.aId); paired.add(m.bId); }
-  }
-  return (Array.isArray(queue) ? queue : [])
-    .filter((q) => q?.status === 'pending' && typeof q.key === 'string' && q.key.startsWith(KEY_PREFIX))
-    .map((q) => q.key)
-    .filter((key) => { const id = key.slice(KEY_PREFIX.length); return paired.has(id) || (byId.has(id) && isClosed(byId.get(id))); });
+  } finally { autoStartCtl = null; }
 }
 
 const TOOL_PAGES = new Set(['dashboard', 'sidecar', 'exporter', 'smistatore', 'archivio', 'settings', 'ebay-photo']);

@@ -36,13 +36,13 @@ Si usa con Chrome o Edge aggiornati. Non è un programma da eseguire facendo dop
 4. Apri DuoFind dalla sua icona e configura **Impostazioni › I tuoi profili** con i tuoi collegamenti eBay e Vinted. Accedi ai due siti nello stesso browser quando richiesto.
 5. In **Duo AI** scegli **Origine degli annunci › Scegli una categoria dal mio eBay**, la categoria (per esempio Libri e riviste) e la quantità. Per il primo controllo usa **Prova**, che compila senza pubblicare; **Pubblica** avvia invece la messa in vendita.
 
-Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli; la quantità scelta limita comunque preparazione e pubblicazioni (massimo 50 al giorno). Il pilota lavora solo le chiavi del lotto e controlla prima il profilo Vinted.
+Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli; la quantità scelta limita comunque preparazione e pubblicazioni (massimo 50 al giorno). Il pilota lavora solo sulle chiavi del lotto e confronta gli annunci Vinted già salvati. Puoi provare subito il modulo. Per acquisire gli annunci aggiunti su Vinted dopo l’ultimo giro, usa **Aggiorna** dalla Home.
 
 L’archivio si aggiorna ogni 24 ore circa quando il browser è aperto. Da **Impostazioni** puoi cambiare l’intervallo (1–24 ore) e il numero di schede eBay (1–30). Il pulsante **Aggiorna** avvia un giro a richiesta. Le scansioni complete e le verifiche eBay sovrappongono il caricamento delle pagine rispettando la pausa tra le aperture.
 
 Il permesso **debugger** è dichiarato perché Chrome non lo supporta come facoltativo. Il controllo completo resta spento per impostazione iniziale e si usa soltanto nella scheda del pilota, quando viene attivato dall’utente.
 
-**Collaudo 2.3.6.** Superati 279 test automatici su dati e moduli simulati, compresa la lettura di 4.000 articoli. Lo ZIP è stato avviato in un profilo Edge pulito. La pubblicazione su un account Vinted reale non fa parte di questo collaudo. [Dettagli della verifica](Verification/2.3.6.md)
+**Collaudo 2.3.7.** Superati 276 test automatici. In un profilo Edge di prova, Duo AI ha aperto il modulo simulato due volte senza rileggere il guardaroba. [Dettagli della verifica](Verification/2.3.7.md)
 
 Le istruzioni complete sono in `LEGGIMI.txt`, dentro lo zip (sorgente: [`tools/LEGGIMI-estensione.txt`](tools/LEGGIMI-estensione.txt)).
 

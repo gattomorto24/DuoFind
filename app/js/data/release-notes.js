@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.3.7",
+        "publishedAt":  null,
+        "notes":  "**Duo AI parte usando l’archivio Vinted già salvato.**\n\n- «Prova», «Salva bozze» e «Pubblica» aprono il modulo senza avviare una lettura del guardaroba. La preparazione dei lotti per categoria eBay e l’avvio da CronoBridge usano lo stesso archivio.\n- Il filtro dei duplicati usa i dati salvati, i titoli noti e la coda. Il guardaroba si aggiorna con il giro programmato o con «Aggiorna» dalla Home.\n- Una sincronizzazione Vinted parziale conserva l’ultima lettura completa e non segna come mancanti gli annunci che non ha visto."
+    },
+    {
         "version":  "2.3.6",
         "publishedAt":  null,
         "notes":  "**Aggiornamenti giornalieri e lettura eBay in più schede.**\n\n- L’archivio si aggiorna automaticamente ogni 24 ore per impostazione iniziale. DuoFind ricorda l’ultimo tentativo anche dopo il riavvio del browser. Da Impostazioni puoi scegliere un intervallo da 1 a 24 ore, oppure usare «Aggiorna» in qualsiasi momento.\n- Anche il controllo di nuove versioni su GitHub avviene ogni 24 ore. Puoi usare «Controlla ora» per anticiparlo.\n- La scansione di tutta una categoria e le verifiche di eBay usano fino a 30 schede in una finestra ridotta a icona. Le aperture sono distanziate e si fermano se il sito chiede di rallentare o mostra una verifica anti-robot. In Impostazioni puoi ridurre il numero di schede.\n- Per l’avvio immediatamente dopo la preparazione di un lotto, Duo AI può riusare l’ultima lettura completa dello stesso guardaroba Vinted. La preparazione di un nuovo lotto verifica di nuovo il guardaroba.\n- Duo AI pubblica un annuncio alla volta e rispetta il limite giornaliero impostato, fino a 50 annunci."

@@ -228,7 +228,12 @@ export async function readVintedProfile(who, { request = extensionRequest, sleep
     let fresh = 0;
     for (const it of parsed.items) if (!found.has(it.externalId)) { found.set(it.externalId, it); fresh++; }
     const last = !parsed.items.length || (totalPages !== null ? page >= totalPages : parsed.items.length < 20);
-    if (last) return finish(found, total, !strictCount || total === null || found.size >= total, { pages: page });
+    if (last) {
+      if (strictCount && total !== null && found.size < total) {
+        return finish(found, total, false, { pages: page, error: 'Il guardaroba Vinted è stato letto solo in parte' });
+      }
+      return finish(found, total, true, { pages: page });
+    }
     if (!fresh) return finish(found, total, false, { pages: page, error: 'Vinted ha ripetuto la stessa pagina dell\'elenco' });
     page++;
     if (!ahead.length) await sleep(delayMs);
@@ -260,7 +265,7 @@ const markedMissingBefore = (l) => {
  * Legge i profili configurati e aggiorna l'archivio.
  * @returns {Promise<{at: string, platforms: object, missing: object[], stops: object}>}
  */
-export async function syncProfiles({ settings, request = extensionRequest, sleep = sleepMs, onProgress = () => {}, ctl = {}, minDelayMs = 2000, platforms = ['ebay', 'vinted'], strictVinted = false } = {}) {
+export async function syncProfiles({ settings, request = extensionRequest, sleep = sleepMs, onProgress = () => {}, ctl = {}, minDelayMs = 2000, platforms = ['ebay', 'vinted'] } = {}) {
   const profiles = profilesOf(settings);
   const delay = (k) => Math.max(minDelayMs, (Number(settings?.statusCheck?.delaySec?.[k]) || (k === 'ebay' ? 3 : 4)) * 1000);
   const listings = await repo.getAllListings();
@@ -271,7 +276,6 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
     if (!platforms.includes(platform)) continue;
     const list = profiles[platform];
     if (!list.length || ctl.stopped) continue;
-    if (platform === 'vinted' && !strictVinted) await repo.setMeta('lastVintedBatchRead', null);
     const res = { profiles: [], found: 0, total: 0, added: 0, updated: 0, complete: true, missing: 0 };
     const found = new Map();
     const labels = [];
@@ -281,7 +285,7 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
       const read = platform === 'ebay' ? readEbayProfile : readVintedProfile;
       const r = await read(who, {
         request, sleep, delayMs: delay(platform), onProgress: (t) => onProgress({ phase: t }), ctl,
-        strictCount: platform === 'vinted' && strictVinted, parallel: parallelPages(settings, platform),
+        strictCount: platform === 'vinted', parallel: parallelPages(settings, platform),
       });
       res.profiles.push({ label, found: r.items.length, total: r.total, complete: r.complete, pages: r.pages, error: r.error || null });
       if (r.error) report.stops[platform] = [report.stops[platform], `${label}: ${r.error}`].filter(Boolean).join(' · ');

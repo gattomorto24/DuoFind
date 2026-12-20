@@ -68,7 +68,7 @@ export async function openAutopilot(ctx) {
   let check = null;
   const m = openModal(`${modalHead(`${ICONS.sparkle} Duo AI · Pilota automatico`)}
     <div class="modal-body pkg">
-      <p class="pkg-lead">Scegli da quale categoria del tuo eBay prendere gli articoli e quanti prepararne. Controllo prima Vinted, poi compilo e (se scegli Pubblica) pubblico soltanto quel lotto.</p>
+      <p class="pkg-lead">Scegli da quale categoria del tuo eBay prendere gli articoli e quanti prepararne. Uso gli annunci Vinted già salvati per evitare duplicati. Compilo soltanto il lotto scelto. Per aggiornare l’archivio, usa «Aggiorna» nella Home.</p>
       <div id="duoai-form"></div>
       <p class="tiny" id="ap-progress" role="status" aria-live="polite"></p>
       <p class="tiny muted">Salto gli annunci senza foto, descrizione, prezzo o condizione, e gli alcolici (su Vinted non hanno una categoria). Mi fermo davanti a una verifica anti-robot, se non sei collegato o se non capisco se un annuncio è stato pubblicato.</p>
@@ -96,7 +96,7 @@ export async function openAutopilot(ctx) {
   go.addEventListener('click', () => {
     go.disabled = true;
     starting = true;
-    label.textContent = 'Controllo il profilo Vinted…';
+    label.textContent = 'Avvio Duo AI…';
     const options = form.read();
     localStorage.removeItem(OPTIONS_KEY);
     guard(async () => {
@@ -122,10 +122,10 @@ export async function openAutopilot(ctx) {
           await loadState();
         }
         if (ctl.stopped || !m.isConnected) return;
-        progress({ phase: 'Ricontrollo il profilo Vinted prima di avviare il lotto…' });
+        progress({ phase: 'Apro il modulo Vinted…' });
         const currentQueue = await request('cbQueue', {}, 8000);
         const exclude = excludedKeys(currentQueue.keys, state.byId, state.view);
-        await request('cbAutoStart', { options, exclude, onlyKeys }, 1800000);
+        await request('cbAutoStart', { options, exclude, onlyKeys }, 30000);
         starting = false;
         closeModal();
         toast(`Duo AI è partito${exclude.length ? `: ${fmtNum(exclude.length)} già su Vinted o non più in vendita li lascio stare` : ''}`, 'ok', 6000);
@@ -139,7 +139,7 @@ export async function openAutopilot(ctx) {
 }
 
 function statusHtml(s) {
-  if (s.preparing) return `<section class="panel ap-status"><p><b>Controllo Vinted prima di partire</b>: ${esc(s.reason)}</p><button class="btn sm" data-ap="stop">Ferma</button></section>`;
+  if (s.preparing) return `<section class="panel ap-status"><p><b>Avvio Duo AI…</b></p><button class="btn sm" data-ap="stop">Ferma</button></section>`;
   const failed = s.failed || [];
   if (!s.runId && !failed.length) return '';
   const head = s.running

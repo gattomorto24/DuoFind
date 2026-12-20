@@ -1,7 +1,7 @@
-// Lettura Vinted completa, confronto e scansione eBay per categoria.
+// Confronto con l’archivio Vinted e scansione eBay per categoria.
 // Un lotto parziale non rende mancanti gli altri annunci del venditore.
 import * as repo from '../db/repo.js';
-import { profilesOf, syncProfiles, readEbayProfile } from './profile-sync.js';
+import { profilesOf, readEbayProfile } from './profile-sync.js';
 import { buildRecord } from '../import/records.js';
 import { matchInWorker, slim } from './analysis.js';
 import { packageCandidates, KEY_PREFIX, isClosed, needsEnrichment, queueItemFromListing } from './vinted-package.js';
@@ -41,35 +41,6 @@ export async function compareForBatch(settings, { match = matchInWorker } = {}) 
   return { listings, matches: result.matches };
 }
 
-/** Non si prepara/pubblica se il guardaroba non è stato letto per intero. */
-export async function refreshVintedForBatch({ settings, request, sleep, onProgress = () => {}, ctl = {}, match, maxAgeMs = 0 } = {}) {
-  const profiles = profilesOf(settings);
-  if (!profiles.vinted.length || profiles.errors.some((p) => p.platform === 'vinted')) {
-    throw new Error('Indica il tuo profilo Vinted nelle Impostazioni di DuoFind prima di preparare il lotto.');
-  }
-  checkStopped(ctl);
-  const profileKey = JSON.stringify(profiles.vinted.map(({ memberId, domain }) => `${domain}/${memberId}`).sort());
-  if (maxAgeMs > 0) {
-    const saved = await repo.getMeta('lastVintedBatchRead');
-    const elapsed = Date.now() - Date.parse(saved?.at);
-    if (saved?.profileKey === profileKey && elapsed >= 0 && elapsed < maxAgeMs) {
-      onProgress({ phase: 'Uso la lettura completa di Vinted appena terminata' });
-      return compareForBatch(settings, { match });
-    }
-  }
-  await repo.setMeta('lastVintedBatchRead', null);
-  onProgress({ phase: 'Leggo prima tutti gli annunci del profilo Vinted' });
-  const report = await syncProfiles({ settings, request, sleep, onProgress, ctl, platforms: ['vinted'], strictVinted: true });
-  checkStopped(ctl);
-  if (!report.platforms.vinted?.complete || report.stops.vinted) {
-    throw new Error(`Lettura Vinted incompleta: ${report.stops.vinted || 'non sono arrivati tutti gli annunci'}. Il lotto non viene preparato per evitare duplicati.`);
-  }
-  const compared = await compareForBatch(settings, { match });
-  checkStopped(ctl);
-  await repo.setMeta('lastVintedBatchRead', { at: new Date().toISOString(), profileKey, found: report.platforms.vinted.found });
-  return { ...compared, report };
-}
-
 async function importBatchPage(items, category) {
   const old = new Map((await repo.getAllListings()).map((l) => [l.id, l]));
   const records = items.map((it) => {
@@ -103,9 +74,14 @@ export async function collectVintedBatch({
   limit = Number(limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('Scegli da 1 a 50 annunci per lotto.');
   if (category.id && !/^\d{1,10}$/.test(category.id)) throw new Error('ID della categoria eBay non valido.');
-  let compared = await refreshVintedForBatch({ settings, request, sleep, onProgress, ctl, match });
-  const eligible = (allowed) => batchCandidates(compared.listings, { ...compared, settings, inQueue, ids: allowed });
-  if (ids) return { picked: eligible(ids).slice(0, limit), scanned: ids.length, inventory: compared.report?.platforms?.vinted?.found || 0 };
+  checkStopped(ctl);
+  const eligible = (compared, allowed) => batchCandidates(compared.listings, { ...compared, settings, inQueue, ids: allowed }).slice(0, limit);
+  if (ids) {
+    onProgress({ phase: 'Confronto con gli annunci Vinted salvati' });
+    const compared = await compareForBatch(settings, { match });
+    checkStopped(ctl);
+    return { picked: eligible(compared, ids), scanned: ids.length };
+  }
   const profiles = profilesOf(settings);
   if (!profiles.ebay.length || profiles.errors.some((p) => p.platform === 'ebay')) throw new Error('Indica il tuo profilo eBay nelle Impostazioni di DuoFind.');
   const scanned = new Set();
@@ -119,8 +95,8 @@ export async function collectVintedBatch({
         checkStopped(ctl);
         await importBatchPage(items, category);
         for (const it of items) scanned.add(`ebay:${it.externalId}`);
-        compared = await compareForBatch(settings, { match });
-        picked = eligible([...scanned]).slice(0, limit);
+        const compared = await compareForBatch(settings, { match });
+        picked = eligible(compared, [...scanned]);
         onProgress({ phase: `Letti ${scanned.size} annunci eBay · ${picked.length} nuovi per il lotto di ${limit}` });
         return picked.length < limit;
       },
@@ -136,8 +112,8 @@ export async function collectVintedBatch({
   if (scanAll) {
     checkStopped(ctl);
     onProgress({ phase: `Confronto ${scanned.size} annunci della categoria eBay con l’elenco Vinted` });
-    compared = await compareForBatch(settings, { match });
-    picked = eligible([...scanned]).slice(0, limit);
+    const compared = await compareForBatch(settings, { match });
+    picked = eligible(compared, [...scanned]);
   }
   return { picked, scanned: scanned.size };
 }

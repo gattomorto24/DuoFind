@@ -57,7 +57,7 @@
           ${field("Categoria di partenza su eBay", select("sourceCategory", [...ctx.sourceCategories.map(c => [c.id, c.label]), ["custom", "Altra categoria eBay (ID)"]], ctx.source?.categoryId ?? "267"))}
           <div data-source-custom hidden>${field("ID categoria eBay", '<input name="sourceCategoryId" inputmode="numeric" maxlength="10" placeholder="ID numerico della categoria eBay">')}</div>
           ${field("Quanto scansionare su eBay", select("sourceScan", [["batch", "Fermati quando trovi abbastanza annunci da pubblicare"], ["all", "Leggi tutta la categoria, poi prepara il lotto"]], ctx.source?.scanAll ? "all" : "batch"))}
-          <small class="duoai-note">Prima controllo Vinted. Poi prendo soltanto articoli della categoria eBay scelta, compresi quelli già in coda ancora da pubblicare. «Quanti annunci» limita il lotto e le pubblicazioni: per esempio 50 libri. Con «Tutta la categoria» leggo anche 4.000 articoli, ma pubblico fino al limite scelto.</small>
+          <small class="duoai-note">Uso l’archivio Vinted già salvato e prendo soltanto articoli della categoria eBay scelta, compresi quelli già in coda ancora da pubblicare. «Quanti annunci» limita il lotto e le pubblicazioni: per esempio 50 libri. Con «Tutta la categoria» leggo anche 4.000 articoli, ma pubblico fino al limite scelto.</small>
         </div>
         <small class="duoai-note" data-source-queue hidden>Uso la coda esistente${ctx.source?.scoped ? ', limitata al lotto appena preparato' : ', che può contenere categorie diverse'}. Per scegliere soltanto i libri seleziona l’origine eBay qui sopra.</small>
       </section>` : ""}

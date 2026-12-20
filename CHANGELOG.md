@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.3.7
+
+**Duo AI parte usando l’archivio Vinted già salvato.**
+
+- «Prova», «Salva bozze» e «Pubblica» aprono il modulo senza avviare una lettura del guardaroba. La preparazione dei lotti per categoria eBay e l’avvio da CronoBridge usano lo stesso archivio.
+- Il filtro dei duplicati usa i dati salvati, i titoli noti e la coda. Il guardaroba si aggiorna con il giro programmato o con «Aggiorna» dalla Home.
+- Una sincronizzazione Vinted parziale conserva l’ultima lettura completa e non segna come mancanti gli annunci che non ha visto.
+
 ## 2.3.6
 
 **Aggiornamenti giornalieri e lettura eBay in più schede.**

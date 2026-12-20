@@ -1,6 +1,6 @@
 import { describe, assert } from '../lib/harness.js';
-import { collectVintedBatch, batchCandidates, duplicateQueueKeys, prepareVintedBatch, refreshVintedForBatch } from '../../app/js/services/vinted-batch.js';
-import { readEbayProfile } from '../../app/js/services/profile-sync.js';
+import { collectVintedBatch, batchCandidates, duplicateQueueKeys, prepareVintedBatch } from '../../app/js/services/vinted-batch.js';
+import { readEbayProfile, syncProfiles } from '../../app/js/services/profile-sync.js';
 import { startStatusCheck } from '../../app/js/services/status-check.js';
 import { queueItemFromListing } from '../../app/js/services/vinted-package.js';
 import { sellerSearchUrl } from '../../app/js/import/ebay-seller.js';
@@ -47,7 +47,6 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
       let result = {};
       if (type === 'cbAutoOptions') result = { options: { mode: 'check', limit: 1 }, crono: {}, catalog: [] };
       else if (type === 'cbQueue') result = { keys: { ...keys } };
-      else if (type === 'vintedProfilePage') result = wardrobe([]);
       else if (type === 'sellerPage') result = { status: 200, html: ebaySellerPage([{ id: eId(10), title: 'Romanzo per il test della finestra' }]) };
       else if (type === 'checkListing') result = { state: 'active', data: { description: 'Un romanzo inventato per un test.', isbn: '9788804668237' } };
       else if (type === 'cbQueueAdd') { p.items.forEach((i) => { keys[i.key] = 'pending'; }); result = { added: p.items.length, updated: 0, kept: 0 }; }
@@ -66,7 +65,7 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
       assert.equal(start.options.mode, 'check', 'la prova non diventa pubblicazione');
       assert.deepEqual(start.onlyKeys, [`duofind:ebay:${eId(10)}`]);
       assert.equal(requests.find((r) => r.type === 'sellerPage').categoryId, '267');
-      assert.ok(requests.findIndex((r) => r.type === 'vintedProfilePage') < requests.findIndex((r) => r.type === 'sellerPage'));
+      assert.ok(!requests.some((r) => r.type === 'vintedProfilePage'), 'Prova parte senza rilettura Vinted');
     } finally {
       window.removeEventListener('message', handler); state.extension = previousExtension; modalRoot.remove();
       document.body.classList.remove('modal-open');
@@ -80,7 +79,6 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     const request = async (type, p = {}) => {
       asked.push({ type, page: p.page, categoryId: p.categoryId });
       if (type === 'cbQueue') return { keys: { ...queued }, pending: 3, failedKeys: [`duofind:ebay:${eId(2)}`] };
-      if (type === 'vintedProfilePage') return wardrobe([]);
       if (type === 'sellerPage') {
         const offset = (p.page - 1) * 240;
         const count = Math.min(240, 4000 - offset);
@@ -124,20 +122,21 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     assert.equal(pages.length, 1);
     assert.equal(pages[0].categoryId, '267');
   });
-  it('legge 600 libri Vinted prima di eBay; prepara 50 nuovi e il giorno dopo riprende', async () => {
+  it('riusa 600 libri Vinted già salvati, prepara 50 nuovi e riprende al lotto successivo', async () => {
     await fresh();
     const calls = [];
     const existing = Array.from({ length: 600 }, (_, i) => `Libro storico catalogo ${i + 1}`);
     const source = [...existing, ...Array.from({ length: 60 }, (_, i) => `Opera inedita diversa ${i + 1}`)];
     const request = async (type, p) => {
       calls.push({ type, page: p.page, categoryId: p.categoryId });
-      if (type === 'vintedProfilePage') {
-        const offset = (p.page - 1) * 20;
-        return wardrobe(existing.slice(offset, offset + 20).map((t, i) => vItem(offset + i, t.toUpperCase().replace(/ /g, ' - '))), 600, p.page);
-      }
+      assert.equal(type, 'sellerPage');
       const offset = (p.page - 1) * 240;
       return { status: 200, html: ebaySellerPage(source.slice(offset, offset + 240).map((title, i) => ({ id: eId(offset + i), title })), { total: source.length, next: offset + 240 < source.length }) };
     };
+    await repo.upsertListings(existing.map((title, i) => ({
+      id: 'vinted:' + (7000000 + i), externalId: String(7000000 + i), platform: 'vinted',
+      title: title.toUpperCase().replace(/ /g, ' - '),
+    })));
     const inQueue = new Set(Array.from({ length: 5 }, (_, i) => `duofind:ebay:${eId(600 + i)}`));
     // Un altro annuncio non letto nel lotto deve restare attivo.
     await repo.upsertListings([E(9999, { availability: { state: 'active' } })]);
@@ -146,8 +145,7 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     const first = await run();
     assert.equal(first.picked.length, 50);
     assert.equal(first.picked[0].externalId, eId(605));
-    assert.ok(calls.slice(0, 30).every((c) => c.type === 'vintedProfilePage'));
-    assert.equal(calls[30].type, 'sellerPage');
+    assert.equal(calls[0].type, 'sellerPage');
     assert.ok(calls.filter((c) => c.type === 'sellerPage').every((c) => c.categoryId === '267'));
     assert.equal((await repo.getListing(E(9999).id)).availability.state, 'active');
     assert.equal(await repo.getMeta('lastProfileSync'), null);
@@ -155,50 +153,26 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     const second = await run();
     assert.equal(second.picked.length, 5);
     assert.ok(second.picked.every((l) => !first.picked.some((a) => a.id === l.id)));
+    assert.ok(calls.every((c) => c.type === 'sellerPage'), 'nessuna lettura Vinted fra lotti');
     assert.ok((await repo.getListing(first.picked[0].id)).category.includes('Libri'));
   });
-  it('riusa un guardaroba completo recente solo per lo stesso profilo', async () => {
+  it('aggiornamento separato: fallimento o profilo parziale non rende mancanti gli annunci salvati', async () => {
     await fresh();
-    let reads = 0;
-    const options = {
-      settings: settings(), sleep: noSleep, match: noMatch,
-      request: async () => { reads++; return wardrobe([vItem(4, 'Libro prova')]); },
-    };
-    await refreshVintedForBatch(options);
-    await refreshVintedForBatch({ ...options, maxAgeMs: 60000 });
-    assert.equal(reads, 1);
-    const other = mergeSettings({ profiles: { vinted: 'https://www.vinted.it/member/7000099' } });
-    await refreshVintedForBatch({ ...options, settings: other, maxAgeMs: 60000 });
-    assert.equal(reads, 2);
-    await refreshVintedForBatch({ ...options, settings: other });
-    assert.equal(reads, 3);
+    await repo.upsertListings([{ id: 'vinted:7000099', externalId: '7000099', platform: 'vinted',
+      url: 'https://www.vinted.it/items/7000099', title: 'Libro già salvato' }]);
+    const old = '2026-12-01T10:00:00.000Z';
+    await repo.setMeta('lastCompleteRead', { vinted: old });
+    const partial = wardrobe(Array.from({ length: 9 }, (_, i) => vItem(i, 'Volume ' + i)), 10);
+    const options = { settings: settings(), sleep: noSleep, platforms: ['vinted'] };
+    const missing = await syncProfiles({ ...options, request: async () => ({ status: 200, json: { error: 'sessione scaduta' } }) });
+    assert.ok(/senza elenco/.test(missing.stops.vinted));
+    const read = await syncProfiles({ ...options, request: async (type) => { assert.equal(type, 'vintedProfilePage'); return partial; } });
+    assert.equal(read.platforms.vinted.complete, false);
+    assert.ok(/letto solo in parte/.test(read.stops.vinted));
+    assert.equal(read.missing.length, 0);
+    assert.deepEqual(await repo.getMeta('lastCompleteRead'), { vinted: old });
   });
 
-  it('Vinted incompleto: non legge eBay e non prepara il lotto', async () => {
-    await fresh();
-    const calls = [];
-    await assert.rejects(collectVintedBatch({
-      settings: settings(), sleep: noSleep, match: noMatch,
-      request: async (type) => { calls.push(type); return wardrobe([vItem(1, 'Un libro')], 600); },
-    }), /Vinted incompleta/);
-    assert.ok(calls.every((c) => c === 'vintedProfilePage'));
-  });
-  it('risposta Vinted priva di elenco: non la considera un guardaroba vuoto', async () => {
-    await fresh();
-    await assert.rejects(collectVintedBatch({
-      settings: settings(), sleep: noSleep, match: noMatch,
-      request: async (type) => { assert.equal(type, 'vintedProfilePage'); return { status: 200, json: { error: 'sessione scaduta' } }; },
-    }), /senza elenco/);
-  });
-  it('anche il 90% del guardaroba è insufficiente per avviare un lotto', async () => {
-    await fresh();
-    const response = wardrobe(Array.from({ length: 9 }, (_, i) => vItem(i, `Volume ${i}`)), 10);
-    response.json.pagination.total_pages = 1;
-    await assert.rejects(collectVintedBatch({
-      settings: settings(), sleep: noSleep, match: noMatch,
-      request: async (type) => { assert.equal(type, 'vintedProfilePage'); return response; },
-    }), /Vinted incompleta/);
-  });
   it('la selezione manuale conserva i filtri di duplicati, dubbi, coda e annunci chiusi', () => {
     const listings = [E(1), E(2), E(3), E(4), E(5, { availability: { state: 'sold' } }), E(6),
       { platform: 'vinted', id: 'vinted:1', title: 'TITOLO-DI-PROVA-1' }];
@@ -210,12 +184,13 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     const q = listings.filter((l) => l.platform === 'ebay').map((l) => ({ key: `duofind:${l.id}`, title: l.title, status: 'pending' }));
     assert.includes(duplicateQueueKeys(q, { listings, matches: opts.matches }, settings()), `duofind:${E(1).id}`);
   });
-  it('annullamento: nessun passaggio alla scansione eBay', async () => {
+  it('annullamento durante il confronto della selezione salvata', async () => {
     await fresh();
     const ctl = { stopped: false };
     await assert.rejects(collectVintedBatch({
-      settings: settings(), sleep: noSleep, ctl,
-      request: async (type) => { assert.equal(type, 'vintedProfilePage'); ctl.stopped = true; return wardrobe([]); },
+      settings: settings(), sleep: noSleep, ctl, ids: [E(1).id],
+      match: async () => { ctl.stopped = true; return noMatch(); },
+      request: async (type) => { throw new Error('Richiesta inattesa: ' + type); },
     }), /interrotta/);
   });
   it('ISBN mancante: dieci zeri solo per i libri; ISBN reale prima del segnaposto', () => {

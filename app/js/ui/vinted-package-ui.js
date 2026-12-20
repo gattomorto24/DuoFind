@@ -46,7 +46,7 @@ export async function openVintedPackage({ ids = null } = {}) {
   let check = null;
   const m = openModal(`${modalHead(`${ICONS.send} Prepara per Vinted`)}
     <div class="modal-body pkg">
-      <p class="pkg-lead">Prima controllo tutto il profilo Vinted, poi cerco annunci eBay ancora da pubblicare${chosen ? ` fra i ${fmtNum(chosen.length)} selezionati` : ' nella categoria scelta'}.</p>
+      <p class="pkg-lead">Uso gli annunci Vinted già salvati e cerco annunci eBay ancora da pubblicare${chosen ? ` fra i ${fmtNum(chosen.length)} selezionati` : ' nella categoria scelta'}.</p>
       ${chosen ? '' : `<label>Categoria di partenza su eBay
         <select id="pkg-category">${SOURCE_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join('')}<option value="custom">Altra categoria eBay (ID)</option></select>
       </label>
@@ -142,7 +142,7 @@ async function prepare(picked, { wantZip, m, ctl, setCheck }) {
       <p>In coda da pubblicare: <b>${fmtNum(pending)}</b></p>
       ${noDesc || noPhoto ? `<p class="tiny muted">${[noDesc ? `${fmtNum(noDesc)} senza descrizione (la cerco su eBay quando compilo)` : '', noPhoto ? `${fmtNum(noPhoto)} senza foto` : ''].filter(Boolean).join(' · ')}</p>` : ''}
       ${zipNote ? `<p class="tiny muted">${esc(zipNote)}</p>` : ''}
-      <p class="tiny muted">Puoi compilare e pubblicare a mano, oppure avviare Duo AI su questo lotto. Il pilota si ferma al numero scelto e controlla di nuovo Vinted prima di partire.</p>
+      <p class="tiny muted">Puoi compilare e pubblicare a mano, oppure avviare Duo AI su questo lotto. Il pilota usa l’archivio già salvato e si ferma al numero scelto.</p>
     </div>
     <div class="modal-foot"><button class="btn" id="pkg-queue">${ICONS.list}Vedi la coda</button><button class="btn" id="pkg-publish">${ICONS.send}Pubblica a mano</button><button class="btn primary" id="pkg-auto">${ICONS.sparkle}Duo AI · Pilota automatico</button></div>`;
   m.querySelector('#pkg-queue').addEventListener('click', () => { closeModal(); openQueue(); });

@@ -118,15 +118,14 @@ Vinted aperta dal pilota.
 LOTTO SEPARATO (DISPONIBILE DALLA 2.3.4)
 
 In "Pubblica su Vinted", premi "Prepara da eBay per categoria".
-Scegli per esempio "Libri e riviste" e 50 annunci. DuoFind legge prima
-tutto il profilo Vinted, poi le pagine eBay della categoria scelta.
-Gli annunci gia presenti o dubbi e quelli gia in coda/pubblicati sono
-esclusi. Il limite conta gli articoli nuovi, non quelli gia su Vinted.
-Se Vinted non restituisce tutto il guardaroba, il lotto si ferma.
+Scegli per esempio "Libri e riviste" e 50 annunci. DuoFind legge
+le pagine eBay della categoria scelta e le confronta con gli annunci
+Vinted gia salvati. Esclude i duplicati noti, gli articoli dubbi, in coda
+o gia pubblicati. Il limite conta gli articoli nuovi.
 
-Con 600 articoli Vinted sono necessarie almeno 30 pagine: la lettura puo
-richiedere qualche minuto. Lascia aperta la finestra durante il controllo.
-Poi puoi scegliere "Duo AI" e la modalita "Prova" o "Pubblica".
+Puoi scegliere "Duo AI" e la modalita "Prova" o "Pubblica" senza
+rileggere il guardaroba. Se vuoi acquisire gli annunci Vinted pubblicati
+dopo l'ultimo aggiornamento, usa "Aggiorna" nella Home.
 La prova compila senza mettere in vendita. Il pilota lanciato dal lotto
 lavora solo quel lotto. Il limite massimo resta 50 annunci al giorno.
 
@@ -134,18 +133,18 @@ Per i libri senza ISBN si usa 0000000000; se nell'annuncio c'e un ISBN,
 quello ha la precedenza. Se Vinted rifiuta il segnaposto o richiede altri
 dati, il programma riporta l'errore e lascia l'articolo da completare.
 
-Per continuare un altro giorno, ripeti la preparazione: Vinted viene
-riletto e gli annunci gia lavorati non vengono riproposti.
+Per continuare un altro giorno, ripeti la preparazione. DuoFind usa
+l'archivio e la coda per escludere gli annunci gia lavorati.
 Su un altro PC i dati del browser non viaggiano nella sola cartella del
-programma: configura gli stessi profili. La nuova lettura di Vinted
-riconosce gli annunci gia presenti anche se la coda locale e vuota.
+programma: configura gli stessi profili e usa "Aggiorna" per importare
+gli annunci gia presenti quando vuoi allineare l'archivio.
 
 CONFIGURAZIONE DEI PROFILI
 
-STATO DEL COLLAUDO 2.3.6
-279 test automatici superati su dati e moduli simulati, compresa la lettura
-di 4.000 articoli. ZIP avviato in un profilo Edge pulito. La pubblicazione
-su un account Vinted reale non fa parte del collaudo.
+STATO DEL COLLAUDO 2.3.7
+276 test automatici superati. In Edge, due avvii di Prova hanno aperto il
+modulo simulato senza rileggere il guardaroba. La pubblicazione su un
+account reale non fa parte del collaudo.
 
 DuoFind chiede il link del tuo profilo eBay (es. https://www.ebay.it/usr/
 tuonome oppure il negozio https://www.ebay.it/str/tuonegozio) e del tuo
