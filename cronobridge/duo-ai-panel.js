@@ -73,6 +73,8 @@
     button.textContent = "Avvio Duo AI…";
     try {
       const options = form.read();
+      const descriptionError = globalThis.CronoBridgeAutopilotCore.descriptionError(options);
+      if (descriptionError) throw new Error(descriptionError);
       await send("cbAutoOptions", { options });
       await send("cbAutoStart", { options, exclude: [] });
     } catch (error) {
@@ -96,7 +98,7 @@
       const price = core.priceFor(item, options);
       const isbn = core.isbnFor(item, options, fixed.isbn);
       const book = /\blibr[io]\b/i.test((category || []).join(" "));
-      let skip = core.skipByOptions(item, options) || item.autoError || "";
+      let skip = core.skipByOptions(item, options, fixed.category || []) || item.autoError || "";
       if (!skip && !category && options.categoryAuto === false) skip = "Categoria non sicura (lo hai impostato tu)";
       if (!skip && !category && core.isAlcohol(item.title || "")) skip = "Alcolici: su Vinted non c'è una categoria";
       if (!skip && !condition) skip = "Condizione sconosciuta";

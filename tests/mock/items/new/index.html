@@ -213,6 +213,10 @@
         onMessage: { addListener() {} },
         async sendMessage(msg) {
           if (msg.type === 'CB_AUTO_HELLO') return { owner: true };
+          if (msg.type === 'REFRESH_EBAY_DESCRIPTION') {
+            window.mock.descriptionRequests = (window.mock.descriptionRequests || 0) + 1;
+            return { ok: false };
+          }
           if (msg.type === 'FETCH_IMAGE') {
             const bytes = Uint8Array.from(atob(PNG), (c) => c.charCodeAt(0));
             // Foto diverse fra loro, se no CronoBridge le considera doppie.

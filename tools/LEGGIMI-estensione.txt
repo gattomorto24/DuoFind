@@ -129,6 +129,12 @@ dopo l'ultimo aggiornamento, usa "Aggiorna" nella Home.
 La prova compila senza mettere in vendita. Il pilota lanciato dal lotto
 lavora solo quel lotto. Il limite massimo resta 50 annunci al giorno.
 
+In Duo AI > Descrizione e foto > Descrizione su Vinted puoi scegliere
+"Sostituisci la descrizione con questa" e scrivere il testo del giro.
+Si conservano le maiuscole e gli a capo. La descrizione eBay resta
+nell'archivio. Se la categoria automatica di un libro non si trova nel
+modulo, Duo AI prova Narrativa nel ramo Libri.
+
 Per i libri senza ISBN si usa 0000000000; se nell'annuncio c'e un ISBN,
 quello ha la precedenza. Se Vinted rifiuta il segnaposto o richiede altri
 dati, il programma riporta l'errore e lascia l'articolo da completare.

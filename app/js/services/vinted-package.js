@@ -67,6 +67,7 @@ export function queueItemFromListing(l, now = new Date().toISOString()) {
     priceMode: 'original',
     sourceCondition: l.condition || '',
     sourceCategory: l.category || '',
+    ...(l.ebayCategoryIds?.includes('267') ? { bookSource: true } : {}),
     isbn: l.isbn || '',
     brand: l.brand || '',
     size: l.size || '',

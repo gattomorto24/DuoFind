@@ -93,7 +93,17 @@
       `)}
       ${group("text", "Descrizione e foto", `
         ${field("Maiuscole in titolo e descrizione", select("textCase", [["cronobridge", "Come CronoBridge: minuscolo, tranne la prima lettera"], ["keep", "Come sono scritte (sistema solo i testi TUTTI MAIUSCOLI)"]], o.textCase), "«Come sono scritte» lascia nomi e marche con la maiuscola: «Il nome della rosa di Umberto Eco».")}
-        ${field("Testo in fondo a ogni descrizione", `<textarea name="descriptionSuffix" rows="3" maxlength="500" placeholder="Per esempio: Spedisco entro 24 ore. Guarda gli altri miei annunci!">${esc(o.descriptionSuffix)}</textarea>`, "Se la descrizione è troppo lunga per Vinted, si accorcia lei, mai questo testo.")}
+        ${field("Descrizione su Vinted", select("descriptionMode", [
+          ["original", "Usa la descrizione dell’annuncio"],
+          ["append", "Aggiungi un testo in fondo"],
+          ["replace", "Sostituisci la descrizione con questa"]
+        ], o.descriptionMode))}
+        <div data-description-mode="append">
+          ${field("Testo in fondo a ogni descrizione", `<textarea name="descriptionSuffix" rows="3" maxlength="500">${esc(o.descriptionSuffix)}</textarea>`)}
+        </div>
+        <div data-description-mode="replace">
+          ${field("Descrizione personalizzata", `<textarea name="descriptionReplacement" rows="5" maxlength="2000">${esc(o.descriptionReplacement)}</textarea>`, "Userò questo testo per ogni annuncio del giro, rispettando maiuscole e a capo.")}
+        </div>
         <div class="duoai-row">
           ${field("Foto da caricare", select("maxPhotos", core.PHOTO_MAX.map(n => [n, `fino a ${n}`]), o.maxPhotos))}
           ${field("Foto almeno", select("minPhotos", core.PHOTO_MIN.map(n => [n, n === 1 ? "1 (sempre)" : `${n}, se no salta`]), o.minPhotos))}
@@ -179,7 +189,8 @@
     set("skip", !skip.length ? "nessuna" : skip.length <= 2 ? skip.join(", ") : `${skip.length} categorie`);
     set("condition", [o.forceCondition || (o.defaultCondition ? `di riserva: ${o.defaultCondition}` : "senza condizione: salta"), o.brand ? `marca ${o.brand}` : ""].filter(Boolean).join(" · "));
     set("price", [o.priceRule === "queue" ? "come in coda" : o.priceRule === "original" ? "eBay" : `eBay ${o.pricePercent >= 0 ? "+" : "−"}${Math.abs(o.pricePercent)}%`, o.minPrice ? `minimo ${euro(o.minPrice)}` : ""].filter(Boolean).join(" · "));
-    set("text", [o.descriptionSuffix ? "testo in fondo" : "", `fino a ${o.maxPhotos} foto`].filter(Boolean).join(" · "));
+    root.querySelectorAll("[data-description-mode]").forEach(el => { el.hidden = el.dataset.descriptionMode !== o.descriptionMode; });
+    set("text", [o.descriptionMode === "replace" ? "descrizione personalizzata" : o.descriptionMode === "append" ? "testo in fondo" : "", `fino a ${o.maxPhotos} foto`].filter(Boolean).join(" · "));
     set("control", `${o.fullControl ? "controllo completo" : "normale"} · ${o.attempts} tentativ${o.attempts === 1 ? "o" : "i"}`);
     set("safety", `pacco ${o.parcel.toLowerCase()} · max ${o.dailyCap} al giorno`);
     const percent = root.querySelector('[data-when="percent"]');

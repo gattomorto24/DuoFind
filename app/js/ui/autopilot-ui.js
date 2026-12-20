@@ -102,6 +102,8 @@ export async function openAutopilot(ctx) {
     guard(async () => {
       try {
         if (!m.isConnected) return;
+        const descriptionError = core.descriptionError(options);
+        if (descriptionError) throw new Error(descriptionError);
         let onlyKeys = ctx?.keys || null;
         const source = form.readSource();
         const progress = (p) => { if (m.isConnected) m.querySelector('#ap-progress').textContent = p.phase; };
@@ -125,7 +127,8 @@ export async function openAutopilot(ctx) {
         progress({ phase: 'Apro il modulo Vinted…' });
         const currentQueue = await request('cbQueue', {}, 8000);
         const exclude = excludedKeys(currentQueue.keys, state.byId, state.view);
-        await request('cbAutoStart', { options, exclude, onlyKeys }, 30000);
+        const sourceCategoryId = source.kind === 'ebay' ? source.category.id : '';
+        await request('cbAutoStart', { options, exclude, onlyKeys, sourceCategoryId }, 30000);
         starting = false;
         closeModal();
         toast(`Duo AI è partito${exclude.length ? `: ${fmtNum(exclude.length)} già su Vinted o non più in vendita li lascio stare` : ''}`, 'ok', 6000);

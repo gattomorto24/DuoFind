@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.3.8
+
+**Descrizione personalizzata per il lotto e categorie Vinted per i libri.**
+
+- In «Descrizione e foto» scegli se usare il testo dell’annuncio, aggiungere un testo in fondo o sostituire la descrizione per tutto il giro. La sostituzione conserva maiuscole e a capo. L’ISBN resta legato all’articolo.
+- Se attivi la scelta automatica delle categorie, un libro o una pubblicazione senza sottocategoria disponibile può ripiegare su «Libri e media › Libri › Narrativa». Le esclusioni tengono conto del ramo Vinted: un libro sullo sport non è attrezzatura sportiva.
+- Le descrizioni importate per Vinted vengono ripulite dai riferimenti a eBay. Le descrizioni originali restano salvate.
+
 ## 2.3.7
 
 **Duo AI parte usando l’archivio Vinted già salvato.**

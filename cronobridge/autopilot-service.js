@@ -106,12 +106,16 @@ export async function state() {
  * @param {object} options vedi autopilot-core.js
  * @param {string[]} [exclude] chiavi da non pubblicare (già su Vinted, vendute…)
  */
-export async function start(options, exclude = [], onlyKeys = null, ctl = {}) {
+export async function start(options, exclude = [], onlyKeys = null, ctl = {}, bookSource = false) {
   if ((await state()).running) throw new Error('Il pilota automatico è già al lavoro');
   const saved = await chrome.storage.local.get(['queue', MOVED_KEY]);
   if (saved[MOVED_KEY]) throw new Error('DuoFind è stato spostato: usa la copia nuova');
+  const opts = core.normalizeOptions(options);
+  const descriptionError = core.descriptionError(opts);
+  if (descriptionError) throw new Error(descriptionError);
   const run = {
-    ...core.normalizeOptions(options),
+    ...opts,
+    bookSource,
     running: true,
     runId: crypto.randomUUID(),
     tabId: null,
@@ -123,7 +127,7 @@ export async function start(options, exclude = [], onlyKeys = null, ctl = {}) {
   if (core.nextIndex(saved.queue || [], run) < 0) throw new Error('Non c\'è nessun annuncio in coda che il pilota possa fare');
   if (ctl.stopped) throw new Error('Avvio interrotto.');
   await write(run);
-  await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'idle', [core.OPTIONS_KEY]: core.normalizeOptions(options) });
+  await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'idle', [core.OPTIONS_KEY]: opts });
   if (ctl.stopped) { await stop(); throw new Error('Avvio interrotto.'); }
   const tab = await chrome.tabs.create({ url: NEW_LISTING_URL });
   // Controllo completo: solo se l'hai acceso e hai dato il permesso.

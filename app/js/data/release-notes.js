@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.3.8",
+        "publishedAt":  null,
+        "notes":  "**Descrizione personalizzata per il lotto e categorie Vinted per i libri.**\n\n- In «Descrizione e foto» scegli se usare il testo dell’annuncio, aggiungere un testo in fondo o sostituire la descrizione per tutto il giro. La sostituzione conserva maiuscole e a capo. L’ISBN resta legato all’articolo.\n- Se attivi la scelta automatica delle categorie, un libro o una pubblicazione senza sottocategoria disponibile può ripiegare su «Libri e media › Libri › Narrativa». Le esclusioni tengono conto del ramo Vinted: un libro sullo sport non è attrezzatura sportiva.\n- Le descrizioni importate per Vinted vengono ripulite dai riferimenti a eBay. Le descrizioni originali restano salvate."
+    },
+    {
         "version":  "2.3.7",
         "publishedAt":  null,
         "notes":  "**Duo AI parte usando l’archivio Vinted già salvato.**\n\n- «Prova», «Salva bozze» e «Pubblica» aprono il modulo senza avviare una lettura del guardaroba. La preparazione dei lotti per categoria eBay e l’avvio da CronoBridge usano lo stesso archivio.\n- Il filtro dei duplicati usa i dati salvati, i titoli noti e la coda. Il guardaroba si aggiorna con il giro programmato o con «Aggiorna» dalla Home.\n- Una sincronizzazione Vinted parziale conserva l’ultima lettura completa e non segna come mancanti gli annunci che non ha visto."

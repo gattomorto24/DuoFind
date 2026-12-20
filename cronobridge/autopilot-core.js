@@ -64,8 +64,9 @@
     priceRound: "5",
     // Sotto questo prezzo (euro) l'annuncio si salta. 0 = nessun minimo.
     minPrice: 0,
-    // Testo da aggiungere in fondo a ogni descrizione.
+    descriptionMode: "original",
     descriptionSuffix: "",
+    descriptionReplacement: "",
     // Maiuscole: «cronobridge» = tutto minuscolo tranne la prima lettera;
     // «keep» = com'è scritto (si sistema solo il testo TUTTO MAIUSCOLO).
     textCase: "cronobridge",
@@ -87,6 +88,7 @@
     const d = DEFAULT_OPTIONS;
     const limit = Math.round(Number(v.limit));
     const pause = Math.round(Number(v.pauseSec));
+    const descriptionSuffix = String(v.descriptionSuffix ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 500);
     return {
       mode: pick(MODES, v.mode, d.mode),
       limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, 50) : d.limit,
@@ -110,12 +112,20 @@
       pricePercent: Math.round(number(v.pricePercent, d.pricePercent, -50, 200)),
       priceRound: pick(PRICE_ROUNDS, String(v.priceRound ?? ""), d.priceRound),
       minPrice: Math.round(number(v.minPrice, 0, 0, 10000) * 100) / 100,
-      descriptionSuffix: String(v.descriptionSuffix ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 500),
+      descriptionMode: pick(["original", "append", "replace"], v.descriptionMode, descriptionSuffix ? "append" : d.descriptionMode),
+      descriptionSuffix,
+      descriptionReplacement: String(v.descriptionReplacement ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 2000),
       textCase: v.textCase === "keep" ? "keep" : "cronobridge",
       maxPhotos: pick(PHOTO_MAX, Number(v.maxPhotos), d.maxPhotos),
       minPhotos: pick(PHOTO_MIN, Number(v.minPhotos), d.minPhotos),
       dailyCap: pick(DAILY_CAPS, Number(v.dailyCap), d.dailyCap)
     };
+  }
+
+  function descriptionError(options = {}) {
+    return options.descriptionMode === "replace" && !String(options.descriptionReplacement || "").trim()
+      ? "Scrivi la descrizione personalizzata in «Descrizione e foto»."
+      : "";
   }
 
   // ------------------------------------------------------------ ISBN
@@ -257,13 +267,15 @@
     const add = path => {
       if (path?.length && !guesses.some(g => normalize(g.join(" ")) === normalize(path.join(" ")))) guesses.push(path);
     };
-    // Editore, edizione o ISBN dicono «libro» più di qualunque parola del
-    // titolo («La buona terra» non è terriccio): prima la categoria dei libri.
-    const book = bookCategory(item, options);
-    add(book);
+    const publication = publicationCategory(item, options);
+    if (publication) {
+      add(publication);
+      if (options.categoryAuto !== false) add([...BOOKS_PATH, "Narrativa"]);
+      return { chosen: null, guesses, publication: true };
+    }
     if (!options.legacy) {
       const guess = vocabularyGuess(item);
-      if (guess?.path && guess.confidence === "sicura" && !(book && !/^Libri e media\b/.test(guess.path))) add(splitPath(guess.path));
+      if (guess?.path && guess.confidence === "sicura") add(splitPath(guess.path));
     }
     add(ruleCategory(item, rules));
     return { chosen: null, guesses };
@@ -273,10 +285,28 @@
   // Molti titoli di libri non dicono «libro»: «I misteri della jungla nera di
   // Emilio Salgari Malipiero 1971». Li riconoscono l'editore, l'edizione
   // («1^ ed. 1965», «prima edizione»), la rilegatura o l'ISBN.
+  const BOOKS_PATH = ["Libri e media", "Libri"];
+  const COMICS = "Fumetti, manga e graphic novel";
   const BOOK_PUBLISHER = /\b(mondadori|einaudi|feltrinelli|adelphi|rizzoli|garzanti|bompiani|sellerio|longanesi|giunti|salani|piemme|sonzogno|mursia|fabbri editori|sansoni|vallardi|utet|laterza|zanichelli|hoepli|marsilio|neri pozza|newton compton|curcio|bietti|corbaccio|dall oglio|malipiero|paoline|san paolo|club degli editori|euroclub|mondolibri|urania|fanucci|baldini|guanda|sperling|frassinelli|vallecchi|le monnier|treves|carabba|bur rizzoli|oscar mondadori|edizioni|editore|editori|editrice)\b/;
   const BOOK_WORDS = /\b(libro|libri|romanzo|romanzi|racconti|racconto|poesie|novelle|paperback|hardcover|brossura|rilegato|rilegatura|tascabile|copertina rigida|copertina flessibile|isbn|prima edizione|i edizione|1a edizione|1 edizione|(?:1|i)\s?(?:a\s)?ed(?:iz)?\s\d{4}|grandi narratori|grandi scrittori)\b/;
   // Libri «per finta» o con una categoria loro.
   const NOT_A_BOOK = /\b(rivist\w*|giornal\w*|fascicol\w*|dvd|vhs|blu ray|cd|vinile|vinili|lp|45 giri|33 giri|fumett\w*|manga|puzzle|gioco|giochi|poster|cartolin\w*|francobolli|figurine|album|calendario|agenda|quaderno|segnalibro|portalibri|libreria|scaffale|lampada|t shirt|maglietta)\b/;
+
+  /** Riviste e fumetti mantengono la loro categoria quando il catalogo la offre. */
+  function publicationCategory(item = {}, options = {}) {
+    const title = normalize(item.title || "");
+    const source = splitPath(item.sourceCategory).map(normalize);
+    // Una maglietta di un manga o un poster di una rivista non sono una pubblicazione.
+    if (!/\b(poster|cartolin\w*|figurine|dvd|vhs|peluche|statuett\w*|maglietta|t shirt|gioco|videogioco)\b/.test(title)) {
+      if (/\b(fumett\w*|manga|graphic novel)\b/.test(title) || source.some(part => /^(fumett\w*|manga|graphic novel)\b/.test(part))) {
+        return [...BOOKS_PATH, COMICS];
+      }
+      if (/\b(rivist\w*|periodico|periodici)\b/.test(title) || source.some(part => /^rivist\w*$/.test(part))) {
+        return ["Libri e media", "Riviste"];
+      }
+    }
+    return bookCategory(item, options);
+  }
 
   /** «Libri e media > Libri > …» se l'annuncio è un libro, oppure null. */
   function bookCategory(item = {}, options = {}) {
@@ -287,16 +317,18 @@
     const text = normalize(`${item.title || ""} ${item.sourceCategory || ""}`);
     if (NOT_A_BOOK.test(title)) return null;
     const isbn = [item.parametri?.isbn, item.isbn].some(isbnShape) || Boolean(isbnFromText(item));
-    if (!isbn && !BOOK_PUBLISHER.test(text) && !BOOK_WORDS.test(text)) return null;
+    const nonfiction = /\b(saggio|saggi|saggistica|biografia|biografie|autobiografia|manuale|enciclopedi[ae]|dizionario|atlante|trattato)\b/.test(title);
+    if (!isbn && !nonfiction && !item.bookSource && !options.bookSource && !BOOK_PUBLISHER.test(text) && !BOOK_WORDS.test(text)) return null;
+    if (nonfiction) return [...BOOKS_PATH, "Saggistica"];
     // Il vocabolario sa distinguere narrativa, saggistica, ragazzi… se ha un'idea.
     if (!options.legacy) {
       const guess = vocabularyGuess(item);
-      const inBooks = [guess?.path, ...(guess?.candidates || []).map(c => c.path)].find(p => /^Libri e media > Libri > /.test(p || ""));
+      const inBooks = [guess?.path, ...(guess?.candidates || []).map(c => c.path)]
+        .find(p => p?.startsWith("Libri e media > Libri > ") && !p.endsWith(COMICS));
       if (inBooks) return splitPath(inBooks);
     }
     if (/\b(fiab\w*|favol\w*|per bambini|per ragazzi|libro per l infanzia)\b/.test(text)) return ["Libri e media", "Libri", "Bambini e ragazzi", "Ragazzi"];
-    if (/\b(saggio|saggi|saggistica|biografia|autobiografia|manuale|enciclopedia|dizionario|atlante|trattato)\b/.test(title)) return ["Libri e media", "Libri", "Saggistica"];
-    return ["Libri e media", "Libri", "Narrativa"];
+    return [...BOOKS_PATH, "Narrativa"];
   }
 
   /** La categoria delle regole di CronoBridge (parole intere nel titolo), oppure null. */
@@ -326,24 +358,24 @@
   }
 
   /** Le categorie possibili dell'annuncio, per decidere se saltarlo. */
-  function categoryCandidates(item = {}, options = {}) {
-    for (const chosen of [options.category, item.parametri?.categoryFinal, item.parametri?.categoryPath]) {
+  function categoryCandidates(item = {}, options = {}, fixedPath = []) {
+    for (const chosen of [options.category, item.parametri?.categoryFinal, item.parametri?.categoryPath, fixedPath]) {
       const path = splitPath(chosen);
       if (path.length) return [path.join(" > ")];
     }
+    const publication = publicationCategory(item, options);
+    if (publication) return [publication.join(" > ")];
     const guess = vocabularyGuess(item);
     if (guess?.path) return [guess.path];
-    const book = bookCategory(item, options);
-    if (book) return [book.join(" > ")];
     return guess?.candidates?.[0]?.ambiguous || [];
   }
 
   /** «Categoria da saltare: Profumi» se l'annuncio è fra quelle da saltare, oppure "". */
-  function skipByCategory(item = {}, options = {}) {
+  function skipByCategory(item = {}, options = {}, fixedPath = []) {
     const list = options.skipCategories || [];
     const engine = globalThis.DuoAiCategorie;
     if (!list.length || !engine?.skipReason) return "";
-    return engine.skipReason(categoryCandidates(item, options), list, item.title || "");
+    return engine.skipReason(categoryCandidates(item, options, fixedPath), list, item.title || "");
   }
 
   const photoCount = (item = {}) => new Set([...(item.imageUrls || []), ...(item.archiveImageKeys || [])]).size;
@@ -352,7 +384,7 @@
   function missingData(item = {}, options = {}, fixedPath = [], rules = []) {
     const missing = [];
     if (String(item.title || "").trim().length < 5) missing.push("titolo");
-    if (String(item.description || "").trim().length < 5) missing.push("descrizione");
+    if (options.descriptionMode === "replace" ? descriptionError(options) : String(item.description || "").trim().length < 5) missing.push("descrizione");
     if (!(parsePrice(priceFor(item, options)) >= 1)) missing.push("prezzo");
     if (!photoCount(item)) missing.push("foto");
     if (!conditionFor(item, options)) missing.push("condizione");
@@ -364,8 +396,8 @@
    * Motivo per cui le impostazioni dicono di saltare l'annuncio, oppure "".
    * (I dati mancanti sono un'altra cosa: li dice il modulo di Vinted.)
    */
-  function skipByOptions(item = {}, options = {}) {
-    const category = skipByCategory(item, options);
+  function skipByOptions(item = {}, options = {}, fixedPath = []) {
+    const category = skipByCategory(item, options, fixedPath);
     if (category) return category;
     const min = Number(options.minPhotos) || 1;
     const photos = photoCount(item);
@@ -404,7 +436,7 @@
     STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
-    cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
+    descriptionError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
     nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol, dayOf, usedToday
   };
 })();

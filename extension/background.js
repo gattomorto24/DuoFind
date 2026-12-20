@@ -756,7 +756,8 @@ async function startCheckedAutopilot(msg) {
     const exclude = [...new Set([...(Array.isArray(msg.exclude) ? msg.exclude : []),
       ...duplicateQueueKeys(queue, { listings, matches }, settings)])];
     if (ctl.stopped) throw new Error('Avvio interrotto.');
-    const run = await autopilot.start(msg.options, exclude, msg.onlyKeys, ctl);
+    const bookSource = msg.sourceCategoryId === '267' && Array.isArray(msg.onlyKeys);
+    const run = await autopilot.start(msg.options, exclude, msg.onlyKeys, ctl, bookSource);
     if (ctl.stopped) { await autopilot.stop(); throw new Error('Avvio interrotto.'); }
     return run;
   } finally { autoStartCtl = null; }

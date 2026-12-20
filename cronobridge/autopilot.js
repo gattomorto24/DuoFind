@@ -103,11 +103,10 @@
    */
   async function fill(item, state, index) {
     const form = window.CronoBridgeForm;
-    // Le impostazioni dicono di saltarlo (poche foto, prezzo basso): non si tocca il modulo.
-    const skip = core.skipByOptions(item, state);
-    if (skip) return { reason: skip, technical: false, retry: false };
     // Categoria universale e ISBN di CronoBridge valgono anche qui, se Duo AI non ne ha.
     const { queue = [], fixedCategoryPath = [], fixedIsbn = "" } = await chrome.storage.local.get(["queue", "fixedCategoryPath", "fixedIsbn"]);
+    const skip = core.descriptionError(state) || core.skipByOptions(item, state, fixedCategoryPath);
+    if (skip) return { reason: skip, technical: false, retry: false };
     const rules = typeof EVA_CATEGORY_RULES === "undefined" ? [] : EVA_CATEGORY_RULES;
     // Le categorie da provare: quella scelta da te, oppure quelle indovinate
     // (vocabolario, regole), una dopo l'altra finché Vinted ne accetta una.
@@ -139,11 +138,13 @@
     const report = await form.prepare(prepared, {
       keepCategory: !category,
       strictCategory: true,
-      descriptionSuffix: state.descriptionSuffix || "",
+      descriptionSuffix: state.descriptionMode === "append" || !state.descriptionMode ? state.descriptionSuffix || "" : "",
+      descriptionReplacement: state.descriptionMode === "replace" ? state.descriptionReplacement : undefined,
       photoLimit: state.maxPhotos || 10,
       textCase: state.textCase
     });
     if (!report) return { reason: "Il modulo di Vinted non è comparso", technical: true };
+    if (report.descriptionMax) return { reason: `La descrizione personalizzata supera i ${report.descriptionMax} caratteri del modulo Vinted.`, technical: false, retry: false };
 
     // Foto: si ricontrolla finché il numero non smette di cambiare.
     const hasPhotos = Boolean(item.imageUrls?.length || item.archiveImageKeys?.length);
@@ -158,15 +159,19 @@
       const want = core.normalize(path.at(-1));
       return Boolean(now && want) && (now === want || now.startsWith(`${want} `) || want.startsWith(`${now} `));
     };
-    if (category && !plan.chosen && !sameLeaf(category)) {
+    if (category && !plan.chosen && (!sameLeaf(category) || (plan.publication && !report.categorySelected))) {
       const tried = [category.join(" > ")];
       category = null;
       for (const path of plan.guesses.slice(1)) {
+        if (core.skipByCategory(item, { ...state, category: path })) continue;
         tried.push(path.join(" > "));
         if (form.selectCategory && await form.selectCategory(path).catch(() => false) && sameLeaf(path)) { category = path; break; }
       }
       // Una seconda volta la prima: a volte il menu di Vinted non risponde al primo colpo.
-      if (!category && form.selectCategory && await form.selectCategory(plan.guesses[0]).catch(() => false) && sameLeaf(plan.guesses[0])) category = plan.guesses[0];
+      if (!category && !plan.publication && form.selectCategory && await form.selectCategory(plan.guesses[0]).catch(() => false) && sameLeaf(plan.guesses[0])) category = plan.guesses[0];
+      if (!category && plan.publication) {
+        return { reason: "Categoria libri da completare su Vinted: " + tried.join(" / "), technical: false, retry: true };
+      }
       if (!category) console.info("Duo AI: categorie non entrate, uso il catalogo di Vinted:", tried);
       prepared.categoryPath = category || [];
       prepared.parametri.categoryPath = category || [];
@@ -206,9 +211,9 @@
         });
       }
       if (hasPhotos && !form.photoCount()) await form.waitPhotos(sent);
-      await form.restoreTexts?.();
+      const restored = await form.restoreTexts?.();
       missing = [...form.verify(), ...(detailMissing || [])];
-      if (item.description && !report.descriptionFixed) missing.push("descrizione");
+      if ((state.descriptionMode === "replace" || item.description) && (!report.descriptionFixed || restored === false)) missing.push("descrizione");
       if (!missing.length) {
         await form.parcel?.(state.parcel);
         return null;

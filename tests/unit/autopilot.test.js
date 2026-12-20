@@ -97,6 +97,31 @@ describe('Pilota automatico: regole', (it) => {
     assert.ok(!core.isAlcohol('Insegna birra Peroni latta'));
     assert.ok(!core.isAlcohol('Rumore bianco'), 'parole intere');
   });
+  it('Duo AI: le esclusioni usano la categoria Vinted del libro', () => {
+    const manual = { title: 'Libro di calcio: la storia dei campionati', sourceCategory: 'Sport', isbn: '9788804668237' };
+    const comic = { title: 'Fumetti di Topolino', sourceCategory: 'Libri e riviste' };
+    const options = core.normalizeOptions({ skipCategories: ['sport', 'riviste'] });
+    assert.equal(core.skipByOptions(manual, options), '');
+    assert.equal(core.categoryPlan({ title: 'Il grande campione', sourceCategory: 'Sport', bookSource: true }, [], [], options).guesses[0].at(-1), 'Narrativa');
+    assert.ok(/Riviste e fumetti/.test(core.skipByOptions(comic, options)));
+    assert.deepEqual(core.categoryPlan({ title: 'Enciclopedia storica' }, [], [], {}).guesses.map(p => p.at(-1)), ['Saggistica', 'Narrativa']);
+    assert.equal(core.categoryPlan({ title: 'Maglietta uomo manga' }, [], [], {}).publication, undefined);
+  });
+  it('Duo AI: il menu salva la descrizione personalizzata e mantiene il vecchio testo in fondo', () => {
+    const root = document.createElement('div');
+    const form = globalThis.DuoAiForm.render(root, { options: { descriptionSuffix: 'Testo già salvato.' } });
+    const mode = root.querySelector('[name="descriptionMode"]');
+    assert.equal(mode.value, 'append');
+    mode.value = 'replace';
+    mode.dispatchEvent(new Event('change', { bubbles: true }));
+    assert.ok(!root.querySelector('[data-description-mode="replace"]').hidden);
+    assert.ok(core.descriptionError(form.read()));
+    const field = root.querySelector('[name="descriptionReplacement"]');
+    field.value = 'Volume con sovraccoperta.\nGrazie!';
+    assert.equal(form.read().descriptionReplacement, field.value);
+    assert.equal(form.read().descriptionSuffix, 'Testo già salvato.');
+    assert.equal(core.descriptionError(form.read()), '');
+  });
   it('Duo AI: impostazioni nei limiti', () => {
     const o = core.normalizeOptions({ limit: 80, pricePercent: 900, priceRound: '3', maxPhotos: 7, minPhotos: 9, dailyCap: 999, forceCondition: 'Boh', category: ' Casa >  Vasi ', descriptionSuffix: 'x'.repeat(900), brand: '  Royal   Copenhagen ' });
     assert.deepEqual([o.limit, o.pricePercent, o.priceRound, o.maxPhotos, o.minPhotos, o.dailyCap, o.forceCondition, o.category, o.descriptionSuffix.length, o.brand],
@@ -539,6 +564,25 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(vase.condition, 'Ottime');
     assert.ok(vase.description.endsWith('Spedisco entro 24 ore.'), vase.description);
     assert.ok(/romanzo inventato/i.test(vase.description), vase.description);
+  }));
+  it('Duo AI: descrizione sostitutiva esatta dopo l’ISBN e senza consultare la descrizione eBay', () => withPage('?layout=input&isbnAutofill=1', async (win) => {
+    const replacement = 'Volume con copertina rigida.\nLe foto mostrano la copia in vendita.';
+    win.start([item(1, { description: 'eBay div> - Vecchia spedizione.', isbn: '9788804668237', ebayUrl: 'https://www.ebay.it/itm/300000000001' })],
+      { descriptionMode: 'replace', descriptionReplacement: replacement, descriptionSuffix: 'Testo in fondo inattivo' });
+    const state = await finished(win);
+    assert.equal(state.done, 1, JSON.stringify(state.blocked));
+    assert.equal(win.mock.published[0].description, replacement);
+    assert.equal(win.mock.published[0].isbn, '9788804668237');
+    assert.equal(win.mock.descriptionRequests || 0, 0);
+  }));
+  it('Duo AI: ripiega su Narrativa per i libri e pulisce la descrizione copiata', () => withPage('?layout=input', async (win) => {
+    win.start([item(1, { title: 'Enciclopedia di storia dello sport', sourceCategory: 'Sport', description: 'eBay div> - Volume completo.\nVedi su eBay. Buono stato.' })],
+      { skipCategories: ['sport'] });
+    const state = await finished(win);
+    assert.equal(state.done, 1, JSON.stringify(state.blocked));
+    assert.equal(win.mock.published[0].category, 'Libri e media > Libri > Narrativa');
+    assert.ok(/Volume completo/i.test(win.mock.published[0].description));
+    assert.ok(!/ebay|div>/i.test(win.mock.published[0].description));
   }));
   it('Duo AI: testo in fondo anche con una descrizione troppo lunga', () => withPage('?maxdesc=80', async (win) => {
     win.start([item(1, { description: 'Un romanzo inventato '.repeat(20) })], { descriptionSuffix: 'Spedisco entro 24 ore.' });

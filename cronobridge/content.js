@@ -1141,6 +1141,11 @@
       } else if (field === "description") {
         // Prima di scrivere, chiediamo la descrizione ufficiale dell'inserzione
         // eBay. Il worker la scarica direttamente e non apre alcuna scheda.
+        if (lastListingTexts?.exactDescription && lastListingTexts.key === item.key) {
+          const applied = await setDescriptionVerified(lastListingTexts.description, true);
+          showPanelNotice(applied ? "Descrizione personalizzata ricompilata." : "Vinted non ha ancora accettato la descrizione personalizzata.");
+          return;
+        }
         const refreshedItem = await refreshOfficialEbayDescription(item);
         const description = refreshedItem.description;
         if (description) {
@@ -1188,13 +1193,15 @@
       // Titolo e foto restano quelli gia salvati. Per la descrizione, invece,
       // facciamo un ultimo controllo direttamente all'endpoint eBay: e sempre
       // la descrizione del singolo annuncio e non richiede schede eBay.
-      workingItem = await refreshOfficialEbayDescription(workingItem);
+      const replacement = typeof options.descriptionReplacement === "string";
+      if (!replacement) workingItem = await refreshOfficialEbayDescription(workingItem);
       const params = getItemParametri(workingItem);
       const titleValue = params.title || workingItem.title;
       const rawDescriptionValue = isEbayItem(workingItem)
         ? workingItem.description
         : (params.description || workingItem.description);
-      const descriptionValue = isEbayItem(workingItem) && isEbayPlaceholderDescription(rawDescriptionValue) ? "" : rawDescriptionValue;
+      const descriptionValue = replacement ? options.descriptionReplacement
+        : isEbayItem(workingItem) && isEbayPlaceholderDescription(rawDescriptionValue) ? "" : rawDescriptionValue;
       // La dashboard ha gia applicato la scelta globale "Originale" oppure
       // "Adattato" a `workingItem.price`. Non usiamo `calibratedPrice` come
       // prima scelta, altrimenti l'opzione Originale verrebbe trasformata di
@@ -1203,8 +1210,10 @@
       let titleFixed = await setTitleVerified(sentenceCaseOnly(titleValue));
       if (!descriptionValue && isEbayItem(workingItem)) clearAutomaticEbayPlaceholder();
       // Testo fisso di Duo AI in fondo (spedizione, saluti…), così com'è scritto.
-      const finalDescription = value => withDescriptionSuffix(formatListingDescription(value), options.descriptionSuffix);
-      let descriptionFixed = descriptionValue ? await setDescriptionVerified(finalDescription(descriptionValue)) : false;
+      const max = findDescriptionInput(["description", "descrizione"])?.maxLength;
+      if (replacement && max > 0 && descriptionValue.length > max) return { descriptionMax: max };
+      const expectedDescription = replacement ? descriptionValue : withDescriptionSuffix(formatListingDescription(descriptionValue), options.descriptionSuffix);
+      let descriptionFixed = expectedDescription ? await setDescriptionVerified(expectedDescription, replacement) : false;
       await setPriceVerified(priceValue, params.price || workingItem.originalPrice || workingItem.price);
       const imageSources = dedupeImageSources([
         ...archiveKeys.map(archiveKey => ({ archiveKey })),
@@ -1231,12 +1240,10 @@
       // Categoria e caricamento fotografie possono far ridisegnare il modulo.
       // Controlliamo la descrizione anche alla fine e la ripristiniamo solo se
       // Vinted l'ha svuotata o sostituita nel frattempo.
-      if (descriptionValue) {
-        const expectedDescription = finalDescription(descriptionValue);
+      if (expectedDescription) {
         await wait(220);
-        descriptionFixed = descriptionContainsValue(expectedDescription)
-          ? true
-          : await setDescriptionVerified(expectedDescription);
+        descriptionFixed = descriptionContainsValue(expectedDescription, replacement)
+          || await setDescriptionVerified(expectedDescription, replacement);
       }
       // Categoria e caricamento fotografie possono far ricreare il form React.
       // Verifichiamo di nuovo anche titolo e prezzo, come per la descrizione,
@@ -1248,8 +1255,10 @@
       const priceFixed = await setPriceVerified(...lastPrice);
       // L'ISBN può riscrivere i testi anche dopo la scelta della categoria.
       lastListingTexts = {
+        key: item.key,
         title: findTitleInput()?.value || "",
-        description: findDescriptionInput(["description", "descrizione"])?.value || ""
+        description: replacement ? expectedDescription : findDescriptionInput(["description", "descrizione"])?.value || "",
+        exactDescription: replacement
       };
       const missingFields = collectCompletionMissing({
         title: titleFixed,
@@ -2047,7 +2056,17 @@
   }
 
   function formatListingDescription(value = "") {
-    return sentenceCaseDescription(cleanMarketplaceDescription(value));
+    let text = cleanMarketplaceDescription(value);
+    if (currentPlatform.key === "vinted") {
+      text = text.split("\n").map(line => line
+        .replace(/^(?:ebay\b\s*)?(?:div|p)\s*>+\s*[-:–—\s]*/i, "")
+        .replace(/\b(?:https?:\/\/)?(?:[a-z0-9-]+\.)*ebay\.[a-z]{2,}(?:\.[a-z]{2,})?(?:\/[^\s<>()]*)?/gi, "")
+        .replace(/\b(?:(?:su|da|di)\s+)?ebay\b/gi, "")
+        .replace(/^\s*[-:–—|>.,;]+\s*/, "")
+        .replace(/\s+([,.!?;:])/g, "$1")
+        .trim()).filter(Boolean).join("\n");
+    }
+    return sentenceCaseDescription(text);
   }
 
   function cleanMarketplaceDescription(value = "") {
@@ -2266,7 +2285,7 @@
     return true;
   }
 
-  async function setDescriptionVerified(value) {
+  async function setDescriptionVerified(value, exact = false) {
     const text = String(value || "").trim();
     if (!text) return false;
     const descriptionKeys = ["description", "descrizione", "descrivi", "descrizione dell'articolo", "descrizione articolo"];
@@ -2277,15 +2296,16 @@
       if (direct?.matches("input, textarea")) writeInputLikeUser(direct, text);
       else setDescription(text);
       await wait(180 + attempt * 110);
-      if (!descriptionContainsValue(text)) continue;
+      if (!descriptionContainsValue(text, exact)) continue;
       await wait(260);
-      if (descriptionContainsValue(text)) return true;
+      if (descriptionContainsValue(text, exact)) return true;
     }
-    return descriptionContainsValue(text);
+    return descriptionContainsValue(text, exact);
   }
 
-  function descriptionContainsValue(expected) {
+  function descriptionContainsValue(expected, exact = false) {
     const direct = findDescriptionInput(["description", "descrizione", "descrivi", "descrizione dell'articolo", "descrizione articolo"]);
+    if (exact) return Boolean(direct) && String("value" in direct ? direct.value : direct.innerText).trim() === expected.trim();
     if (direct) return controlContainsValue(direct, expected);
     const editable = [...document.querySelectorAll('[contenteditable="true"], [role="textbox"], .ProseMirror')]
       .find(el => !el.closest("#eva-panel,#eva-queue-panel") && el.getClientRects().length);
@@ -3747,7 +3767,10 @@
   async function restoreListingTexts() {
     if (!lastListingTexts) return;
     if (findTitleInput()?.value !== lastListingTexts.title) await setTitleVerified(lastListingTexts.title);
-    if (findDescriptionInput(["description", "descrizione"])?.value !== lastListingTexts.description) await setDescriptionVerified(lastListingTexts.description);
+    const { description, exactDescription } = lastListingTexts;
+    if (findDescriptionInput(["description", "descrizione"])?.value !== description && description) {
+      return setDescriptionVerified(description, exactDescription);
+    }
   }
 
   async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false, categoryText = "", brandFromTitle = true }) {

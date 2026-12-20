@@ -63,6 +63,7 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
       const start = requests.find((r) => r.type === 'cbAutoStart');
       assert.ok(start, modalRoot.querySelector('#ap-progress')?.textContent || 'pilota non avviato');
       assert.equal(start.options.mode, 'check', 'la prova non diventa pubblicazione');
+      assert.equal(start.sourceCategoryId, '267');
       assert.deepEqual(start.onlyKeys, [`duofind:ebay:${eId(10)}`]);
       assert.equal(requests.find((r) => r.type === 'sellerPage').categoryId, '267');
       assert.ok(!requests.some((r) => r.type === 'vintedProfilePage'), 'Prova parte senza rilettura Vinted');
