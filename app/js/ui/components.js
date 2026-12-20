@@ -135,7 +135,7 @@ function sideHtml(l) {
 const COMPONENT_LABELS = { photo: 'Foto', title: 'Titolo', desc: 'Descrizione', price: 'Prezzo' };
 const reasonIcon = { plus: ICONS.plus, minus: ICONS.minus, info: ICONS.info };
 
-export function matchCardHtml(m) {
+export function matchCardHtml(m, selection = '') {
   const a = state.byId.get(m.aId); const b = state.byId.get(m.bId);
   const comps = m.components || {};
   const decided = m.status === 'confirmed' || m.status === 'rejected';
@@ -147,6 +147,7 @@ export function matchCardHtml(m) {
       ${m.manual ? '<span class="badge">collegato a mano</span>' : ''}
       <div class="spacer"></div>
       <div class="actions">
+        ${selection}
         ${m.status !== 'confirmed' ? `<button class="btn sm good" data-act="confirm">${ICONS.check}Conferma</button>` : ''}
         ${m.status !== 'rejected' ? `<button class="btn sm bad" data-act="reject">${ICONS.x}Rifiuta</button>` : ''}
         ${decided ? `<button class="btn sm ghost" data-act="undo">${ICONS.undo}Annulla decisione</button>` : ''}

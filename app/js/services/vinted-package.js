@@ -98,11 +98,11 @@ export function packageCandidates(listings, view, inQueue = new Set()) {
 }
 
 /** Mancano descrizione o foto: prima di prepararlo conviene aprire la pagina eBay. */
-export function needsEnrichment(l) {
+export function needsEnrichment(l, { readIsbn = true } = {}) {
   if (l.platform !== 'ebay' || !l.externalId) return false;
   const photos = (l.photos || []).filter((p) => p.url).length;
   const bookWithoutIsbn = /\b(libri?|books?)\b/i.test(l.category || '') && !l.isbn && !l.isbnCheckedAt;
-  return !l.description || (photos < 2 && !l.photosCheckedAt) || bookWithoutIsbn;
+  return !l.description || (photos < 2 && !l.photosCheckedAt) || (readIsbn && bookWithoutIsbn);
 }
 
 /**

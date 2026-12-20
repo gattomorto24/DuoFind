@@ -120,16 +120,16 @@ export async function collectVintedBatch({
 
 /** Completa e accoda soltanto i candidati scelti, ricontrollando i duplicati. */
 export async function enqueueVintedBatch(picked, {
-  settings, request = extensionRequest, sleep, onProgress = () => {}, ctl = {}, match, setCheck = () => {}, reusePending = false,
+  settings, request = extensionRequest, sleep, onProgress = () => {}, ctl = {}, match, setCheck = () => {}, reusePending = false, readIsbn = true,
 } = {}) {
   checkStopped(ctl);
   const initialQueue = reusePending ? await request('cbQueue', {}, 8000) : null;
-  const need = picked.filter((l) => needsEnrichment(l) && initialQueue?.keys?.[`${KEY_PREFIX}${l.id}`] !== 'pending');
+  const need = picked.filter((l) => needsEnrichment(l, { readIsbn }) && initialQueue?.keys?.[`${KEY_PREFIX}${l.id}`] !== 'pending');
   if (need.length) {
     const enrichSettings = { ...settings, statusCheck: { ...settings.statusCheck, fillMissing: true }, photos: { ...settings.photos, collect: true } };
     const check = startStatusCheck({
-      listings: need, settings: enrichSettings, request, sleep,
-      onProgress: (p) => onProgress({ phase: `Leggo descrizioni, foto e ISBN da eBay: ${p.done}/${p.total}` }),
+      listings: need, settings: enrichSettings, request, sleep, readIsbn,
+      onProgress: (p) => onProgress({ phase: `Leggo descrizioni e foto${readIsbn ? " e l’ISBN" : ""} da eBay: ${p.done}/${p.total}` }),
     });
     setCheck(check);
     let report;

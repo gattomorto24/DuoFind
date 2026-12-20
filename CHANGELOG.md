@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.3.9
+
+**Selezioni persistenti, aggiornamento da Vinted e ISBN forzato.**
+
+- «Aggiorna annunci» nella sezione Vinted avvia l’aggiornamento dell’archivio.
+- «Prepara per Vinted» è disponibile da Tutti, Doppi e Solo eBay. Le selezioni si conservano tra schede, pagine e riaperture. Solo gli annunci eBay idonei si possono selezionare per Vinted.
+- L’opzione «Usa sempre l’ISBN che ho scritto» usa il codice indicato direttamente nel modulo. Quando è disattivata, il codice resta di riserva.
+
 ## 2.3.8
 
 **Descrizione personalizzata per il lotto e categorie Vinted per i libri.**

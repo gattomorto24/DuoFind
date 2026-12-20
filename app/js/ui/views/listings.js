@@ -10,7 +10,8 @@ import { coverHtml, platformBadge, statusBadge, photoStatus, money, pagerHtml, h
 import { tokenSetSimilarity, analyzeText } from '../../engine/text.js';
 import { STATES, FINAL_STATES } from '../../services/listing-status.js';
 import { statusCheckRunning } from '../../services/status-check.js';
-import { openVintedPackage, queueStatusOf } from '../vinted-package-ui.js';
+import { queueStatusOf } from '../vinted-package-ui.js';
+import { changeVintedSelection, selectedForVinted, vintedEligibleIds, vintedCheckbox, vintedPrepareButton, updateVintedPrepareButton, wireVintedPrepareButton } from '../vinted-selection.js';
 import { isModern } from '../ui-mode.js';
 
 const PAGE = 50;
@@ -70,15 +71,27 @@ export function renderListings(main, ctx, opts = {}) {
   if (params.esito !== undefined) ui.esito = params.esito;
   if (params.stato !== undefined) ui.stato = STATO_FILTERS[params.stato] ? params.stato : '';
   const scopeKey = `${fixedPlatform}|${onlySingles}`;
-  if (ui.scope !== scopeKey) { ui.scope = scopeKey; ui.page = 0; ui.selected.clear(); }
+  if (ui.scope !== scopeKey) { ui.scope = scopeKey; ui.page = 0; }
 
   if (!state.listings.length) {
     main.innerHTML = `<div class="panel">${emptyState('upload', 'Nessun annuncio', 'Importa i tuoi annunci per iniziare.', '<a class="btn primary" href="#/importa">Importa annunci</a>')}</div>`;
     return;
   }
   const other = fixedPlatform === 'ebay' ? 'Vinted' : 'eBay';
-  const toVinted = onlySingles && fixedPlatform === 'ebay';
+  const toVinted = fixedPlatform !== 'vinted';
   const modern = isModern();
+  const eligible = toVinted ? vintedEligibleIds() : new Set();
+  const selected = () => toVinted ? selectedForVinted() : ui.selected;
+  const selectedIn = (list, ids = selected()) => list
+    .filter((l) => ids.has(l.id) && (!toVinted || eligible.has(l.id))).map((l) => l.id);
+  const inView = () => selectedIn(filtered({ fixedPlatform, onlySingles }));
+  const changeSelection = (ids, checked) => {
+    if (toVinted) changeVintedSelection(ids, checked);
+    else for (const id of ids) {
+      if (checked) ui.selected.add(id);
+      else ui.selected.delete(id);
+    }
+  };
   main.innerHTML = `
     ${onlySingles ? `<p class="lead-line small muted">${toVinted ? 'Mancano su Vinted. ' : ''}Se uno di questi è anche su ${other}, premi <b>Collega</b>.</p>` : ''}
     <div class="toolbar">
@@ -98,7 +111,7 @@ export function renderListings(main, ctx, opts = {}) {
       <span class="spacer"></span>
       ${modern ? '' : `<button class="btn" id="check-sel" hidden title="Controlla online se sono ancora in vendita">${ICONS.review}<span>Controlla</span></button>
       <button class="btn bad" id="del-sel" hidden>${ICONS.trash}Elimina selezionati</button>`}
-      ${toVinted ? `<button class="btn primary" id="to-vinted">${ICONS.send}<span>Prepara per Vinted</span></button>` : ''}
+      ${toVinted ? vintedPrepareButton() : ''}
     </div>
     <div id="tbl"></div>
     ${modern ? `<div class="bulk-bar" id="bulk" hidden role="toolbar" aria-label="Annunci selezionati">
@@ -114,14 +127,18 @@ export function renderListings(main, ctx, opts = {}) {
     const slice = list.slice(ui.page * PAGE, (ui.page + 1) * PAGE);
     const th = (key, label, cls = '') => `<th class="${cls}"><button data-sort="${key}">${label}${ui.sort === key ? (ui.dir > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
     const tbl = main.querySelector('#tbl');
-    if (!list.length) { tbl.innerHTML = `<div class="panel">${emptyState('search', 'Nessun annuncio corrisponde ai filtri', 'Modifica la ricerca o i filtri.')}</div>`; return; }
-    tbl.innerHTML = `<div class="table-wrap"><table class="data">
-      <thead><tr><th style="width:32px"><input type="checkbox" id="sel-all" aria-label="Seleziona tutti nella pagina"></th><th></th>
+    const selectedIds = selected();
+    const selectable = slice.filter((l) => !toVinted || eligible.has(l.id));
+    const onPage = selectable.filter((l) => selectedIds.has(l.id)).length;
+    tbl.innerHTML = !list.length
+      ? `<div class="panel">${emptyState('search', 'Nessun annuncio corrisponde ai filtri', 'Modifica la ricerca o i filtri.')}</div>`
+      : `<div class="table-wrap"><table class="data">
+      <thead><tr><th style="width:32px"><input type="checkbox" id="sel-all" aria-label="Seleziona tutti gli annunci disponibili nella pagina" ${!selectable.length ? 'disabled' : onPage === selectable.length ? 'checked' : ''}></th><th></th>
         ${th('title', 'Titolo')}<th>Piattaforma</th>${th('price', 'Prezzo', 'r')}${th('date', 'Pubblicato')}<th>Foto</th><th>Esito</th>${th('stato', 'Online')}<th></th></tr></thead>
       <tbody>${slice.map((l) => {
     const m = state.view.matchOf.get(l.id) || state.view.reviewOf.get(l.id);
     return `<tr class="click" data-id="${esc(l.id)}">
-          <td><input type="checkbox" data-sel="${esc(l.id)}" ${ui.selected.has(l.id) ? 'checked' : ''} aria-label="Seleziona"></td>
+          <td>${toVinted ? vintedCheckbox(l.id, selectedIds, eligible) : `<input type="checkbox" data-sel="${esc(l.id)}" ${selectedIds.has(l.id) ? 'checked' : ''} aria-label="Seleziona">`}</td>
           <td>${coverHtml(l)}</td>
           <td class="t-title">${esc(l.title || '(da completare)')}<small class="num">${esc(l.externalId ? `#${l.externalId}` : l.id)}${l.incomplete ? ' · da completare' : ''}</small></td>
           <td>${platformBadge(l.platform)}</td>
@@ -134,24 +151,28 @@ export function renderListings(main, ctx, opts = {}) {
         </tr>`;
   }).join('')}</tbody></table></div>${pagerHtml(ui.page, PAGE, list.length)}`;
     hydrateThumbs(tbl);
-    main.querySelector('#del-sel').hidden = !ui.selected.size;
+    const selectAll = tbl.querySelector('#sel-all');
+    if (selectAll) selectAll.indeterminate = onPage > 0 && onPage < selectable.length;
+    const count = selectedIn(list, selectedIds).length;
+    main.querySelector('#del-sel').hidden = !count;
     main.querySelector('#del-sel').textContent = '';
-    main.querySelector('#del-sel').insertAdjacentHTML('beforeend', `${ICONS.trash}Elimina selezionati (${ui.selected.size})`);
+    main.querySelector('#del-sel').insertAdjacentHTML('beforeend', `${ICONS.trash}Elimina selezionati (${count})`);
     const chk = main.querySelector('#check-sel');
-    chk.hidden = !ui.selected.size;
+    chk.hidden = !count;
     chk.disabled = !!statusCheckRunning();
-    chk.querySelector('span').textContent = `Controlla (${ui.selected.size})`;
-    const tv = main.querySelector('#to-vinted span');
-    if (tv) tv.textContent = ui.selected.size ? `Prepara per Vinted (${ui.selected.size})` : 'Prepara per Vinted';
+    chk.querySelector('span').textContent = `Controlla (${count})`;
+    updateVintedPrepareButton(main, eligible);
     const bulk = main.querySelector('#bulk');
     if (bulk) {
-      bulk.hidden = !ui.selected.size;
-      bulk.querySelector('#bulk-n').textContent = `${fmtNum(ui.selected.size)} ${ui.selected.size === 1 ? 'selezionato' : 'selezionati'}`;
+      bulk.hidden = !selectedIds.size;
+      bulk.querySelector('#bulk-n').textContent = `${fmtNum(selectedIds.size)} ${selectedIds.size === 1 ? 'selezionato' : 'selezionati'}`;
+      main.querySelector('#del-sel').disabled = !count;
       main.querySelector('#del-sel').lastChild.textContent = 'Elimina';
     }
   };
   draw();
-  main.querySelector('#sel-clear')?.addEventListener('click', () => { ui.selected.clear(); draw(); });
+  wireVintedPrepareButton(main);
+  main.querySelector('#sel-clear')?.addEventListener('click', () => { changeSelection([...selected()], false); draw(); });
 
   main.querySelector('#q').addEventListener('input', debounce((e) => { ui.q = e.target.value; ui.page = 0; draw(); }, 180));
   main.querySelector('#f-platform')?.addEventListener('change', (e) => { ui.platform = e.target.value; ui.page = 0; draw(); });
@@ -159,16 +180,16 @@ export function renderListings(main, ctx, opts = {}) {
   main.querySelector('#f-foto').addEventListener('change', (e) => { ui.foto = e.target.value; ui.page = 0; draw(); });
   main.querySelector('#f-stato').addEventListener('change', (e) => { ui.stato = e.target.value; ui.page = 0; draw(); });
   main.querySelector('#check-sel').addEventListener('click', () => {
-    const list = [...ui.selected].map((id) => state.byId.get(id)).filter(Boolean);
+    const list = inView().map((id) => state.byId.get(id)).filter(Boolean);
     if (list.length) ctx.checkStatus(list);
   });
-  main.querySelector('#to-vinted')?.addEventListener('click', () => openVintedPackage({ ids: ui.selected.size ? [...ui.selected] : null }));
   main.querySelector('#del-sel').addEventListener('click', async () => {
-    const ids = [...ui.selected];
+    const ids = inView();
+    if (!ids.length) return;
     const ok = await confirmDialog('Eliminare gli annunci selezionati?', `${ids.length} annunci verranno rimossi dal database locale (non dalle piattaforme).`,
       [{ label: 'Annulla', value: false }, { label: `Elimina ${ids.length}`, value: true, kind: 'bad' }]);
     if (!ok) return;
-    await guard(async () => { await repo.deleteListings(ids); ui.selected.clear(); toast(`${ids.length} annunci eliminati`); await ctx.refresh(); });
+    await guard(async () => { await repo.deleteListings(ids); changeSelection(ids, false); toast(`${ids.length} annunci eliminati`); await ctx.refresh(); });
   });
   main.querySelector('#tbl').addEventListener('click', (e) => {
     if (e.target.closest('[data-stop]')) return;
@@ -181,11 +202,16 @@ export function renderListings(main, ctx, opts = {}) {
     const pg = e.target.closest('[data-page]');
     if (pg) { ui.page = Number(pg.dataset.page); draw(); main.scrollIntoView({ block: 'start' }); return; }
     if (e.target.id === 'sel-all') {
-      main.querySelectorAll('[data-sel]').forEach((c) => { c.checked = e.target.checked; if (c.checked) ui.selected.add(c.dataset.sel); else ui.selected.delete(c.dataset.sel); });
+      const ids = [...main.querySelectorAll('[data-sel]:enabled, [data-vinted-select]:enabled')]
+        .map((c) => c.dataset.vintedSelect || c.dataset.sel);
+      changeSelection(ids, e.target.checked);
       draw(); return;
     }
-    const sel = e.target.closest('[data-sel]');
-    if (sel) { if (sel.checked) ui.selected.add(sel.dataset.sel); else ui.selected.delete(sel.dataset.sel); draw(); return; }
+    const sel = e.target.closest('[data-sel], [data-vinted-select]');
+    if (sel) {
+      if (!sel.disabled) changeSelection([sel.dataset.vintedSelect || sel.dataset.sel], sel.checked);
+      draw(); return;
+    }
     const link = e.target.closest('[data-link]');
     if (link) { manualLink(link.dataset.link, ctx); return; }
     const row = e.target.closest('tr[data-id]');

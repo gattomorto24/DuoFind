@@ -440,10 +440,10 @@ function navigateAndWait(tabId, url, timeoutMs) {
   });
 }
 
-async function snapshot(tabId) {
+async function snapshot(tabId, readIsbn = false) {
   for (let i = 0; i < 16; i++) {
     try {
-      const s = await chrome.tabs.sendMessage(tabId, { type: 'pageSnapshot' });
+      const s = await chrome.tabs.sendMessage(tabId, { type: 'pageSnapshot', readIsbn });
       if (s && !s.error && s.readyState !== 'loading' && /^https:/.test(s.url || '')) return s;
     } catch { /* content script non ancora pronto */ }
     await new Promise((r) => setTimeout(r, 500));
@@ -451,7 +451,7 @@ async function snapshot(tabId) {
   return null;
 }
 
-async function tabPage(url, host, delayMs, descriptionId) {
+async function tabPage(url, host, delayMs, descriptionId, readIsbn = false) {
   const paused = pausedPage(host, url);
   if (paused) return paused;
   await politeSlot(host, delayMs);
@@ -467,7 +467,7 @@ async function tabPage(url, host, delayMs, descriptionId) {
     if (afterOpening) return afterOpening;
     await navigateAndWait(tab.id, url, TAB_LOAD_TIMEOUT_MS);
     await new Promise((r) => setTimeout(r, 800)); // eventuale reindirizzamento della pagina
-    let s = await snapshot(tab.id);
+    let s = await snapshot(tab.id, readIsbn);
     // eBay a volte fa passare il browser da una pagina di controllo che si
     // completa da sola e poi porta all'annuncio. DuoFind non interagisce con
     // quella pagina: aspetta soltanto. Se resta lì (verifica da risolvere a
@@ -475,11 +475,11 @@ async function tabPage(url, host, delayMs, descriptionId) {
     const waitUntil = Date.now() + INTERSTITIAL_WAIT_MS;
     while (s && INTERSTITIAL.test(s.url) && Date.now() < waitUntil) {
       await new Promise((r) => setTimeout(r, 1500));
-      s = (await snapshot(tab.id)) || s;
+      s = (await snapshot(tab.id, readIsbn)) || s;
     }
     if (s && !INTERSTITIAL.test(s.url)) {
       await new Promise((r) => setTimeout(r, 500));
-      s = (await snapshot(tab.id)) || s;
+      s = (await snapshot(tab.id, readIsbn)) || s;
     }
     if (!s) return { status: 0, html: '', finalUrl: url, error: 'impossibile leggere la pagina aperta' };
     const page = { status: s.status || 200, html: s.html || '', finalUrl: s.url || url, isbn: s.isbn || '', retryAfterMs: s.status === 429 ? COOLDOWN_MS : 0 };
@@ -517,7 +517,7 @@ async function checkListing(msg) {
   if (!t) throw new Error('Annuncio non verificabile: manca un ID eBay/Vinted valido');
   const method = pageMethod(t.platform);
   const page = method === 'tab'
-    ? await tabPage(t.url, t.host, undefined, msg.wantDescription ? t.externalId : null)
+    ? await tabPage(t.url, t.host, undefined, msg.wantDescription ? t.externalId : null, msg.readIsbn !== false)
     : await fetchPage(t.url, t.host);
   const r = page.listing || (page.error
     ? { state: 'error', detail: `${t.platform === 'ebay' ? 'eBay' : 'Vinted'}: ${page.error}`, evidence: [], data: null }

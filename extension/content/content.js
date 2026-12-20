@@ -170,7 +170,7 @@
           url: location.href,
           status: (nav && nav.responseStatus) || 0,
           readyState: document.readyState,
-          isbn: X?.extractItem(document, location.href)?.isbn || '',
+          isbn: msg.readIsbn === false ? '' : X?.extractItem(document, location.href)?.isbn || '',
           html: document.documentElement.outerHTML.slice(0, 8 * 1024 * 1024),
         });
       } catch (e) {

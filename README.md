@@ -38,7 +38,9 @@ Si usa con Chrome o Edge aggiornati. Non è un programma da eseguire facendo dop
 
 Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli; la quantità scelta limita comunque preparazione e pubblicazioni (massimo 50 al giorno). In **Duo AI › Descrizione e foto** puoi scegliere **Sostituisci la descrizione con questa** e scrivere il testo da usare per tutti gli articoli del giro.
 
-Il pilota lavora solo sulle chiavi del lotto e confronta gli annunci Vinted già salvati. Puoi provare subito il modulo. Per acquisire gli annunci aggiunti su Vinted dopo l’ultimo giro, usa **Aggiorna** dalla Home.
+Il pilota lavora solo sulle chiavi del lotto e confronta gli annunci Vinted già salvati. Puoi provare subito il modulo. Per aggiornare gli annunci da questa sezione, premi **Aggiorna annunci** in **Vinted**.
+
+Nella sezione **Annunci**, la selezione degli articoli eBay idonei si conserva tra pagine, schede e riaperture. Il pulsante **Prepara per Vinted** è disponibile da **Tutti**, **Doppi** e **Solo eBay**. Nelle impostazioni di Duo AI, **Usa sempre l’ISBN che ho scritto** applica il codice inserito ai moduli che richiedono l’ISBN.
 
 L’archivio si aggiorna ogni 24 ore circa quando il browser è aperto. Da **Impostazioni** puoi cambiare l’intervallo (1–24 ore) e il numero di schede eBay (1–30). Il pulsante **Aggiorna** avvia un giro a richiesta. Le scansioni complete e le verifiche eBay sovrappongono il caricamento delle pagine rispettando la pausa tra le aperture.
 

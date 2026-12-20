@@ -111,8 +111,8 @@ export async function start(options, exclude = [], onlyKeys = null, ctl = {}, bo
   const saved = await chrome.storage.local.get(['queue', MOVED_KEY]);
   if (saved[MOVED_KEY]) throw new Error('DuoFind è stato spostato: usa la copia nuova');
   const opts = core.normalizeOptions(options);
-  const descriptionError = core.descriptionError(opts);
-  if (descriptionError) throw new Error(descriptionError);
+  const optionError = core.descriptionError(opts) || core.isbnError(opts);
+  if (optionError) throw new Error(optionError);
   const run = {
     ...opts,
     bookSource,

@@ -5,6 +5,7 @@ import { state } from '../../services/state.js';
 import { matchCardHtml, wireMatchCards, hydrateThumbs, pagerHtml, emptyState, platformBadge, coverHtml, money } from '../components.js';
 import { levelOf } from '../../engine/defaults.js';
 import { isModern } from '../ui-mode.js';
+import { selectedForVinted, changeVintedSelection, vintedEligibleIds, vintedCheckbox, vintedPrepareButton, updateVintedPrepareButton, wireVintedPrepareButton } from '../vinted-selection.js';
 
 const PAGE = 20;
 const ui = { dup: { q: '', filter: 'all', sort: 'score', page: 0 }, review: { q: '', filter: 'all', sort: 'score', page: 0 } };
@@ -44,11 +45,19 @@ export function renderMatches(main, ctx, { mode }) {
       <div class="search">${ICONS.search}<input type="search" id="q" placeholder="Cerca nei titoli…" value="${esc(s.q)}" aria-label="Cerca"></div>
       <div class="seg" role="tablist">${filters.map(([k, l]) => `<button data-f="${k}" class="${s.filter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <span class="spacer"></span>
+      ${isDup ? vintedPrepareButton() : ''}
       <label class="small muted">Ordina <select id="sort"><option value="score"${s.sort === 'score' ? ' selected' : ''}>Punteggio</option><option value="gap"${s.sort === 'gap' ? ' selected' : ''}>Differenza di prezzo</option></select></label>
     </div>
     <div id="list"></div>`;
 
   const draw = () => {
+    const eligible = isDup ? vintedEligibleIds() : new Set();
+    const selected = isDup ? selectedForVinted() : new Set();
+    const selection = (m) => {
+      const ebay = [m.aId, m.bId].find((id) => state.byId.get(id)?.platform === 'ebay');
+      return isDup && ebay ? vintedCheckbox(ebay, selected, eligible) : '';
+    };
+    updateVintedPrepareButton(main, eligible);
     let list;
     if (s.filter === 'rejected') {
       list = state.view.rejected.map((d) => {
@@ -76,12 +85,19 @@ export function renderMatches(main, ctx, { mode }) {
     if (s.page >= pages) s.page = pages - 1;
     el.innerHTML = `<p class="muted small" style="margin:0 0 10px">${fmtNum(list.length)} ${list.length === 1 ? 'coppia' : 'coppie'}</p>
       <div class="match-list">${list.slice(s.page * PAGE, (s.page + 1) * PAGE).map((m) => (state.byId.has(m.aId) && state.byId.has(m.bId)
-    ? matchCardHtml(m)
-    : `<article class="match rejected" data-match="${esc(m.id)}" data-a="${esc(m.aId)}" data-b="${esc(m.bId)}"><div class="match-head"><span class="muted">Uno dei due annunci non è più nel database.</span><div class="spacer"></div><button class="btn sm ghost" data-act="undo">${ICONS.undo}Annulla decisione</button></div></article>`)).join('')}</div>
+    ? matchCardHtml(m, selection(m))
+    : `<article class="match rejected" data-match="${esc(m.id)}" data-a="${esc(m.aId)}" data-b="${esc(m.bId)}"><div class="match-head"><span class="muted">Uno dei due annunci non è più nel database.</span><div class="spacer"></div>${selection(m)}<button class="btn sm ghost" data-act="undo">${ICONS.undo}Annulla decisione</button></div></article>`)).join('')}</div>
       ${pagerHtml(s.page, PAGE, list.length)}`;
     hydrateThumbs(el);
   };
   draw();
+  wireVintedPrepareButton(main);
+  main.querySelector('#list').addEventListener('change', (event) => {
+    const input = event.target.closest('[data-vinted-select]:enabled');
+    if (!input) return;
+    changeVintedSelection([input.dataset.vintedSelect], input.checked);
+    draw();
+  });
 
   main.querySelector('#q').addEventListener('input', debounce((e) => { s.q = e.target.value; s.page = 0; draw(); }, 180));
   main.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {

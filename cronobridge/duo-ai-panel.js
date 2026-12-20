@@ -73,8 +73,9 @@
     button.textContent = "Avvio Duo AI…";
     try {
       const options = form.read();
-      const descriptionError = globalThis.CronoBridgeAutopilotCore.descriptionError(options);
-      if (descriptionError) throw new Error(descriptionError);
+      const core = globalThis.CronoBridgeAutopilotCore;
+      const optionError = core.descriptionError(options) || core.isbnError(options);
+      if (optionError) throw new Error(optionError);
       await send("cbAutoOptions", { options });
       await send("cbAutoStart", { options, exclude: [] });
     } catch (error) {

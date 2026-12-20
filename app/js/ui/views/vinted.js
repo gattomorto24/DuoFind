@@ -47,6 +47,7 @@ export function renderVinted(main, ctx) {
       <div class="row-actions">
         <button class="btn primary" data-auto>${ICONS.sparkle}Duo AI · Pilota automatico</button>
         <button class="btn" data-publish ${q?.pending ? '' : 'disabled'}>${ICONS.send}Pubblica a mano</button>
+        <button class="btn" data-sync-archive>${ICONS.play}Aggiorna annunci</button>
         <button class="btn" data-prepare>${ICONS.plus}Prepara da eBay per categoria</button>
         <button class="btn ghost" data-queue>${ICONS.list}Vedi la coda</button>
       </div>
@@ -67,6 +68,7 @@ export function renderVinted(main, ctx) {
   wireAutopilotStatus(main.querySelector('#autopilot-status'), ctx);
   main.querySelector('[data-auto]').addEventListener('click', () => openAutopilot(ctx));
   main.querySelector('[data-publish]').addEventListener('click', () => publishOnVinted());
+  main.querySelector('[data-sync-archive]').addEventListener('click', () => guard(() => ctx.checkStatus()));
   main.querySelector('[data-prepare]').addEventListener('click', () => openVintedPackage());
   main.querySelector('[data-queue]').addEventListener('click', () => openQueue());
   main.querySelector('[data-side]').addEventListener('click', () => openSidePanel());

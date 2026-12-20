@@ -8,6 +8,71 @@ import { matchScore, paletteResults, norm } from '../../app/js/ui/palette.js';
 import { buildActions, ACTION_GROUPS } from '../../app/js/ui/actions.js';
 import { SECTIONS, PAGES, sectionOf } from '../../app/js/ui/shell-modern.js';
 import { DEFAULT_SETTINGS, mergeSettings } from '../../app/js/engine/defaults.js';
+import { state, derive } from '../../app/js/services/state.js';
+import { renderListings } from '../../app/js/ui/views/listings.js';
+import { renderMatches } from '../../app/js/ui/views/matches.js';
+import { renderVinted } from '../../app/js/ui/views/vinted.js';
+import { changeVintedSelection, selectedForVinted } from '../../app/js/ui/vinted-selection.js';
+
+describe('Annunci: selezione per Vinted', (it) => {
+  it('mantiene la selezione fra schede e pagine e disabilita Vinted e i doppi', () => {
+    const before = { ...state };
+    const storageKey = 'duofind.vintedSelection';
+    const oldSelection = localStorage.getItem(storageKey);
+    const main = document.createElement('main');
+    const eligible = { id: 'ebay:1', platform: 'ebay', title: 'Libro nuovo' };
+    const matched = { id: 'ebay:2', platform: 'ebay', title: 'Libro già presente' };
+    const vinted = { id: 'vinted:3', platform: 'vinted', title: 'Libro già presente' };
+    const nextPage = { id: 'ebay:4', platform: 'ebay', title: 'Libro nella pagina seguente' };
+    const fillers = Array.from({ length: 48 }, (_, index) => ({ id: 'vinted:fill-' + index, platform: 'vinted', title: 'Inserzione Vinted ' + index }));
+    const listings = [eligible, matched, vinted, ...fillers, nextPage];
+    const pair = { id: 'ebay:2|vinted:3', aId: matched.id, bId: vinted.id, score: 98, status: 'confirmed' };
+    document.body.append(main);
+    try {
+      localStorage.removeItem(storageKey);
+      Object.assign(state, {
+        listings, byId: new Map(listings.map((l) => [l.id, l])),
+        matches: [pair], decisions: new Map(), settings: mergeSettings({}), extension: { available: true },
+        vintedQueue: { keys: {} }, imports: [],
+      });
+      derive();
+      const input = (id) => main.querySelector(`[data-vinted-select="${id}"]`);
+      const prepare = () => main.querySelector('[data-prepare-selection]');
+      renderListings(main, {});
+      assert.ok(input(matched.id).disabled);
+      assert.ok(input(vinted.id).disabled);
+      assert.ok(prepare().disabled);
+      main.querySelector('#sel-all').click();
+      assert.deepEqual(JSON.parse(localStorage.getItem(storageKey)), [eligible.id]);
+      main.querySelector('[data-page="1"]').click();
+      assert.ok(input(nextPage.id) && !input(nextPage.id).disabled);
+      assert.ok(!prepare().disabled, 'la selezione resta disponibile nella pagina successiva');
+      main.querySelector('[data-page="0"]').click();
+      assert.ok(input(eligible.id).checked);
+      renderMatches(main, {}, { mode: 'dup' });
+      assert.ok(!prepare().disabled, 'Doppi espone la selezione già salvata');
+      assert.ok(input(matched.id).disabled);
+      renderListings(main, {}, { fixedPlatform: 'ebay', onlySingles: true });
+      assert.ok(input(eligible.id).checked);
+      main.replaceChildren();
+      assert.ok(selectedForVinted().has(eligible.id), 'la selezione sopravvive alla chiusura della vista');
+      renderListings(main, {}, { fixedPlatform: 'vinted', onlySingles: true });
+      assert.equal(prepare(), null);
+      let refreshes = 0;
+      renderVinted(main, { checkStatus: () => { refreshes++; }, refresh: () => {} });
+      main.querySelector('[data-sync-archive]').click();
+      assert.equal(refreshes, 1, 'avvia l’aggiornamento dell’archivio dalla sezione Vinted');
+      changeVintedSelection([eligible.id], false);
+      renderListings(main, {});
+      assert.ok(prepare().disabled);
+    } finally {
+      if (oldSelection === null) localStorage.removeItem(storageKey);
+      else localStorage.setItem(storageKey, oldSelection);
+      Object.assign(state, before);
+      main.remove();
+    }
+  });
+});
 
 describe('Interfaccia: nuova o UI Legacy', (it) => {
   it('predefinita la nuova; uiLegacy la cambia', () => {

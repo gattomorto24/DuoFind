@@ -70,6 +70,13 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(core.isbnFor({ title: 'Libro', parametri: { isbn: '9788804668237' } }, o), '9788804668237', 'prima quello dell\'annuncio');
     assert.equal(core.isbnFor({ title: 'Libro' }, core.normalizeOptions({}), '8804668237'), '8804668237', 'poi quello di CronoBridge');
   });
+  it('Duo AI: ISBN forzato ha la precedenza e accetta il segnaposto', () => {
+    const book = { title: 'Libro', description: 'ISBN: 9788804668237', isbn: '9788804668237' };
+    const forced = core.normalizeOptions({ isbn: '0000000000000', forceIsbn: true });
+    assert.equal(core.isbnFor(book, forced, '8804668237'), '0000000000000');
+    assert.equal(core.isbnFor(book, { ...forced, forceIsbn: false }), '9788804668237');
+    assert.ok(core.isbnError(core.normalizeOptions({ isbn: '9788804668238', forceIsbn: true })));
+  });
   it('Duo AI: prezzo come in coda, di eBay o con la percentuale', () => {
     const it2 = { price: '25', originalPrice: '23,40' };
     assert.equal(core.priceFor(it2, core.normalizeOptions({})), '25');
@@ -564,6 +571,14 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(vase.condition, 'Ottime');
     assert.ok(vase.description.endsWith('Spedisco entro 24 ore.'), vase.description);
     assert.ok(/romanzo inventato/i.test(vase.description), vase.description);
+  }));
+  it('Duo AI: scrive l’ISBN forzato anche quando il libro ne ha già uno', () => withPage('?layout=input&isbnAutofill=1', async (win) => {
+    win.start([item(1, { isbn: '9788804668237', description: 'Volume con ISBN 9788804668237.' })],
+      { forceIsbn: true, isbn: '0000000000' });
+    const state = await finished(win);
+    assert.equal(state.done, 1, JSON.stringify(state.blocked));
+    assert.equal(win.mock.published[0].isbn, '0000000000');
+    assert.equal(win.mock.store.queue[0].isbn, '9788804668237');
   }));
   it('Duo AI: descrizione sostitutiva esatta dopo l’ISBN e senza consultare la descrizione eBay', () => withPage('?layout=input&isbnAutofill=1', async (win) => {
     const replacement = 'Volume con copertina rigida.\nLe foto mostrano la copia in vendita.';

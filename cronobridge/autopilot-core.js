@@ -55,6 +55,7 @@
     skipCategories: [],
     // ISBN di riserva per i libri che non ne hanno uno.
     isbn: "",
+    forceIsbn: false,
     // Marca per tutti ("" = quella dell'annuncio) e ricerca nel titolo.
     brand: "",
     brandFromTitle: true,
@@ -106,6 +107,7 @@
       skipCategories: [...new Set((Array.isArray(v.skipCategories) ? v.skipCategories : [])
         .map(x => splitPath(x).join(" > ").slice(0, 200)).filter(Boolean))].slice(0, 60),
       isbn: isbnShape(v.isbn) ? cleanIsbn(v.isbn) : "",
+      forceIsbn: v.forceIsbn === true,
       brand: oneLine(v.brand, 60),
       brandFromTitle: v.brandFromTitle !== false,
       priceRule: pick(PRICE_RULES, v.priceRule, d.priceRule),
@@ -151,6 +153,11 @@
     return false;
   }
 
+  function isbnError(options = {}) {
+    if (!options.forceIsbn || validIsbn(options.isbn) || /^0{10}(?:0{3})?$/.test(cleanIsbn(options.isbn))) return "";
+    return "Per usare sempre lo stesso ISBN, inserisci un codice valido di 10 o 13 cifre oppure il segnaposto di soli zeri.";
+  }
+
   /** ISBN scritto nel titolo o nella descrizione («ISBN 978-88-…»), se valido. */
   function isbnFromText(item = {}) {
     const text = `${item.title || ""} ${String(item.description || "").replace(/<[^>]*>/g, " ")}`;
@@ -166,6 +173,7 @@
    * quello di riserva (di Duo AI, poi quello di CronoBridge).
    */
   function isbnFor(item = {}, options = {}, fallback = "") {
+    if (options.forceIsbn) return isbnError(options) ? "" : cleanIsbn(options.isbn);
     const values = [item.parametri?.isbn, item.isbn, isbnFromText(item), options.isbn, fallback];
     const real = values.find(value => isbnShape(value) && !/^0+$/.test(cleanIsbn(value)));
     if (real) return cleanIsbn(real);
@@ -316,7 +324,7 @@
     const title = normalize(item.title || "");
     const text = normalize(`${item.title || ""} ${item.sourceCategory || ""}`);
     if (NOT_A_BOOK.test(title)) return null;
-    const isbn = [item.parametri?.isbn, item.isbn].some(isbnShape) || Boolean(isbnFromText(item));
+    const isbn = [item.parametri?.isbn, item.isbn].some(isbnShape) || (!options.forceIsbn && Boolean(isbnFromText(item)));
     const nonfiction = /\b(saggio|saggi|saggistica|biografia|biografie|autobiografia|manuale|enciclopedi[ae]|dizionario|atlante|trattato)\b/.test(title);
     if (!isbn && !nonfiction && !item.bookSource && !options.bookSource && !BOOK_PUBLISHER.test(text) && !BOOK_WORDS.test(text)) return null;
     if (nonfiction) return [...BOOKS_PATH, "Saggistica"];
@@ -436,7 +444,7 @@
     STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
-    descriptionError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
+    descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
     nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol, dayOf, usedToday
   };
 })();

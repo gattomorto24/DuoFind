@@ -105,7 +105,7 @@
     const form = window.CronoBridgeForm;
     // Categoria universale e ISBN di CronoBridge valgono anche qui, se Duo AI non ne ha.
     const { queue = [], fixedCategoryPath = [], fixedIsbn = "" } = await chrome.storage.local.get(["queue", "fixedCategoryPath", "fixedIsbn"]);
-    const skip = core.descriptionError(state) || core.skipByOptions(item, state, fixedCategoryPath);
+    const skip = core.descriptionError(state) || core.isbnError(state) || core.skipByOptions(item, state, fixedCategoryPath);
     if (skip) return { reason: skip, technical: false, retry: false };
     const rules = typeof EVA_CATEGORY_RULES === "undefined" ? [] : EVA_CATEGORY_RULES;
     // Le categorie da provare: quella scelta da te, oppure quelle indovinate
@@ -213,6 +213,8 @@
       if (hasPhotos && !form.photoCount()) await form.waitPhotos(sent);
       const restored = await form.restoreTexts?.();
       missing = [...form.verify(), ...(detailMissing || [])];
+      const actualIsbn = state.forceIsbn && form.isbn?.();
+      if (actualIsbn && actualIsbn !== prepared.parametri.isbn) missing.push("ISBN richiesto");
       if ((state.descriptionMode === "replace" || item.description) && (!report.descriptionFixed || restored === false)) missing.push("descrizione");
       if (!missing.length) {
         await form.parcel?.(state.parcel);

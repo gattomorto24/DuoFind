@@ -2,7 +2,7 @@ import { describe, assert } from '../lib/harness.js';
 import { collectVintedBatch, batchCandidates, duplicateQueueKeys, prepareVintedBatch } from '../../app/js/services/vinted-batch.js';
 import { readEbayProfile, syncProfiles } from '../../app/js/services/profile-sync.js';
 import { startStatusCheck } from '../../app/js/services/status-check.js';
-import { queueItemFromListing } from '../../app/js/services/vinted-package.js';
+import { needsEnrichment, queueItemFromListing } from '../../app/js/services/vinted-package.js';
 import { sellerSearchUrl } from '../../app/js/import/ebay-seller.js';
 import { mergeSettings } from '../../app/js/engine/defaults.js';
 import { deleteDatabase, useDatabase } from '../../app/js/db/db.js';
@@ -201,6 +201,11 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     assert.equal(core.isbnFor({ title: 'Vaso blu' }, {}), '');
     assert.ok(!core.validIsbn('0000000000'));
     assert.equal(core.isbnFor({ title: 'Libro', description: 'ISBN 9788804668237', parametri: { isbn: '0000000000' } }, {}), '9788804668237');
+  });
+  it('ISBN forzato: i dati già pronti non richiedono una visita eBay solo per l’ISBN', () => {
+    const listing = E(55, { category: 'Libri e riviste', description: 'Testo già salvato', photosCheckedAt: new Date().toISOString() });
+    assert.equal(needsEnrichment(listing), true);
+    assert.equal(needsEnrichment(listing, { readIsbn: false }), false);
   });
   it('ISBN delle specifiche eBay: resta nel database e arriva fino al campo Vinted', async () => {
     await fresh();

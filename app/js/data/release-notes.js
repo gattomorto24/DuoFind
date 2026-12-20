@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.3.9",
+        "publishedAt":  null,
+        "notes":  "**Selezioni persistenti, aggiornamento da Vinted e ISBN forzato.**\n\n- «Aggiorna annunci» nella sezione Vinted avvia l’aggiornamento dell’archivio.\n- «Prepara per Vinted» è disponibile da Tutti, Doppi e Solo eBay. Le selezioni si conservano tra schede, pagine e riaperture. Solo gli annunci eBay idonei si possono selezionare per Vinted.\n- L’opzione «Usa sempre l’ISBN che ho scritto» usa il codice indicato direttamente nel modulo. Quando è disattivata, il codice resta di riserva."
+    },
+    {
         "version":  "2.3.8",
         "publishedAt":  null,
         "notes":  "**Descrizione personalizzata per il lotto e categorie Vinted per i libri.**\n\n- In «Descrizione e foto» scegli se usare il testo dell’annuncio, aggiungere un testo in fondo o sostituire la descrizione per tutto il giro. La sostituzione conserva maiuscole e a capo. L’ISBN resta legato all’articolo.\n- Se attivi la scelta automatica delle categorie, un libro o una pubblicazione senza sottocategoria disponibile può ripiegare su «Libri e media › Libri › Narrativa». Le esclusioni tengono conto del ramo Vinted: un libro sullo sport non è attrezzatura sportiva.\n- Le descrizioni importate per Vinted vengono ripulite dai riferimenti a eBay. Le descrizioni originali restano salvate."

@@ -135,8 +135,14 @@ Si conservano le maiuscole e gli a capo. La descrizione eBay resta
 nell'archivio. Se la categoria automatica di un libro non si trova nel
 modulo, Duo AI prova Narrativa nel ramo Libri.
 
+In "Pubblica su Vinted" puoi usare "Aggiorna annunci" per leggere
+i profili configurati. In Annunci, la selezione per Vinted si conserva
+tra Tutti, Doppi e Solo eBay e quando riapri la pagina.
+
+Nel pilota, attiva "Usa sempre l’ISBN che ho scritto" per inserire
+direttamente il codice scelto. Con l’opzione spenta vale la riserva.
 Per i libri senza ISBN si usa 0000000000; se nell'annuncio c'e un ISBN,
-quello ha la precedenza. Se Vinted rifiuta il segnaposto o richiede altri
+quello ha la precedenza in modalità di riserva. Se Vinted rifiuta il segnaposto o richiede altri
 dati, il programma riporta l'errore e lascia l'articolo da completare.
 
 Per continuare un altro giorno, ripeti la preparazione. DuoFind usa

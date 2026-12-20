@@ -70,8 +70,9 @@
           `Questa è la categoria di destinazione su Vinted; non filtra gli annunci di partenza su eBay. Scrivi per cercare (per esempio «Narrativa»). Se la imposti, Duo AI la mette a tutti.${crono.category ? ` Se la lasci vuota vale la categoria universale di CronoBridge: <b>${esc(crono.category)}</b>.` : ""}`)}
         ${toggle("categoryAuto", o.categoryAuto, "Se la categoria non è sicura, Duo AI la cerca nel catalogo di Vinted", "Con le parole del titolo e i consigli di Vinted. Se lo spegni, quegli annunci si saltano.")}
         ${toggle("legacy", o.legacy, "Funzionamento legacy", "La categoria come prima della 2.3: regole di CronoBridge e consigli di Vinted, senza il vocabolario di Duo AI. Accendilo se le categorie non entrano.")}
-        ${field("ISBN di riserva", `<input name="isbn" value="${esc(o.isbn)}" inputmode="numeric" placeholder="${crono.isbn ? `Quello di CronoBridge: ${esc(crono.isbn)}` : "Per esempio 9788804668237"}" autocomplete="off">`,
-          "Prima uso l’ISBN dell’annuncio eBay, comprese le specifiche. Se manca uso 0000000000 (dieci zeri). I testi vengono ricontrollati dopo l’inserimento. <span data-isbn-note></span>")}
+        ${field("ISBN", `<input name="isbn" value="${esc(o.isbn)}" inputmode="numeric" placeholder="${crono.isbn ? `Quello di CronoBridge: ${esc(crono.isbn)}` : "Per esempio 9788804668237"}" autocomplete="off">`,
+          "Come riserva, si usa se dall’annuncio non arriva un ISBN. Se anche qui è vuoto, si usa 0000000000. <span data-isbn-note></span>")}
+        ${toggle("forceIsbn", o.forceIsbn, "Usa sempre l’ISBN che ho scritto", "Duo AI inserisce questo codice nei moduli con il campo ISBN. Vinted può usarlo per associare un libro del suo catalogo.")}
       `, true)}
       ${skipGroup(o)}
       ${group("condition", "Condizione e marca", `
@@ -184,7 +185,7 @@
   function summaries(root, o, crono = {}) {
     const set = (id, text) => { const el = root.querySelector(`[data-sum="${id}"]`); if (el) el.textContent = text; };
     const cat = o.category || crono.category;
-    set("category", [cat ? cat.split(" > ").at(-1) : o.categoryAuto ? "automatica" : "solo se sicura", o.legacy ? "legacy" : "", o.isbn || crono.isbn ? "ISBN di riserva" : ""].filter(Boolean).join(" · "));
+    set("category", [cat ? cat.split(" > ").at(-1) : o.categoryAuto ? "automatica" : "solo se sicura", o.legacy ? "legacy" : "", o.forceIsbn ? "ISBN forzato" : o.isbn || crono.isbn ? "ISBN di riserva" : ""].filter(Boolean).join(" · "));
     const skip = (o.skipCategories || []).map(v => skipGroups().find(g => g.id === v)?.label || v.split(" > ").at(-1));
     set("skip", !skip.length ? "nessuna" : skip.length <= 2 ? skip.join(", ") : `${skip.length} categorie`);
     set("condition", [o.forceCondition || (o.defaultCondition ? `di riserva: ${o.defaultCondition}` : "senza condizione: salta"), o.brand ? `marca ${o.brand}` : ""].filter(Boolean).join(" · "));

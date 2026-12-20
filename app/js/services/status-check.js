@@ -77,7 +77,7 @@ async function fillMissing(l, data, { fields = true, photos = true } = {}) {
  */
 export function startStatusCheck({
   listings, settings, onProgress = () => {}, request = extensionRequest, sleep = sleepFor,
-  minDelayMs = MIN_DELAY_MS, cooldownMs = COOLDOWN_MS,
+  minDelayMs = MIN_DELAY_MS, cooldownMs = COOLDOWN_MS, readIsbn = true,
 }) {
   if (current) throw new Error('Verifica dello stato già in corso');
   const cfg = settings?.statusCheck || {};
@@ -123,7 +123,7 @@ export function startStatusCheck({
     const at = new Date().toISOString();
     await repo.patchListings([[l.id, {
       ...(r.state === 'unknown' && !r.data?.images?.length ? { photosTriedAt: at } : { photosCheckedAt: at }),
-      ...(l.platform === 'ebay' && r.state === 'active' && cfg.fillMissing !== false ? { isbnCheckedAt: at } : {}),
+      ...(readIsbn && l.platform === 'ebay' && r.state === 'active' && cfg.fillMissing !== false ? { isbnCheckedAt: at } : {}),
     }]]).catch(() => {});
   }
 
@@ -154,6 +154,7 @@ export function startStatusCheck({
         try {
           r = await request('checkListing', {
             platform: t.platform, externalId: t.externalId, url: t.url,
+            ...(readIsbn ? {} : { readIsbn: false }),
             wantDescription: t.platform === 'ebay' && !l.description && cfg.fillMissing !== false,
           }, 90000);
           extensionFailures = 0;

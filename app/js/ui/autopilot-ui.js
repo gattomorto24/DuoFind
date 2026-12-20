@@ -102,8 +102,8 @@ export async function openAutopilot(ctx) {
     guard(async () => {
       try {
         if (!m.isConnected) return;
-        const descriptionError = core.descriptionError(options);
-        if (descriptionError) throw new Error(descriptionError);
+        const optionError = core.descriptionError(options) || core.isbnError(options);
+        if (optionError) throw new Error(optionError);
         let onlyKeys = ctx?.keys || null;
         const source = form.readSource();
         const progress = (p) => { if (m.isConnected) m.querySelector('#ap-progress').textContent = p.phase; };
@@ -112,6 +112,7 @@ export async function openAutopilot(ctx) {
           if (statusCheckRunning() || updateRunning()) throw new Error('Una lettura degli annunci è già in corso: attendi che finisca.');
           const prepare = () => prepareVintedBatch({
             settings: state.settings, category: source.category, scanAll: source.scanAll, limit: options.limit, ctl,
+            readIsbn: !options.forceIsbn,
             onProgress: progress, setCheck: (c) => { check = c; },
           });
           const batch = navigator.locks?.request
