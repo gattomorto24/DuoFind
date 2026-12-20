@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.4.0
+
+**Titoli Vinted formattati prima dell’invio.**
+
+- Duo AI ripulisce i titoli da simboli ripetuti, spazi anomali e codici interni in coda, rispettando la lunghezza del modulo.
+- Dopo un rifiuto esplicito sul formato, prova una volta il titolo semplificato. Un rifiuto di formato non ferma il resto del lotto.
+- Un ISBN-10 valido può essere riprovato nel formato ISBN-13 della stessa edizione. Il pilota segnala un segnaposto o un ISBN forzato rifiutato senza sostituirlo con un codice di un altro libro.
+
 ## 2.3.9
 
 **Selezioni persistenti, aggiornamento da Vinted e ISBN forzato.**

@@ -158,6 +158,14 @@
     return "Per usare sempre lo stesso ISBN, inserisci un codice valido di 10 o 13 cifre oppure il segnaposto di soli zeri.";
   }
 
+  function equivalentIsbn13(value) {
+    const original = cleanIsbn(value);
+    if (original.length !== 10 || !validIsbn(original)) return "";
+    const digits = "978" + original.slice(0, 9);
+    const sum = [...digits].reduce((acc, digit, index) => acc + Number(digit) * (index % 2 ? 3 : 1), 0);
+    return digits + (10 - sum % 10) % 10;
+  }
+
   /** ISBN scritto nel titolo o nella descrizione («ISBN 978-88-…»), se valido. */
   function isbnFromText(item = {}) {
     const text = `${item.title || ""} ${String(item.description || "").replace(/<[^>]*>/g, " ")}`;
@@ -175,7 +183,7 @@
   function isbnFor(item = {}, options = {}, fallback = "") {
     if (options.forceIsbn) return isbnError(options) ? "" : cleanIsbn(options.isbn);
     const values = [item.parametri?.isbn, item.isbn, isbnFromText(item), options.isbn, fallback];
-    const real = values.find(value => isbnShape(value) && !/^0+$/.test(cleanIsbn(value)));
+    const real = values.find(validIsbn);
     if (real) return cleanIsbn(real);
     const marker = values.some(value => /^0{10}(?:0{3})?$/.test(cleanIsbn(value)));
     const bookPath = [options.category, item.parametri?.categoryPath, item.parametri?.categoryFinal, item.categoryPath]
@@ -220,6 +228,50 @@
   }
 
   const normalize = (value = "") => String(value).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  // Il modulo può indicare un limite più stretto. In assenza del limite
+  // si usa quello pubblicato nella documentazione Vinted Pro.
+  function vintedTitle(value, { min = 5, max = 100, plain = false } = {}) {
+    let title = String(value || "")
+      .replace(/<\/?[a-z][^>]*>/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&#(x[\da-f]+|\d+);/gi, (_, code) => {
+        const point = /^x/i.test(code) ? Number.parseInt(code.slice(1), 16) : Number(code);
+        return point > 31 && point <= 0x10ffff ? String.fromCodePoint(point) : " ";
+      })
+      .replace(/&(agrave|egrave|eacute|igrave|ograve|ugrave);/gi, (_, name) => {
+        const letters = { agrave: "à", egrave: "è", eacute: "é", igrave: "ì", ograve: "ò", ugrave: "ù" };
+        const letter = letters[name.toLowerCase()];
+        return /^[A-Z]/.test(name) ? letter.toUpperCase() : letter;
+      })
+      .replace(/&apos;/gi, "'").replace(/&(?:nbsp|quot|lt|gt);/gi, " ")
+      .normalize("NFC")
+      .replace(/[\p{Cf}\uFE0E\uFE0F]/gu, "")
+      .replace(/[’‘ʼ]/g, "'").replace(/\p{Pd}/gu, "-")
+      .replace(/\(\s*(?:cod(?:ice)?\.?|sku|rif(?:erimento)?\.?)\s*[:#-]?\s*[\p{L}\p{N}]+(?:[-._/][\p{L}\p{N}]+)*\s*\)\s*$/iu, " ");
+    title = title.replace(/\b([Cc])\+\+(?!\+)/g, "$1 plus plus");
+    title = (plain
+      ? title.replace(/(?<=[\p{L}\p{N}])\+(?=\s|$)/gu, " Plus").replace(/[^\p{L}\p{N}\p{M}\s]/gu, " ")
+      : title.replace(/[^\p{L}\p{N}\p{M}\s'.,/&+-]/gu, " ")
+        .replace(/(?:[^\p{L}\p{N}\p{M}\s]\s*){2,}/gu, " ")
+        .replace(/(?<=\p{L})-(?=\p{L})/gu, " ")
+        .replace(/\s+([,.])/g, "$1"))
+      .replace(/\s+/g, " ").trim();
+    if (title.length > max) {
+      const prefix = title.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+      const boundary = prefix.lastIndexOf(" ");
+      title = title[max] !== " " && boundary >= min ? prefix.slice(0, boundary) : prefix;
+    }
+    const modelPlus = /[\p{L}\p{N}]\+$/u.test(title);
+    return title.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{M}]+$/gu, "") + (modelPlus ? "+" : "");
+  }
+
+  function formattingError(text) {
+    const words = normalize(text);
+    if (/\bisbn\b/.test(words) && /\b(format[oa]?|invalid\w*|non (?:valid\w*|corrett\w*)|cifr\w*|digits?)\b/.test(words)) return "isbn";
+    if (/\b(titolo|title)\b/.test(words) && /\b(simbol\w*|symbols?|caratter\w*|characters?|maiuscol\w*|uppercase|capital\w*|cort[oa]|short|lunghezza|length|lung[oa]|long|punteggiatur\w*|punctuation|emoj\w*)\b/.test(words)) return "title";
+    return "";
+  }
+
   const hasWords = (haystack, words) => ` ${haystack} `.includes(` ${normalize(words)} `);
 
   /** Condizione di Vinted, oppure "" se non si capisce: non si indovina. */
@@ -444,7 +496,7 @@
     STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
-    descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
+    vintedTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
     nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol, dayOf, usedToday
   };
 })();

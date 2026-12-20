@@ -172,7 +172,11 @@ export async function stop() {
 /** Rimette in gioco gli annunci saltati (dopo averli sistemati). */
 export async function retry() {
   const { queue = [] } = await chrome.storage.local.get('queue');
-  for (const q of queue) { delete q.autoError; delete q.autoCheck; }
+  for (const q of queue) {
+    if (q.status !== 'pending' || /^Esito incerto\b/i.test(q.autoError || '')) continue;
+    delete q.autoError;
+    delete q.autoCheck;
+  }
   await chrome.storage.local.set({ queue });
   return state();
 }

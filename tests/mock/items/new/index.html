@@ -124,6 +124,7 @@
             setTimeout(() => details(/T-shirt/.test(title), undefined, /Narrativa/.test(title)), Number(query.get('detailDelay')) || 0);
           },
         }));
+      if (query.get("maxtitle")) $('[name="title"]').maxLength = Number(query.get("maxtitle"));
       // Con ?maxdesc=N la descrizione ha un limite di caratteri, come su Vinted.
       if (query.get('maxdesc')) $('[name="description"]').maxLength = Number(query.get('maxdesc'));
       const file = $('[data-testid="add-photos-input"]');
@@ -141,6 +142,10 @@
         }, query.get('lente') ? 400 * (i + 1) : 0));
       });
       // Vinted propone da sé la categoria dal titolo.
+      $('form').addEventListener('input', (event) => {
+        if (event.target.name === 'title' && window.mock.outcome.startsWith('formato-titolo')) $('#errors').replaceChildren();
+        if (event.target.name === 'isbn' && window.mock.outcome === 'formato-isbn') $('#errors').replaceChildren();
+      });
       $('[name="title"]').addEventListener('input', (e) => {
         const guess = /telefono/i.test(e.target.value) ? ['Telefoni fissi', 'Elettronica > Telefoni fissi']
           : /profumo/i.test(e.target.value) ? ['Profumi', 'Donna > Bellezza > Profumi'] : null;
@@ -182,7 +187,21 @@
           boost: $('[data-testid="bump-checkbox--input"]').checked,
         };
         setTimeout(() => {
-          if (window.mock.outcome === 'ok') { window.mock.published.push(record); window.__path = `/member/${1000 + window.mock.clicks}`; }
+          if (window.mock.outcome === 'formato-titolo' && /[,']/u.test(record.title)) {
+            $('#errors').innerHTML = '<div role="alert">Il titolo contiene troppi simboli consecutivi</div>';
+            return;
+          }
+          if (window.mock.outcome === 'formato-isbn' && record.isbn.length !== 13) {
+            $('#errors').innerHTML = '<div role="alert">Formato ISBN non corretto</div>';
+            return;
+          }
+          if (window.mock.outcome === 'formato-titolo-fisso' && /incompatibile/i.test(record.title)) {
+            $('#errors').innerHTML = '<div role="alert">Il titolo contiene troppi simboli consecutivi</div>';
+            return;
+          }
+          if (window.mock.outcome === 'ok' || window.mock.outcome.startsWith('formato-')) {
+            window.mock.published.push(record); window.__path = `/member/${1000 + window.mock.clicks}`;
+          }
           if (window.mock.outcome === 'errore') $('#errors').innerHTML = '<div role="alert">La marca è obbligatoria</div>';
         }, 80);
       });

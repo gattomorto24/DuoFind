@@ -1136,7 +1136,7 @@
       const item = queue[cursor];
       if (!item) return;
       if (field === "title") {
-        setField(["title", "titolo"], sentenceCaseOnly(item.title));
+        await setTitleVerified(vintedTitleValue(item.parametri?.title || item.title).value);
         showPanelNotice("Titolo ricompilato.");
       } else if (field === "description") {
         // Prima di scrivere, chiediamo la descrizione ufficiale dell'inserzione
@@ -1207,7 +1207,9 @@
       // prima scelta, altrimenti l'opzione Originale verrebbe trasformata di
       // nuovo in +10% proprio prima di compilare Vinted.
       const priceValue = params.price || workingItem.price || workingItem.calibratedPrice || calibrateVintedPrice(workingItem.originalPrice);
-      let titleFixed = await setTitleVerified(sentenceCaseOnly(titleValue));
+      const title = vintedTitleValue(titleValue);
+      if (title.value.length < title.min) return { titleMin: title.min };
+      let titleFixed = await setTitleVerified(title.value);
       if (!descriptionValue && isEbayItem(workingItem)) clearAutomaticEbayPlaceholder();
       // Testo fisso di Duo AI in fondo (spedizione, saluti…), così com'è scritto.
       const max = findDescriptionInput(["description", "descrizione"])?.maxLength;
@@ -1248,15 +1250,13 @@
       // Categoria e caricamento fotografie possono far ricreare il form React.
       // Verifichiamo di nuovo anche titolo e prezzo, come per la descrizione,
       // prima di dichiarare completa la compilazione.
-      titleFixed = titleContainsValue(titleValue)
-        ? true
-        : await setTitleVerified(sentenceCaseOnly(titleValue));
+      titleFixed = titleContainsValue(title.value) || await setTitleVerified(title.value);
       lastPrice = [priceValue, params.price || workingItem.originalPrice || workingItem.price];
       const priceFixed = await setPriceVerified(...lastPrice);
       // L'ISBN può riscrivere i testi anche dopo la scelta della categoria.
       lastListingTexts = {
         key: item.key,
-        title: findTitleInput()?.value || "",
+        title: title.value,
         description: replacement ? expectedDescription : findDescriptionInput(["description", "descrizione"])?.value || "",
         exactDescription: replacement
       };
@@ -2223,9 +2223,36 @@
     });
   }
 
+  function vintedTitleValue(value, plain = false) {
+    const field = findTitleInput();
+    const min = field?.minLength > 0 ? field.minLength : 5;
+    const max = field?.maxLength > 0 ? field.maxLength : 100;
+    const core = globalThis.CronoBridgeAutopilotCore;
+    const formatted = core?.vintedTitle(value, { min, max, plain }) ?? cleanText(value);
+    return { min, value: sentenceCaseOnly(plain ? formatted.toLocaleLowerCase("it-IT") : formatted) };
+  }
+
+  async function repairVintedTitle() {
+    if (!lastListingTexts) return false;
+    const title = vintedTitleValue(lastListingTexts.title, true);
+    if (title.value.length < title.min || titleContainsValue(title.value)) return false;
+    if (!await setTitleVerified(title.value)) return false;
+    lastListingTexts.title = title.value;
+    return true;
+  }
+
+  async function repairVintedIsbn() {
+    const input = isbnInput();
+    const value = input && globalThis.CronoBridgeAutopilotCore?.equivalentIsbn13(input.value);
+    if (!value) return false;
+    writeInputLikeUser(input, value);
+    await wait(window.__cronoBridgeAutopilotTiming?.isbnSettle ?? 1200);
+    return cleanIsbn(isbnInput()?.value || "") === value && await restoreListingTexts() !== false;
+  }
+
   function titleContainsValue(expected) {
     const input = findTitleInput();
-    return Boolean(input) && controlContainsValue(input, expected);
+    return Boolean(input) && input.value.trim() === String(expected).trim();
   }
 
   async function setTitleVerified(value) {
@@ -3766,11 +3793,11 @@
   let lastListingTexts = null;
   async function restoreListingTexts() {
     if (!lastListingTexts) return;
-    if (findTitleInput()?.value !== lastListingTexts.title) await setTitleVerified(lastListingTexts.title);
-    const { description, exactDescription } = lastListingTexts;
-    if (findDescriptionInput(["description", "descrizione"])?.value !== description && description) {
-      return setDescriptionVerified(description, exactDescription);
-    }
+    const { title, description, exactDescription } = lastListingTexts;
+    const titleOk = titleContainsValue(title) || await setTitleVerified(title);
+    const descriptionOk = !description || descriptionContainsValue(description, exactDescription)
+      || await setDescriptionVerified(description, exactDescription);
+    return titleOk && descriptionOk;
   }
 
   async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false, categoryText = "", brandFromTitle = true }) {
@@ -3881,6 +3908,8 @@
       waitPhotos: (expected, previous = 0) => waitForUploadedImages(expected, null, previous),
       currentCategory,
       refreshPrice,
+      repairTitle: repairVintedTitle,
+      repairIsbn: repairVintedIsbn,
       restoreTexts: restoreListingTexts,
       parcel: selectParcel,
       pickCategory: pickVintedCategory,

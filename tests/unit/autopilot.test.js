@@ -70,6 +70,15 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(core.isbnFor({ title: 'Libro', parametri: { isbn: '9788804668237' } }, o), '9788804668237', 'prima quello dell\'annuncio');
     assert.equal(core.isbnFor({ title: 'Libro' }, core.normalizeOptions({}), '8804668237'), '8804668237', 'poi quello di CronoBridge');
   });
+  it('Vinted: ripulisce simboli, separatori e riferimenti interni dal titolo', () => {
+    assert.equal(core.vintedTitle('✨ IO UCCIDO--GIORGIO FALETTI 2004(codice 225)'), 'IO UCCIDO GIORGIO FALETTI 2004');
+    assert.equal(core.vintedTitle('La città-- della!!! Collana', { max: 10 }), 'La città');
+    assert.equal(core.vintedTitle('iPhone H&amp;M S20+'), 'iPhone H&M S20+');
+    assert.equal(core.vintedTitle('La citt&agrave; e il caff&#232;'), 'La città e il caffè');
+    assert.equal(core.vintedTitle('L’ultimo, “libro”', { plain: true }), 'L ultimo libro');
+    assert.equal(core.equivalentIsbn13('8804668237'), '9788804668237');
+    assert.equal(core.equivalentIsbn13('0000000000'), '');
+  });
   it('Duo AI: ISBN forzato ha la precedenza e accetta il segnaposto', () => {
     const book = { title: 'Libro', description: 'ISBN: 9788804668237', isbn: '9788804668237' };
     const forced = core.normalizeOptions({ isbn: '0000000000000', forceIsbn: true });
@@ -463,6 +472,30 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(win.mock.store.queue[0].status, 'pending');
     assert.ok(win.mock.store.queue[0].autoError);
     assert.equal(win.mock.clicks, 1);
+  }));
+  it('Duo AI: semplifica una volta il titolo dopo un rifiuto esplicito', () => withPage('?esito=formato-titolo&maxtitle=65', async (win) => {
+    win.start([item(1, { title: "L’ultimo libro, Romanzo di prova --- titolo con troppe informazioni (codice 225)" })]);
+    const state = await finished(win);
+    assert.equal(state.done, 1, JSON.stringify(state.blocked));
+    assert.equal(win.mock.clicks, 2);
+    assert.ok(win.mock.published[0].title.toLowerCase().startsWith('l ultimo libro romanzo'));
+    assert.ok(win.mock.published[0].title.length <= 65);
+    assert.ok(!/225/.test(win.mock.published[0].title));
+  }));
+  it('Duo AI: ISBN rifiutato si converte solo se identifica la stessa edizione', () => withPage('?esito=formato-isbn&isbnAutofill=1', async (win) => {
+    win.start([item(1, { title: 'Libro di esempio da conservare', isbn: '8804668237' })]);
+    const state = await finished(win);
+    assert.equal(state.done, 1, JSON.stringify(state.blocked));
+    assert.equal(win.mock.clicks, 2);
+    assert.equal(win.mock.published[0].isbn, '9788804668237');
+    assert.equal(win.mock.published[0].title, 'Libro di esempio da conservare');
+  }));
+  it('Duo AI: tre rifiuti sul titolo non fermano gli altri annunci', () => withPage('?esito=formato-titolo-fisso', async (win) => {
+    win.start([1, 2, 3].map(n => item(n, { title: 'libro incompatibile ' + n })).concat(item(4)));
+    const state = await finished(win);
+    assert.equal(state.blocked.length, 3);
+    assert.equal(state.done, 1);
+    assert.equal(win.mock.clicks, 4);
   }));
   it('esito incerto: si ferma e non ripubblica', () => withPage('?esito=silenzio', async (win) => {
     win.start([item(1), item(2)]);

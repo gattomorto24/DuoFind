@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.4.0",
+        "publishedAt":  null,
+        "notes":  "**Titoli Vinted formattati prima dell’invio.**\n\n- Duo AI ripulisce i titoli da simboli ripetuti, spazi anomali e codici interni in coda, rispettando la lunghezza del modulo.\n- Dopo un rifiuto esplicito sul formato, prova una volta il titolo semplificato. Un rifiuto di formato non ferma il resto del lotto.\n- Un ISBN-10 valido può essere riprovato nel formato ISBN-13 della stessa edizione. Il pilota segnala un segnaposto o un ISBN forzato rifiutato senza sostituirlo con un codice di un altro libro."
+    },
+    {
         "version":  "2.3.9",
         "publishedAt":  null,
         "notes":  "**Selezioni persistenti, aggiornamento da Vinted e ISBN forzato.**\n\n- «Aggiorna annunci» nella sezione Vinted avvia l’aggiornamento dell’archivio.\n- «Prepara per Vinted» è disponibile da Tutti, Doppi e Solo eBay. Le selezioni si conservano tra schede, pagine e riaperture. Solo gli annunci eBay idonei si possono selezionare per Vinted.\n- L’opzione «Usa sempre l’ISBN che ho scritto» usa il codice indicato direttamente nel modulo. Quando è disattivata, il codice resta di riserva."

@@ -38,6 +38,8 @@ Si usa con Chrome o Edge aggiornati. Non è un programma da eseguire facendo dop
 
 Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli; la quantità scelta limita comunque preparazione e pubblicazioni (massimo 50 al giorno). In **Duo AI › Descrizione e foto** puoi scegliere **Sostituisci la descrizione con questa** e scrivere il testo da usare per tutti gli articoli del giro.
 
+Duo AI normalizza automaticamente i titoli destinati a Vinted e rispetta la lunghezza esposta dal modulo. Un rifiuto esplicito di formato permette un solo tentativo con un titolo più semplice. L’ISBN-10 si può riprovare come ISBN-13 della stessa edizione quando il codice è valido.
+
 Il pilota lavora solo sulle chiavi del lotto e confronta gli annunci Vinted già salvati. Puoi provare subito il modulo. Per aggiornare gli annunci da questa sezione, premi **Aggiorna annunci** in **Vinted**.
 
 Nella sezione **Annunci**, la selezione degli articoli eBay idonei si conserva tra pagine, schede e riaperture. Il pulsante **Prepara per Vinted** è disponibile da **Tutti**, **Doppi** e **Solo eBay**. Nelle impostazioni di Duo AI, **Usa sempre l’ISBN che ho scritto** applica il codice inserito ai moduli che richiedono l’ISBN.

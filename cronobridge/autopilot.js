@@ -144,6 +144,7 @@
       textCase: state.textCase
     });
     if (!report) return { reason: "Il modulo di Vinted non è comparso", technical: true };
+    if (report.titleMin) return { reason: `Il titolo ha meno di ${report.titleMin} caratteri dopo la pulizia.`, technical: false, retry: false };
     if (report.descriptionMax) return { reason: `La descrizione personalizzata supera i ${report.descriptionMax} caratteri del modulo Vinted.`, technical: false, retry: false };
 
     // Foto: si ricontrolla finché il numero non smette di cambiare.
@@ -212,16 +213,17 @@
       }
       if (hasPhotos && !form.photoCount()) await form.waitPhotos(sent);
       const restored = await form.restoreTexts?.();
+      if (restored === false) detailMissing = [...(detailMissing || []), "testo del modulo"];
       missing = [...form.verify(), ...(detailMissing || [])];
       const actualIsbn = state.forceIsbn && form.isbn?.();
       if (actualIsbn && actualIsbn !== prepared.parametri.isbn) missing.push("ISBN richiesto");
-      if ((state.descriptionMode === "replace" || item.description) && (!report.descriptionFixed || restored === false)) missing.push("descrizione");
+      if ((state.descriptionMode === "replace" || item.description) && !report.descriptionFixed) missing.push("descrizione");
       if (!missing.length) {
         await form.parcel?.(state.parcel);
         return null;
       }
     }
-    const technical = missing.some(m => ["titolo", "prezzo", "foto", "descrizione"].includes(m));
+    const technical = missing.some(m => ["titolo", "prezzo", "foto", "descrizione", "testo del modulo"].includes(m));
     // Si riprova con un modulo nuovo solo se è la pagina a non aver risposto:
     // una taglia o una condizione che l'annuncio non ha non arriva riprovando.
     const fromData = m => (m === "taglia" && !prepared.parametri.size) || (m === "condizioni" && !condition);
@@ -265,7 +267,7 @@
   async function block(state, item, reason, { fail = true } = {}) {
     // «Prova»: si annota solo l'esito, l'annuncio resta da pubblicare.
     await markItem(item.key, state.mode === "check" ? { autoCheck: reason } : { autoError: reason });
-    const failures = (state.failures || 0) + (fail ? 1 : 0);
+    const failures = fail ? (state.failures || 0) + 1 : 0;
     const patch = {
       failures,
       seen: [...(state.seen || []), item.key],
@@ -305,13 +307,33 @@
 
   const UNCERTAIN = "Esito incerto: controlla sul tuo profilo Vinted se è stato pubblicato";
 
+  function rejectedByForm(state, item, errors) {
+    const reason = [...new Set(errors)].slice(0, 3).join(" · ").slice(0, 240);
+    const invalidIsbn = errors.some(text => core.formattingError(text) === "isbn");
+    const isbnNote = invalidIsbn
+      ? state.forceIsbn ? " · ISBN forzato rifiutato dal modulo." : " · Controlla l’ISBN di questa edizione."
+      : "";
+    return block(state, item, `Vinted dice: ${reason}${isbnNote}`, { fail: !errors.every(core.formattingError) });
+  }
+
+  async function repairValidation(errors, state, tried) {
+    if (!core.isNewListingPath(path()) || openDialog() || blockedByVinted()) return false;
+    const fields = new Set(errors.map(text => core.formattingError(text) || (/\bprezzo\b/i.test(text) ? "price" : "")));
+    if (fields.size !== 1) return false;
+    const [field] = fields;
+    if (!field || tried.has(field)) return false;
+    const form = window.CronoBridgeForm;
+    tried.add(field);
+    if (field === "title") return Boolean(await form?.repairTitle?.());
+    if (field === "isbn") return !state.forceIsbn && Boolean(await form?.repairIsbn?.());
+    if (!form?.refreshPrice) return false;
+    await form.refreshPrice();
+    await wait(Math.min(1500, timing.settle));
+    return true;
+  }
+
   async function submit(state, item) {
-    const button = await waitForButton(state.mode);
-    if (!button) {
-      if (state.mode === "draft") return stop("Su questo modulo Vinted non c'è «Salva bozza». Usa «Prova» o «Pubblica».");
-      return block(state, item, "Il tasto «Carica» non c'è o resta spento");
-    }
-    // Ultimo controllo: «Ferma» può essere stato premuto nel frattempo.
+    // «Ferma» può essere stato premuto nel frattempo.
     const current = await readState();
     if (!current?.running || current.runId !== state.runId) return null;
     // Prezzo e pacco si rimettono subito prima di «Carica»: Vinted può averli
@@ -328,37 +350,57 @@
     if ([...document.querySelectorAll('[data-testid="bump-checkbox--input"], input[type="checkbox"][name*="bump" i]')].some(paid => paid.checked)) {
       return block(state, item, "Il boost a pagamento resta selezionato: non pubblico");
     }
-    const before = new Set(errorTexts());
-    await window.CronoBridgeForm?.restoreTexts?.();
-    await writeState({ phase: "submitting", key: item.key });
-    button.click();
-    let priceRetried = false;
-
-    const started = Date.now();
-    while (Date.now() - started < timing.afterSubmit) {
-      await wait(Math.min(500, timing.tick));
-      const now = await readState();
-      if (!now || now.runId !== state.runId) return null;
-      if (core.isSuccessPath(path())) return succeed(now, item.key);
-      const blocked = blockedByVinted();
-      if (blocked) {
-        await markItem(item.key, { autoError: UNCERTAIN });
-        return stop(blocked);
+    if (await window.CronoBridgeForm?.restoreTexts?.() === false) {
+      return block(state, item, "Vinted ha cambiato il titolo o la descrizione prima dell’invio.");
+    }
+    const triedFields = new Set();
+    const localErrors = errorTexts().filter(core.formattingError);
+    if (localErrors.length && !await repairValidation(localErrors, state, triedFields)) {
+      return rejectedByForm(state, item, localErrors);
+    }
+    let previousRejection = null;
+    for (;;) {
+      const siteBlock = blockedByVinted();
+      if (siteBlock) return stop(siteBlock);
+      const button = await waitForButton(state.mode);
+      if (!button) {
+        if (previousRejection) return rejectedByForm(state, item, previousRejection);
+        if (state.mode === "draft") return stop("Su questo modulo Vinted non c'è «Salva bozza». Usa «Prova» o «Pubblica».");
+        return block(state, item, "Il tasto «Carica» non c'è o resta spento");
       }
-      const errors = errorTexts().filter(text => !before.has(text));
-      // Errore sul prezzo: nulla è stato pubblicato, si riscrive e si riprova una volta.
-      if (!priceRetried && errors.some(text => /prezzo/i.test(text)) && window.CronoBridgeForm?.refreshPrice) {
-        priceRetried = true;
-        await window.CronoBridgeForm.refreshPrice();
-        await wait(Math.min(1500, timing.settle));
-        errors.forEach(text => before.add(text));
-        const again = await waitForButton(state.mode);
-        if (again) again.click();
-        continue;
+      const before = new Set(errorTexts());
+      if (previousRejection && previousRejection.some(text => before.has(text))) {
+        return rejectedByForm(state, item, previousRejection);
       }
-      if (errors.length && core.isNewListingPath(path()) && Date.now() - started >= timing.errorGrace) {
-        return block(now, item, `Vinted dice: ${[...new Set(errors)].slice(0, 3).join(" · ").slice(0, 240)}`);
+      const current = await readState();
+      if (!current?.running || current.runId !== state.runId) return null;
+      if (previousRejection && core.isSuccessPath(path())) return succeed(current, item.key);
+      const siteBlockBeforeClick = blockedByVinted();
+      if (siteBlockBeforeClick) return stop(siteBlockBeforeClick);
+      if (!core.isNewListingPath(path())) break;
+      const submitting = await writeState({ phase: "submitting", key: item.key });
+      if (!submitting.running || submitting.runId !== state.runId) return null;
+      button.click();
+      const started = Date.now();
+      let corrected = false;
+      while (Date.now() - started < timing.afterSubmit) {
+        await wait(Math.min(500, timing.tick));
+        const now = await readState();
+        if (!now?.running || now.runId !== state.runId) return null;
+        if (core.isSuccessPath(path())) return succeed(now, item.key);
+        const blocked = blockedByVinted();
+        if (blocked) {
+          await markItem(item.key, { autoError: UNCERTAIN });
+          return stop(blocked);
+        }
+        const errors = errorTexts().filter(text => !before.has(text));
+        if (!errors.length || !core.isNewListingPath(path()) || openDialog() || Date.now() - started < timing.errorGrace) continue;
+        corrected = await repairValidation(errors, now, triedFields);
+        if (!corrected) return rejectedByForm(now, item, errors);
+        previousRejection = errors;
+        break;
       }
+      if (!corrected) break;
     }
     await markItem(item.key, { autoError: UNCERTAIN });
     const dialog = openDialog();
@@ -440,7 +482,15 @@
       const tries = now.tries?.[item.key] || 1;
       return block(now, item, tries > 1 ? `${problem.reason} (dopo ${tries} tentativi)` : problem.reason, { fail: problem.technical });
     }
-    if (now.mode === "check") return succeed(now, item.key);
+    if (now.mode === "check") {
+      const errors = errorTexts().filter(core.formattingError);
+      if (errors.length) {
+        if (!await repairValidation(errors, now, new Set())) return rejectedByForm(now, item, errors);
+        const remaining = errorTexts().filter(core.formattingError);
+        if (remaining.length) return rejectedByForm(now, item, remaining);
+      }
+      return succeed(now, item.key);
+    }
     return submit(now, item);
   }
 

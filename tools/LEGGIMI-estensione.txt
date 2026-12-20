@@ -145,6 +145,12 @@ Per i libri senza ISBN si usa 0000000000; se nell'annuncio c'e un ISBN,
 quello ha la precedenza in modalità di riserva. Se Vinted rifiuta il segnaposto o richiede altri
 dati, il programma riporta l'errore e lascia l'articolo da completare.
 
+Duo AI pulisce il titolo prima dell'invio. Se Vinted rifiuta il
+formato, riprova una volta con un titolo piu semplice. I rifiuti
+di formato dell'articolo vengono segnalati e il giro prosegue.
+Un ISBN-10 valido puo essere convertito nell'ISBN-13 equivalente.
+Per gli annunci rifiutati puoi usare "Riprova i saltati".
+
 Per continuare un altro giorno, ripeti la preparazione. DuoFind usa
 l'archivio e la coda per escludere gli annunci gia lavorati.
 Su un altro PC i dati del browser non viaggiano nella sola cartella del
