@@ -37,7 +37,7 @@ export function renderImport(main, ctx) {
       <section class="icard">
         <div class="head"><div class="ico" style="color:var(--accent)">${ICONS.link}</div><div><h3>I tuoi profili eBay e Vinted</h3><span class="muted small">Gli annunci in vendita, sempre aggiornati</span></div></div>
         <p class="small" style="margin:0">${profileLines()}</p>
-        <p class="muted small">DuoFind legge l'elenco pubblico degli articoli in vendita dei tuoi profili (eBay: 240 inserzioni per pagina; Vinted: 20 articoli per richiesta, con tutte le foto), una pagina alla volta e con una pausa. Lo rifà da solo ogni ${state.settings.sync.everyHours} ore mentre DuoFind è aperto: aggiunge i nuovi annunci ed elimina quelli che non esistono più. Non accede al tuo account e non usa password.${ext.available ? '' : ' <b>Richiede l\'estensione DuoFind.</b>'}</p>
+        <p class="muted small">DuoFind legge l’elenco pubblico degli articoli in vendita. Aggiorna automaticamente ogni ${state.settings.sync.everyHours} ore quando il browser è aperto e legge più pagine eBay in parallelo.${ext.available ? '' : ' <b>Richiede l\'estensione DuoFind.</b>'}</p>
         <div class="actions"><button class="btn primary" id="profiles-edit">${ICONS.link}${missingProfiles(state.settings).length ? 'Collega i profili' : 'Modifica i profili'}</button>
           <button class="btn" id="profiles-sync" ${ext.available && hasProfiles() ? '' : 'disabled'}>${ICONS.download}Leggi i profili ora</button></div>
       </section>

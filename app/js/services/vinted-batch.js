@@ -7,6 +7,7 @@ import { matchInWorker, slim } from './analysis.js';
 import { packageCandidates, KEY_PREFIX, isClosed, needsEnrichment, queueItemFromListing } from './vinted-package.js';
 import { startStatusCheck } from './status-check.js';
 import { request as extensionRequest } from './extension-client.js';
+import { parallelPages } from '../engine/defaults.js';
 
 export const SOURCE_CATEGORIES = [
   { id: '267', label: 'Libri e riviste' },
@@ -41,12 +42,22 @@ export async function compareForBatch(settings, { match = matchInWorker } = {}) 
 }
 
 /** Non si prepara/pubblica se il guardaroba non è stato letto per intero. */
-export async function refreshVintedForBatch({ settings, request, sleep, onProgress = () => {}, ctl = {}, match } = {}) {
+export async function refreshVintedForBatch({ settings, request, sleep, onProgress = () => {}, ctl = {}, match, maxAgeMs = 0 } = {}) {
   const profiles = profilesOf(settings);
   if (!profiles.vinted.length || profiles.errors.some((p) => p.platform === 'vinted')) {
     throw new Error('Indica il tuo profilo Vinted nelle Impostazioni di DuoFind prima di preparare il lotto.');
   }
   checkStopped(ctl);
+  const profileKey = JSON.stringify(profiles.vinted.map(({ memberId, domain }) => `${domain}/${memberId}`).sort());
+  if (maxAgeMs > 0) {
+    const saved = await repo.getMeta('lastVintedBatchRead');
+    const elapsed = Date.now() - Date.parse(saved?.at);
+    if (saved?.profileKey === profileKey && elapsed >= 0 && elapsed < maxAgeMs) {
+      onProgress({ phase: 'Uso la lettura completa di Vinted appena terminata' });
+      return compareForBatch(settings, { match });
+    }
+  }
+  await repo.setMeta('lastVintedBatchRead', null);
   onProgress({ phase: 'Leggo prima tutti gli annunci del profilo Vinted' });
   const report = await syncProfiles({ settings, request, sleep, onProgress, ctl, platforms: ['vinted'], strictVinted: true });
   checkStopped(ctl);
@@ -54,7 +65,8 @@ export async function refreshVintedForBatch({ settings, request, sleep, onProgre
     throw new Error(`Lettura Vinted incompleta: ${report.stops.vinted || 'non sono arrivati tutti gli annunci'}. Il lotto non viene preparato per evitare duplicati.`);
   }
   const compared = await compareForBatch(settings, { match });
-  await repo.setMeta('lastVintedBatchRead', { at: report.at, found: report.platforms.vinted.found });
+  checkStopped(ctl);
+  await repo.setMeta('lastVintedBatchRead', { at: new Date().toISOString(), profileKey, found: report.platforms.vinted.found });
   return { ...compared, report };
 }
 
@@ -100,22 +112,32 @@ export async function collectVintedBatch({
   let picked = [];
   for (const who of profiles.ebay) {
     const r = await readEbayProfile(who, {
-      request, sleep, ctl, categoryId: category.id,
+      request, sleep, ctl, categoryId: category.id, parallel: scanAll ? parallelPages(settings, 'ebay') : 1,
       delayMs: Math.max(2000, (settings.statusCheck?.delaySec?.ebay || 3) * 1000),
       onProgress: (phase) => onProgress({ phase }),
-      onPage: async (items) => {
+      onPage: scanAll ? null : async (items) => {
         checkStopped(ctl);
         await importBatchPage(items, category);
         for (const it of items) scanned.add(`ebay:${it.externalId}`);
         compared = await compareForBatch(settings, { match });
         picked = eligible([...scanned]).slice(0, limit);
         onProgress({ phase: `Letti ${scanned.size} annunci eBay · ${picked.length} nuovi per il lotto di ${limit}` });
-        return scanAll || picked.length < limit;
+        return picked.length < limit;
       },
     });
     checkStopped(ctl);
     if (r.error || (!r.complete && !r.limited)) throw new Error(`Scansione eBay incompleta: ${r.error || 'elenco parziale'}. Nessun lotto aggiunto alla coda.`);
+    if (scanAll) {
+      await importBatchPage(r.items, category);
+      for (const it of r.items) scanned.add(`ebay:${it.externalId}`);
+    }
     if (!scanAll && picked.length >= limit) break;
+  }
+  if (scanAll) {
+    checkStopped(ctl);
+    onProgress({ phase: `Confronto ${scanned.size} annunci della categoria eBay con l’elenco Vinted` });
+    compared = await compareForBatch(settings, { match });
+    picked = eligible([...scanned]).slice(0, limit);
   }
   return { picked, scanned: scanned.size };
 }

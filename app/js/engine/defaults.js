@@ -38,13 +38,14 @@ export const DEFAULT_SETTINGS = {
     maxImage: 12, // candidati fotografici per annuncio (i più vicini)
   },
   oneToOne: true, // ogni annuncio corrisponde al massimo a un annuncio dell'altra piattaforma
-  // Verifica dello stato online (richiede l'estensione): una pagina per volta.
+  // Verifica dello stato online (richiede l'estensione).
   // Vinted risponde "troppe richieste" (HTTP 429) dopo una decina di pagine
   // a un secondo l'una dall'altra: per questo le pause predefinite sono ampie.
   statusCheck: {
     auto: true, // verifica automatica all'apertura dell'app se l'ultima è più vecchia di everyHours
     everyHours: 24,
     delaySec: { ebay: 3, vinted: 4 }, // pausa fra due pagine dello stesso sito
+    ebayTabs: 30,
     fillMissing: true, // completa titolo, prezzo e foto mancanti con i dati della pagina
   },
   // I tuoi profili (link o nome utente, uno per riga): DuoFind ne legge
@@ -54,7 +55,8 @@ export const DEFAULT_SETTINGS = {
   profiles: { ebay: '', vinted: '', skip: { ebay: false, vinted: false } },
   sync: {
     auto: true, // sincronizzazione automatica mentre DuoFind è aperto
-    everyHours: 6,
+    everyHours: 24,
+    scheduleVersion: 1,
     deleteClosed: true, // elimina dall'archivio gli annunci venduti/terminati/rimossi (non i duplicati ancora aperti sull'altra piattaforma)
     safetyMax: 20, // oltre questa % di annunci di una piattaforma da eliminare in una volta serve la tua conferma
   },
@@ -81,7 +83,21 @@ export function mergeSettings(saved) {
     }
   };
   merge(out, saved);
+  if (!isObj(out.sync)) out.sync = structuredClone(DEFAULT_SETTINGS.sync);
+  if (!isObj(out.statusCheck)) out.statusCheck = structuredClone(DEFAULT_SETTINGS.statusCheck);
+  // Sei ore era il valore predefinito delle versioni precedenti.
+  if (!saved?.sync?.scheduleVersion && saved?.sync?.everyHours === 6) out.sync.everyHours = 24;
+  out.sync.everyHours = syncIntervalHours(out);
+  out.statusCheck.ebayTabs = parallelPages(out, 'ebay');
   return out;
+}
+
+export function syncIntervalHours(settings) {
+  return Math.min(24, Math.max(1, Number(settings?.sync?.everyHours) || 24));
+}
+
+export function parallelPages(settings, platform) {
+  return platform === 'ebay' ? Math.min(30, Math.max(1, Math.round(Number(settings?.statusCheck?.ebayTabs) || 30))) : 3;
 }
 
 export const LEVELS = {

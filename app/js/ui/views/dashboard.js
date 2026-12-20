@@ -85,7 +85,7 @@ function statusPanel() {
     ${rows.length ? `<table class="data av-table"><thead><tr><th>Stato</th><th class="r">eBay</th><th class="r">Vinted</th></tr></thead><tbody>
       ${rows.map((k) => `<tr><td>${label(k)}</td><td class="r num">${fmtNum(av.ebay[k] || 0)}</td><td class="r num">${fmtNum(av.vinted[k] || 0)}</td></tr>`).join('')}</tbody></table>` : ''}
     ${stops.length && last?.interrupted ? `<p class="note warn" style="margin-top:10px">${stops.map(esc).join(' ')}</p>` : ''}
-    <p class="muted small" style="margin-top:10px">Apro la pagina di un annuncio solo se è sparito dal profilo o gli mancano le foto: una alla volta, con una pausa (${cfg.delaySec.ebay} s eBay, ${cfg.delaySec.vinted} s Vinted). Se un sito chiede una verifica anti-robot mi fermo.
+    <p class="muted small" style="margin-top:10px">Verifico gli annunci spariti dal profilo o con foto mancanti. Posso usare fino a ${cfg.ebayTabs} schede eBay, con una pausa di ${cfg.delaySec.ebay} s fra le partenze. Se un sito chiede una verifica anti-robot mi fermo.
       <a href="#/annunci?stato=closed">Non più in vendita</a> · <a href="#/annunci?stato=unchecked">Non verificati</a></p>
   </section>`;
 }

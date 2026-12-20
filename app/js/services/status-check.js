@@ -1,6 +1,6 @@
 // Verifica dello stato online degli annunci (attivo, venduto, terminato…).
-// L'app chiede all'estensione una pagina per volta; eBay e Vinted procedono
-// in parallelo, ciascuno con la propria pausa fra una pagina e l'altra.
+// Le pagine eBay possono caricarsi in più schede con partenze distanziate.
+// Vinted mantiene la propria cadenza per i controlli dei singoli annunci.
 // Se un sito risponde "troppe richieste" (HTTP 429) la verifica rallenta;
 // se mostra una verifica anti-robot o chiede di accedere, per quel sito si
 // ferma e lo dice: DuoFind non tenta di aggirarla.
@@ -10,6 +10,7 @@ import { notifyChange } from '../db/db.js';
 import { request as extensionRequest } from './extension-client.js';
 import { checkTarget, stateInfo } from './listing-status.js';
 import { normalizeImageUrl } from '../import/platforms.js';
+import { parallelPages } from '../engine/defaults.js';
 
 const MIN_DELAY_MS = 2000;
 const COOLDOWN_MS = 60000;
@@ -130,45 +131,62 @@ export function startStatusCheck({
     const q = queues[platform];
     const name = platform === 'ebay' ? 'eBay' : 'Vinted';
     const delay = Math.max(minDelayMs, (Number(cfg.delaySec?.[platform]) || 4) * 1000);
-    let slowdowns = 0;
-    for (let i = 0; i < q.length && !ctl.stopped;) {
+    const parallel = platform === 'ebay' ? parallelPages(settings, platform) : 1;
+    const active = new Set();
+    const stopped = () => ctl.stopped || Boolean(sum.stops[platform]);
+    for (let i = 0; i < q.length && !stopped(); i++) {
+      if (active.size >= parallel) await Promise.race(active);
+      if (stopped()) break;
       const { l, t } = q[i];
       phase[platform] = `${name} ${i + 1}/${q.length}`;
       emit();
-      let r;
-      try {
-        r = await request('checkListing', { platform: t.platform, externalId: t.externalId, url: t.url, wantDescription: t.platform === 'ebay' && !l.description && cfg.fillMissing !== false }, 90000);
-        extensionFailures = 0;
-      } catch (e) {
-        extensionFailures++;
-        if (extensionFailures >= 3) { stopAll(`L'estensione DuoFind non risponde (${e.message}). Controlla che sia installata e attiva, poi riprova.`); break; }
-        r = { state: 'error', detail: e.message, checkedAt: new Date().toISOString() };
-      }
-      if (ctl.stopped) break;
-      if (r.state === 'ratelimited') {
-        slowdowns++;
-        if (slowdowns > MAX_SLOWDOWNS) {
-          sum.stops[platform] = `${name} continua a chiedere di rallentare: verifica sospesa, riprova fra qualche ora`;
-          break;
-        }
-        const ms = Math.max(Number(r.retryAfterMs) || 0, cooldownMs * slowdowns);
-        phase[platform] = `${name} chiede di rallentare: pausa di ${Math.round(ms / 1000)} s`;
-        emit();
-        await wait(ms);
-        continue; // si riprova lo stesso annuncio
-      }
-      slowdowns = 0;
-      await save(l, r);
-      if (r.state === 'blocked') {
-        sum.stops[platform] = `${r.detail}. DuoFind non la aggira: apri ${name} nel browser, completa l'eventuale verifica e riavvia il controllo.`;
-        break;
-      }
-      i++;
-      sum.done++;
-      emit();
-      if (i < q.length && !ctl.stopped) await wait(delay);
+      const task = visit(l, t).catch((error) => { stopAll(error.message || String(error)); }).finally(() => active.delete(task));
+      active.add(task);
+      if (parallel === 1) await task;
+      if (i + 1 < q.length && !stopped()) await wait(delay);
     }
+    await Promise.all(active);
     phase[platform] = '';
+
+    async function visit(l, t) {
+      for (let slowdowns = 0; !stopped(); slowdowns++) {
+        let r;
+        try {
+          r = await request('checkListing', {
+            platform: t.platform, externalId: t.externalId, url: t.url,
+            wantDescription: t.platform === 'ebay' && !l.description && cfg.fillMissing !== false,
+          }, 90000);
+          extensionFailures = 0;
+        } catch (error) {
+          if (++extensionFailures >= 3) {
+            stopAll(`L'estensione DuoFind non risponde (${error.message}). Controlla che sia attiva, poi riprova.`);
+            return;
+          }
+          r = { state: 'error', detail: error.message, checkedAt: new Date().toISOString() };
+        }
+        if (stopped()) return;
+        if (r.state === 'ratelimited') {
+          if (parallel > 1 || slowdowns >= MAX_SLOWDOWNS) {
+            sum.stops[platform] = `${name} chiede di rallentare: verifica sospesa. Riprova più tardi.`;
+            return;
+          }
+          const ms = Math.max(Number(r.retryAfterMs) || 0, cooldownMs * (slowdowns + 1));
+          phase[platform] = `${name} chiede di rallentare: pausa di ${Math.round(ms / 1000)} s`;
+          emit();
+          await wait(ms);
+          continue;
+        }
+        if (r.state === 'blocked') {
+          sum.stops[platform] = `${r.detail}. DuoFind non la aggira: apri ${name} nel browser, completa l'eventuale verifica e riavvia il controllo.`;
+          await save(l, r);
+          return;
+        }
+        await save(l, r);
+        sum.done++;
+        emit();
+        return;
+      }
+    }
   }
 
   const done = (async () => {

@@ -37,7 +37,7 @@ rimuovila: ora è dentro DuoFind (altrimenti su Vinted vedi due pannelli).
 
 AGGIORNAMENTI (senza perdere i dati)
 
-DuoFind controlla da solo, due volte al giorno, se su GitHub c'è una
+DuoFind controlla da solo, ogni 24 ore circa, se su GitHub c'è una
 versione nuova (Impostazioni > Aggiornamenti). Quando c'è, la Home lo dice.
 
 Premi "Installa aggiornamento": DuoFind scarica la versione nuova da
@@ -142,11 +142,10 @@ riconosce gli annunci gia presenti anche se la coda locale e vuota.
 
 CONFIGURAZIONE DEI PROFILI
 
-STATO DEL COLLAUDO 2.3.5
-276 test automatici superati su dati e moduli simulati, compresa la lettura
-di 4.000 articoli e l'esclusione della coda mista. E stata osservata la
-struttura del modulo reale Vinted. La pubblicazione reale su un account
-e l'avvio su ogni configurazione di PC non sono certificati.
+STATO DEL COLLAUDO 2.3.6
+279 test automatici superati su dati e moduli simulati, compresa la lettura
+di 4.000 articoli. ZIP avviato in un profilo Edge pulito. La pubblicazione
+su un account Vinted reale non fa parte del collaudo.
 
 DuoFind chiede il link del tuo profilo eBay (es. https://www.ebay.it/usr/
 tuonome oppure il negozio https://www.ebay.it/str/tuonegozio) e del tuo
@@ -171,14 +170,17 @@ L'INTERFACCIA (dalla versione 2.0)
 
 TUTTO DA SOLO (anche con DuoFind chiuso, finché il browser è aperto)
 
-Ogni 10 minuti l'estensione controlla se c'è lavoro, senza schede aperte:
-- ogni 6 ore (modificabile) legge l'elenco pubblico dei tuoi profili:
+DuoFind ricorda l'ultimo giro anche dopo il riavvio del browser:
+- ogni 24 ore (intervallo da 1 a 24 ore in Impostazioni) legge l'elenco pubblico dei tuoi profili:
   aggiunge gli annunci nuovi, aggiorna prezzo e stato di quelli noti, apre
   la pagina dei soli annunci spariti per sapere se sono venduti o rimossi;
 - legge le foto e le descrizioni che mancano (per esempio degli annunci dal
   CSV di eBay), un gruppo alla volta;
 - quando arrivano annunci o foto nuove rifà da solo il confronto dei doppi.
 Il pulsante "Aggiorna" in alto fa partire subito un giro.
+La lettura di tutta una categoria eBay e le verifiche degli annunci eBay
+possono usare fino a 30 schede, con aperture distanziate. Puoi ridurre il
+numero di schede da Impostazioni.
 Gli annunci chiusi vengono tolti dall'archivio, tranne i doppi ancora in
 vendita sull'altra piattaforma (te li segnala). Se in una volta risultano
 chiusi troppi annunci (oltre il 20%), DuoFind aspetta la tua conferma.
@@ -252,7 +254,7 @@ PERMESSI DELL'ESTENSIONE
 
 - eBay, Vinted e i siti delle loro foto: leggere i tuoi annunci e profili.
 - Subito e Facebook: solo per CronoBridge, che può compilare annunci anche lì.
-- alarms + offscreen: il giro automatico ogni 10 minuti senza schede aperte.
+- alarms + offscreen: il controllo locale della scadenza e il giro quando dovuto.
 - sidePanel: il pannello laterale di CronoBridge.
 - downloads: i file ZIP che crea CronoBridge ("Ottieni informazioni").
 - github.com e i suoi siti dei download: scaricare le versioni nuove di DuoFind.

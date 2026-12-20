@@ -8,7 +8,7 @@
 
 export const REPO_RE = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 export const ASSET_RE = /^DuoFind-estensione-[\d.]+\.zip$/i;
-export const CHECK_EVERY_MS = 12 * 60 * 60 * 1000;
+export const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /** Normalizza "owner/repo" o un indirizzo github.com/owner/repo; '' se non valido. */
 export function normalizeRepo(value) {

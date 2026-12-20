@@ -9,7 +9,7 @@ import {
 } from '../../app/js/services/profile-sync.js';
 import { sellerFromStoreHtml, storeUrl } from '../../app/js/import/ebay-seller.js';
 import { needsPhotoVisit, archiveTargets, archivePhotos, downloadUrl, archiveStats } from '../../app/js/services/photo-archive.js';
-import { pageChecksFor, autoWork, startUpdate } from '../../app/js/services/auto-update.js';
+import { pageChecksFor, autoWork, startUpdate, inventoryUpdateDue } from '../../app/js/services/auto-update.js';
 import { startStatusCheck } from '../../app/js/services/status-check.js';
 import { exportBackup } from '../../app/js/db/backup.js';
 import { deleteDatabase, useDatabase } from '../../app/js/db/db.js';
@@ -56,7 +56,7 @@ describe('Profili: link, elenchi e foto delle pagine', (it) => {
     assert.deepEqual(missingProfiles(s), ['vinted']);
     assert.deepEqual(missingProfiles(mergeSettings({ profiles: { ebay: 'x1', skip: { vinted: true } } })), []);
     assert.deepEqual(missingProfiles(mergeSettings({})), ['ebay', 'vinted']);
-    const ss = mergeSettings({ profiles: { ebay: 'venditore_finto' }, sync: { everyHours: 6 } });
+    const ss = mergeSettings({ profiles: { ebay: 'venditore_finto' }, sync: { everyHours: 6, scheduleVersion: 1 } });
     assert.ok(syncDue(ss, null, NOW), 'mai letto');
     assert.ok(!syncDue(ss, { at: hoursAgo(2) }, NOW));
     assert.ok(syncDue(ss, { at: hoursAgo(7) }, NOW));
@@ -414,6 +414,19 @@ describe('Foto: lettura dalle pagine e archivio sul computer', async (it) => {
 describe('Aggiornamento automatico dell\'archivio', async (it) => {
   await deleteDatabase('duofind-test-update');
   useDatabase('duofind-test-update');
+
+  it('scadenza giornaliera persistente e intervalli personalizzati', async () => {
+    const settings = mergeSettings({ sync: { everyHours: 6 } });
+    assert.equal(settings.sync.everyHours, 24);
+    await repo.setMeta('lastAutomaticAttempt', hoursAgo(23));
+    const lastAttempt = await repo.getMeta('lastAutomaticAttempt');
+    assert.equal(inventoryUpdateDue({ settings, lastAttempt, now: NOW }), false);
+    assert.equal(inventoryUpdateDue({ settings, lastAttempt, now: NOW + 3600000 }), true);
+    assert.equal(inventoryUpdateDue({ settings, lastUpdate: { at: hoursAgo(1) }, lastAttempt, now: NOW }), false);
+    const faster = mergeSettings({ sync: { everyHours: 6, scheduleVersion: 1 } });
+    assert.equal(inventoryUpdateDue({ settings: faster, lastAttempt, now: NOW }), true);
+    assert.equal(inventoryUpdateDue({ settings: { sync: { auto: false } }, now: NOW }), false);
+  });
 
   it('quali pagine aprire: spariti dal profilo, piattaforme senza profilo, foto mancanti', () => {
     const settings = SET({ profiles: { ebay: 'venditore_finto' }, photos: { batch: 10 } });

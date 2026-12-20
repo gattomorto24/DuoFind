@@ -15,6 +15,7 @@ import { request as extensionRequest } from './extension-client.js';
 import { startStatusCheck, dueForCheck, RETRY_AFTER_STOP_MS } from './status-check.js';
 import { syncProfiles, syncDue, profilesOf, closedToDelete, deleteClosedListings } from './profile-sync.js';
 import { needsPhotoVisit, archiveTargets, archivePhotos } from './photo-archive.js';
+import { syncIntervalHours } from '../engine/defaults.js';
 
 const ARCHIVE_BATCH = 400;
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -49,9 +50,16 @@ export function pageChecksFor({ listings, missing = [], settings, auto, now = Da
 }
 
 /** C'è lavoro per un giro automatico? */
-export function autoWork({ listings, settings, lastSync, lastUpdate, now = Date.now() }) {
-  if (settings?.sync?.auto === false) return null; // aggiornamento automatico disattivato
-  if (lastUpdate?.interrupted && now - Date.parse(lastUpdate.at) < RETRY_AFTER_STOP_MS) return null;
+export function inventoryUpdateDue({ settings, lastUpdate, lastAttempt, now = Date.now() }) {
+  if (settings?.sync?.auto === false) return false;
+  const updated = Date.parse(lastUpdate?.at) || 0;
+  const attempted = Date.parse(lastAttempt) || 0;
+  if (lastUpdate?.interrupted && now - updated < RETRY_AFTER_STOP_MS) return false;
+  return now - Math.max(updated, attempted) >= syncIntervalHours(settings) * 3600000;
+}
+
+export function autoWork({ listings, settings, lastSync, lastUpdate, lastAttempt, now = Date.now() }) {
+  if (!inventoryUpdateDue({ settings, lastUpdate, lastAttempt, now })) return null;
   const work = {
     sync: settings?.sync?.auto !== false && syncDue(settings, lastSync, now),
     checks: pageChecksFor({ listings, settings, auto: true, now }).length,
@@ -79,6 +87,7 @@ export function startUpdate({
   const done = (async () => {
     const started = Date.now();
     try {
+      if (!manual) await repo.setMeta('lastAutomaticAttempt', sum.at);
       // 1. Profili
       const lastSync = await repo.getMeta('lastProfileSync');
       if (manual ? profilesOf(settings).ebay.length + profilesOf(settings).vinted.length > 0 : (settings?.sync?.auto !== false && syncDue(settings, lastSync, now))) {
@@ -92,7 +101,11 @@ export function startUpdate({
         const listings = await repo.getAllListings();
         const list = pageChecksFor({ listings, missing: sum.sync?.missing || [], settings, auto: !manual, now });
         if (list.length) {
-          check = startStatusCheck({ listings: list, settings, request, sleep, minDelayMs, cooldownMs, onProgress: (p) => emit({ step: 'pagine', ...p }) });
+          check = startStatusCheck({
+            listings: list.filter((l) => !sum.stops[l.platform]), settings, request,
+            sleep: sleep === sleepMs ? undefined : sleep, minDelayMs, cooldownMs,
+            onProgress: (p) => emit({ step: 'pagine', ...p }),
+          });
           sum.checks = await check.done;
           check = null;
           for (const [k, v] of Object.entries(sum.checks.stops || {})) sum.stops[k] = [sum.stops[k], v].filter(Boolean).join(' · ');

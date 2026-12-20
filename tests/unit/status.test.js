@@ -187,6 +187,39 @@ describe('Stato online: verifica di tutti gli annunci', async (it) => {
     assert.deepEqual(fx.other, ['closeChecker'], 'a fine verifica chiude la finestra usata per eBay');
   });
 
+  it('eBay sovrappone le verifiche con un massimo di 30 pagine attive', async () => {
+    const list = Array.from({ length: 31 }, (_, i) => L('ebay', String(300000090001 + i)));
+    await repo.upsertListings(list);
+    let release, allStarted, timer;
+    const pending = new Promise((resolve) => { release = resolve; });
+    const full = new Promise((resolve) => { allStarted = resolve; });
+    let started = 0;
+    let active = 0;
+    let peak = 0;
+    const job = startStatusCheck({
+      listings: list, settings: SETTINGS, sleep: async () => {},
+      request: async (type) => {
+        if (type !== 'checkListing') return { ok: true };
+        started++;
+        peak = Math.max(peak, ++active);
+        if (active === 30) allStarted();
+        await pending;
+        active--;
+        return { state: 'active', checkedAt: new Date().toISOString(), evidence: [] };
+      },
+    });
+    try {
+      await Promise.race([full, new Promise((resolve) => { timer = setTimeout(resolve, 1000); })]);
+      assert.equal(started, 30);
+    } finally {
+      clearTimeout(timer);
+      release();
+      await job.done;
+    }
+    assert.equal((await job.done).done, 31);
+    assert.equal(peak, 30);
+  });
+
   it('la reimportazione non cancella lo stato verificato', async () => {
     await repo.upsertListings([L('vinted', '202', { title: 'Titolo cambiato' })]);
     const l = await repo.getListing('vinted:202');

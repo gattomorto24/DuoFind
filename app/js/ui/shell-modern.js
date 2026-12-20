@@ -174,7 +174,7 @@ export function updateModernChrome(current) {
   const pill = $('#sync-pill');
   pill.className = `sync-pill ${s.cls}`;
   pill.querySelector('span').textContent = s.text;
-  pill.title = state.lastUpdate?.at ? `Ultimo aggiornamento ${fmtDateTime(state.lastUpdate.at)}${inExtension ? ' · DuoFind si aggiorna da solo ogni 10 minuti, anche chiuso' : ''}` : '';
+  pill.title = state.lastUpdate?.at ? `Ultimo aggiornamento ${fmtDateTime(state.lastUpdate.at)}${inExtension && state.settings?.sync?.auto ? ` · Aggiornamento automatico ogni ${state.settings.sync.everyHours} ore` : ''}` : '';
   const cs = $('#check-status');
   cs.disabled = !!(statusCheckRunning() || updateRunning() || backgroundRunning());
   cs.title = state.extension.available ? 'Legge i tuoi profili eBay e Vinted: annunci nuovi, venduti, eliminati e foto' : 'Richiede l\'estensione DuoFind';

@@ -276,7 +276,7 @@ export function scheduleAutoStatusCheck() {
   const tick = () => {
     if (!state.loaded || state.movedToExtension || !state.extension.available || busy()) return;
     if (missingProfiles(state.settings).length === 2 && !state.listings.length) return;
-    const work = autoWork({ listings: state.listings, settings: state.settings, lastSync: state.lastProfileSync, lastUpdate: state.lastUpdate });
+    const work = autoWork({ listings: state.listings, settings: state.settings, lastSync: state.lastProfileSync, lastUpdate: state.lastUpdate, lastAttempt: state.lastAutomaticAttempt });
     if (work) updateUI({ auto: true }).catch((e) => console.warn('Aggiornamento automatico:', e));
   };
   setTimeout(tick, 5000);

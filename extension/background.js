@@ -8,7 +8,7 @@
 //  - nessuna scansione delle piattaforme: si leggono le pagine che l'utente ha
 //    aperto e, su sua richiesta, le pagine pubbliche dei SUOI annunci già in
 //    archivio (verifica dello stato) o l'elenco pubblico delle sue inserzioni
-//    eBay; sempre una pagina per volta, con una pausa minima fra le richieste;
+//    eBay; le pagine possono sovrapporsi, con una pausa minima fra le richieste;
 //  - davanti a una verifica anti-robot o a un "rallenta" (HTTP 429) ci si ferma
 //    e lo si dice all'utente, senza tentare di aggirarli;
 //  - le altre richieste di rete sono i download delle foto degli annunci che
@@ -24,7 +24,7 @@ import { buildIdf } from '../app/js/engine/text.js';
 import { scorePair } from '../app/js/engine/scoring.js';
 import { HASH_VERSION } from '../app/js/engine/imagehash.js';
 import { pairKey } from '../app/js/engine/defaults.js';
-import { checkTarget, classifyListingPage, VINTED_DOMAINS } from '../app/js/services/listing-status.js';
+import { challengeOf, checkTarget, classifyListingPage, VINTED_DOMAINS } from '../app/js/services/listing-status.js';
 import { sellerSearchUrl, storeUrl } from '../app/js/import/ebay-seller.js';
 import { toDeleteFromData } from '../app/js/services/to-delete.js';
 import { vintedProfileUrl } from '../app/js/import/vinted-profile.js';
@@ -34,6 +34,7 @@ import { refreshVintedForBatch, duplicateQueueKeys } from '../app/js/services/vi
 import { STORE_NAMES, putMany, notifyChange } from '../app/js/db/db.js';
 import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, sorterItemId, listingRowFromSorter, publishedLinks, firstVintedProfile } from '../app/js/services/wardrobe-link.js';
 import { fetchLatestRelease, normalizeRepo, compareVersions, CHECK_EVERY_MS } from '../app/js/services/update-check.js';
+import { inventoryUpdateDue } from '../app/js/services/auto-update.js';
 // CronoBridge (compilazione assistita degli annunci): ascolta i propri messaggi.
 import '../cronobridge/background.js';
 
@@ -317,20 +318,39 @@ const COOLDOWN_MS = 60000;
 const MAX_PAGE_CHARS = 8 * 1024 * 1024;
 const nextSlot = new Map();
 const cooldownUntil = new Map();
+const blockedHosts = new Map();
 
-async function politeSlot(host) {
+function pausedPage(host, url) {
+  const until = cooldownUntil.get(host) || 0;
+  if (until > Date.now()) return { status: 429, html: '', finalUrl: url, retryAfterMs: until - Date.now() };
+  const blocked = blockedHosts.get(host);
+  if (blocked?.until > Date.now()) return { status: 403, html: blocked.html, finalUrl: blocked.finalUrl };
+  return null;
+}
+
+function rememberPageStop(host, page) {
+  if (page.status === 429) cooldownUntil.set(host, Math.max(cooldownUntil.get(host) || 0, Date.now() + Math.max(COOLDOWN_MS, page.retryAfterMs || 0)));
+  else if (challengeOf(page.status, page.html || '', page.finalUrl || '')) {
+    blockedHosts.set(host, { until: Date.now() + COOLDOWN_MS, html: (page.html || '').slice(0, 30000), finalUrl: page.finalUrl });
+  }
+}
+
+async function politeSlot(host, delayMs = MIN_GAP_MS) {
   const now = Date.now();
   const at = Math.max(now, nextSlot.get(host) || 0);
-  nextSlot.set(host, at + MIN_GAP_MS);
+  const gap = Math.min(120000, Math.max(MIN_GAP_MS, Number(delayMs) || MIN_GAP_MS));
+  nextSlot.set(host, at + gap);
   if (at > now) await new Promise((r) => setTimeout(r, at - now));
 }
 
 // Scarica una pagina pubblica con il browser dell'utente (i cookie del sito li
 // aggiunge il browser come per una normale visita: DuoFind non li legge).
 async function fetchPage(url, host) {
-  const until = cooldownUntil.get(host) || 0;
-  if (until > Date.now()) return { status: 429, html: '', finalUrl: url, retryAfterMs: until - Date.now() };
+  const paused = pausedPage(host, url);
+  if (paused) return paused;
   await politeSlot(host);
+  const deferred = pausedPage(host, url);
+  if (deferred) return deferred;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30000);
   try {
@@ -341,9 +361,10 @@ async function fetchPage(url, host) {
     if (res.status === 429) {
       const ra = Number(res.headers.get('retry-after'));
       retryAfterMs = Math.max(COOLDOWN_MS, Number.isFinite(ra) ? ra * 1000 : 0);
-      cooldownUntil.set(host, Date.now() + retryAfterMs);
     }
-    return { status: res.status, html, finalUrl: res.url || url, retryAfterMs };
+    const page = { status: res.status, html, finalUrl: res.url || url, retryAfterMs };
+    rememberPageStop(host, page);
+    return page;
   } catch (e) {
     return { status: 0, html: '', finalUrl: url, error: e.name === 'AbortError' ? 'la pagina non ha risposto entro 30 secondi' : `rete non raggiungibile (${e.message})` };
   } finally {
@@ -363,9 +384,16 @@ const INTERSTITIAL = /\/splashui\/(challenge|captcha)/i;
 const INTERSTITIAL_WAIT_MS = 25000;
 const CHECKER_IDLE_MS = 120000;
 let checkerIdle = null;
+let checkerOpening = null;
+let checkerActive = 0;
 const checkerWindows = new Set(); // finestre aperte da questo service worker
 
-async function getChecker() {
+function getChecker() {
+  if (!checkerOpening) checkerOpening = findOrOpenChecker().finally(() => { checkerOpening = null; });
+  return checkerOpening;
+}
+
+async function findOrOpenChecker() {
   const { checker } = await chrome.storage.session.get('checker');
   if (checker) {
     try { await chrome.tabs.get(checker.tabId); return { ...checker, fresh: false }; } catch { /* finestra chiusa */ }
@@ -379,6 +407,10 @@ async function getChecker() {
 
 async function closeChecker() {
   clearTimeout(checkerIdle);
+  if (checkerActive) {
+    checkerIdle = setTimeout(() => { closeChecker().catch(() => {}); }, CHECKER_IDLE_MS);
+    return { ok: true, closed: 0 };
+  }
   const { checker } = await chrome.storage.session.get('checker');
   await chrome.storage.session.remove('checker');
   const ids = new Set(checkerWindows);
@@ -419,19 +451,23 @@ async function snapshot(tabId) {
   return null;
 }
 
-async function tabPage(url, host) {
-  const until = cooldownUntil.get(host) || 0;
-  if (until > Date.now()) return { status: 429, html: '', finalUrl: url, retryAfterMs: until - Date.now() };
-  await politeSlot(host);
+async function tabPage(url, host, delayMs, descriptionId) {
+  const paused = pausedPage(host, url);
+  if (paused) return paused;
+  await politeSlot(host, delayMs);
+  const deferred = pausedPage(host, url);
+  if (deferred) return deferred;
   clearTimeout(checkerIdle);
+  checkerActive++;
+  let tab;
   try {
     const c = await getChecker();
-    // Pagina vuota fra un annuncio e l'altro: nessun reindirizzamento in sospeso
-    // della pagina precedente può essere scambiato per quella nuova.
-    if (!c.fresh) await navigateAndWait(c.tabId, 'about:blank', 5000).catch(() => {});
-    await navigateAndWait(c.tabId, url, TAB_LOAD_TIMEOUT_MS);
+    tab = await chrome.tabs.create({ windowId: c.windowId, active: false, url: 'about:blank' });
+    const afterOpening = pausedPage(host, url);
+    if (afterOpening) return afterOpening;
+    await navigateAndWait(tab.id, url, TAB_LOAD_TIMEOUT_MS);
     await new Promise((r) => setTimeout(r, 800)); // eventuale reindirizzamento della pagina
-    let s = await snapshot(c.tabId);
+    let s = await snapshot(tab.id);
     // eBay a volte fa passare il browser da una pagina di controllo che si
     // completa da sola e poi porta all'annuncio. DuoFind non interagisce con
     // quella pagina: aspetta soltanto. Se resta lì (verifica da risolvere a
@@ -439,26 +475,38 @@ async function tabPage(url, host) {
     const waitUntil = Date.now() + INTERSTITIAL_WAIT_MS;
     while (s && INTERSTITIAL.test(s.url) && Date.now() < waitUntil) {
       await new Promise((r) => setTimeout(r, 1500));
-      s = (await snapshot(c.tabId)) || s;
+      s = (await snapshot(tab.id)) || s;
     }
     if (s && !INTERSTITIAL.test(s.url)) {
       await new Promise((r) => setTimeout(r, 500));
-      s = (await snapshot(c.tabId)) || s;
+      s = (await snapshot(tab.id)) || s;
     }
     if (!s) return { status: 0, html: '', finalUrl: url, error: 'impossibile leggere la pagina aperta' };
-    if (s.status === 429) cooldownUntil.set(host, Date.now() + COOLDOWN_MS);
-    return { status: s.status || 200, html: s.html || '', finalUrl: s.url || url, isbn: s.isbn || '', retryAfterMs: s.status === 429 ? COOLDOWN_MS : 0 };
+    const page = { status: s.status || 200, html: s.html || '', finalUrl: s.url || url, isbn: s.isbn || '', retryAfterMs: s.status === 429 ? COOLDOWN_MS : 0 };
+    rememberPageStop(host, page);
+    if (descriptionId && parseListingUrl(page.finalUrl)?.externalId === descriptionId) {
+      page.listing = classifyListingPage({ platform: 'ebay', externalId: descriptionId, ...page });
+      if (page.listing.data) {
+        // Il riquadro della descrizione può finire di caricarsi dopo la pagina.
+        const description = await ebayDescription(descriptionId);
+        if (description) page.listing.data.description = description;
+      }
+    }
+    return page;
   } catch (e) {
     return { status: 0, html: '', finalUrl: url, error: e.message };
   } finally {
-    checkerIdle = setTimeout(() => { closeChecker(); }, CHECKER_IDLE_MS);
+    if (tab) await chrome.tabs.remove(tab.id).catch(() => {});
+    checkerActive--;
+    clearTimeout(checkerIdle);
+    checkerIdle = setTimeout(() => { closeChecker().catch(() => {}); }, CHECKER_IDLE_MS);
   }
 }
 
 // Vinted risponde normalmente alle richieste dell'estensione (verificato):
 // basta scaricare l'HTML. eBay va aperto in una scheda (vedi sopra).
 const pageMethod = (platform) => (platform === 'ebay' ? 'tab' : 'fetch');
-const loadPage = (url, host, method) => (method === 'tab' ? tabPage(url, host) : fetchPage(url, host));
+const loadPage = (url, host, method, delayMs) => (method === 'tab' ? tabPage(url, host, delayMs) : fetchPage(url, host));
 
 /**
  * Stato online di un annuncio: legge la pagina pubblica dell'annuncio
@@ -468,18 +516,14 @@ async function checkListing(msg) {
   const t = checkTarget({ platform: msg.platform, externalId: msg.externalId, url: msg.url });
   if (!t) throw new Error('Annuncio non verificabile: manca un ID eBay/Vinted valido');
   const method = pageMethod(t.platform);
-  const page = await loadPage(t.url, t.host, method);
-  const r = page.error
+  const page = method === 'tab'
+    ? await tabPage(t.url, t.host, undefined, msg.wantDescription ? t.externalId : null)
+    : await fetchPage(t.url, t.host);
+  const r = page.listing || (page.error
     ? { state: 'error', detail: `${t.platform === 'ebay' ? 'eBay' : 'Vinted'}: ${page.error}`, evidence: [], data: null }
-    : classifyListingPage({ platform: t.platform, externalId: t.externalId, status: page.status, html: page.html, finalUrl: page.finalUrl });
+    : classifyListingPage({ platform: t.platform, externalId: t.externalId, status: page.status, html: page.html, finalUrl: page.finalUrl }));
   if (t.platform === 'ebay' && r.state === 'active' && page.isbn && parseListingUrl(page.finalUrl)?.externalId === t.externalId) {
     r.data = { ...(r.data || {}), isbn: page.isbn };
-  }
-  // Descrizione eBay (quando l'app non ce l'ha): la pagina appena aperta la
-  // mostra in un riquadro di itm.ebaydesc.com, letto da ebaydesc.js.
-  if (t.platform === 'ebay' && msg.wantDescription && r.data && !page.error) {
-    const description = await ebayDescription(t.externalId);
-    if (description) r.data = { ...r.data, description };
   }
   return { ...r, method, url: t.url, finalUrl: page.finalUrl, httpStatus: page.status, retryAfterMs: page.retryAfterMs || 0, checkedAt: new Date().toISOString() };
 }
@@ -521,7 +565,7 @@ async function sellerPage(msg) {
   const url = msg.store ? storeUrl(msg.store, msg.domain) : sellerSearchUrl(msg.user, msg.domain, Number(msg.page) || 1, msg.categoryId);
   if (!url) throw new Error(msg.store ? 'Nome del negozio eBay non valido' : 'Nome utente eBay non valido');
   const host = new URL(url).hostname;
-  const page = await loadPage(url, host, pageMethod('ebay'));
+  const page = await loadPage(url, host, pageMethod('ebay'), msg.delayMs);
   if (page.error) throw new Error(`eBay: ${page.error}`);
   return { url, status: page.status, finalUrl: page.finalUrl, html: page.html, retryAfterMs: page.retryAfterMs || 0 };
 }
@@ -537,10 +581,13 @@ async function vintedProfilePage(msg) {
   const host = `www.${domain}`;
   const url = vintedProfileUrl(memberId, domain);
   const page = Math.max(1, Math.min(400, Number(msg.page) || 1));
-  const until = cooldownUntil.get(host) || 0;
-  if (until > Date.now()) return { url, status: 429, retryAfterMs: until - Date.now() };
-  await politeSlot(host);
+  const paused = pausedPage(host, url);
+  if (paused) return { url, ...paused };
+  await politeSlot(host, msg.delayMs);
+  const deferred = pausedPage(host, url);
+  if (deferred) return { url, ...deferred };
   clearTimeout(checkerIdle);
+  checkerActive++;
   try {
     const c = await getChecker();
     const ask = () => chrome.tabs.sendMessage(c.tabId, { type: 'wardrobePage', memberId, page }).catch((e) => ({ status: 0, wrongPage: true, error: e.message }));
@@ -553,16 +600,20 @@ async function vintedProfilePage(msg) {
       if (!s) return { url, status: 0, error: 'impossibile leggere la pagina del profilo' };
       if ((s.status && s.status !== 200) || !new RegExp(`/member/${memberId}(?:[-/?#]|$)`).test(s.url)) {
         // Profilo inesistente, verifica anti-robot o pagina diversa: l'app lo segnala.
-        return { url, status: s.status || 0, finalUrl: s.url, html: (s.html || '').slice(0, 200000) };
+        const pageResult = { url, status: s.status || 0, finalUrl: s.url, html: (s.html || '').slice(0, 200000) };
+        rememberPageStop(host, pageResult);
+        return pageResult;
       }
       r = await ask();
     }
-    if (r?.status === 429) cooldownUntil.set(host, Date.now() + Math.max(COOLDOWN_MS, Number(r.retryAfterMs) || 0));
+    if (r) rememberPageStop(host, r);
     return { url, ...r };
   } catch (e) {
     return { url, status: 0, error: e.message };
   } finally {
-    checkerIdle = setTimeout(() => { closeChecker(); }, CHECKER_IDLE_MS);
+    checkerActive--;
+    clearTimeout(checkerIdle);
+    checkerIdle = setTimeout(() => { closeChecker().catch(() => {}); }, CHECKER_IDLE_MS);
   }
 }
 
@@ -705,7 +756,7 @@ async function startCheckedAutopilot(msg) {
     if ((await autopilot.state()).running) throw new Error('Duo AI sta già lavorando.');
     const settings = await repo.loadSettings();
     const readInventory = () => refreshVintedForBatch({
-      settings, ctl,
+      settings, ctl, maxAgeMs: 10 * 60000,
       onProgress: (p) => { ctl.phase = p.phase; },
       request: (type, payload) => {
         if (type !== 'vintedProfilePage') throw new Error('Richiesta di controllo non prevista');
@@ -837,7 +888,13 @@ async function autoPaused() {
 }
 
 async function startBackground({ manual = false } = {}) {
-  if (!manual && await autoPaused()) return { paused: true };
+  if (!manual) {
+    if (await autoPaused()) return { paused: true };
+    const [settings, lastUpdate, lastAttempt] = await Promise.all([
+      repo.loadSettings(), repo.getMeta('lastUpdate'), repo.getMeta('lastAutomaticAttempt'),
+    ]);
+    if (!inventoryUpdateDue({ settings, lastUpdate, lastAttempt })) return { waiting: true };
+  }
   if (await workerOpen()) {
     const { bg } = await chrome.storage.session.get('bg');
     // Documento rimasto aperto troppo a lungo: si chiude e si riparte.
@@ -1009,16 +1066,24 @@ async function reopenAfterUpdate() {
 async function setUpdateRepo(value) {
   const repo = value ? normalizeRepo(value) : '';
   if (value && !repo) throw new Error('Repository GitHub non valido: scrivilo come proprietario/nome');
+  if (releaseCheck) await releaseCheck.catch(() => {});
   await chrome.storage.local.set({ [UPDATE_KEY]: { repo } });
   return repo ? checkUpdate({ force: true }) : updateState();
 }
 
-async function checkUpdate({ force = false } = {}) {
+let releaseCheck = null;
+function checkUpdate({ force = false } = {}) {
+  if (!releaseCheck) releaseCheck = runReleaseCheck(force).finally(() => { releaseCheck = null; });
+  return releaseCheck;
+}
+
+async function runReleaseCheck(force) {
   const { [UPDATE_KEY]: u = {} } = await chrome.storage.local.get(UPDATE_KEY);
   const repo = u.repo || (await defaultRepo());
   if (!repo) return updateState();
   if (!force && u.checkedAt && Date.now() - Date.parse(u.checkedAt) < CHECK_EVERY_MS) return updateState();
   const next = { ...u, checkedAt: new Date().toISOString() };
+  await chrome.storage.local.set({ [UPDATE_KEY]: next });
   try {
     next.info = await fetchLatestRelease(repo, chrome.runtime.getManifest().version);
     next.error = null;
@@ -1037,10 +1102,14 @@ async function backgroundState() {
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name !== ALARM) return;
   startBackground({ manual: false }).catch((e) => console.warn('[DuoFind] giro automatico non avviato', e));
-  // Al massimo una lettura ogni 12 ore della pagina delle release.
+  // La verifica GitHub è giornaliera anche se la sveglia locale è più frequente.
   checkUpdate().catch(() => {});
 });
-chrome.runtime.onStartup.addListener(ensureAlarm);
+chrome.runtime.onStartup.addListener(() => {
+  ensureAlarm();
+  startBackground().catch(() => {});
+  checkUpdate().catch(() => {});
+});
 chrome.runtime.onStartup.addListener(() => refreshActionBadge());
 chrome.runtime.onInstalled.addListener(() => refreshActionBadge());
 ensureAlarm();

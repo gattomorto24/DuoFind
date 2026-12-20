@@ -7,7 +7,7 @@
 
 import * as repo from './db/repo.js';
 import { notifyChange } from './db/db.js';
-import { startUpdate, autoWork } from './services/auto-update.js';
+import { startUpdate, autoWork, inventoryUpdateDue } from './services/auto-update.js';
 import { runAnalysis, analysisDue } from './services/analysis.js';
 import { missingProfiles } from './services/profile-sync.js';
 
@@ -38,11 +38,12 @@ function brief(sum) {
 }
 
 async function round(manual) {
-  const [settings, listings, lastSync, lastUpdate, lastAnalysis] = await Promise.all([
-    repo.loadSettings(), repo.getAllListings(), repo.getMeta('lastProfileSync'), repo.getMeta('lastUpdate'), repo.getMeta('lastAnalysis'),
+  const [settings, listings, lastSync, lastUpdate, lastAnalysis, lastAttempt] = await Promise.all([
+    repo.loadSettings(), repo.getAllListings(), repo.getMeta('lastProfileSync'), repo.getMeta('lastUpdate'), repo.getMeta('lastAnalysis'), repo.getMeta('lastAutomaticAttempt'),
   ]);
+  if (!manual && !inventoryUpdateDue({ settings, lastUpdate, lastAttempt })) return;
   const nothingYet = missingProfiles(settings).length === 2 && !listings.length;
-  const work = manual || (!nothingYet && !!autoWork({ listings, settings, lastSync, lastUpdate }));
+  const work = manual || (!nothingYet && !!autoWork({ listings, settings, lastSync, lastUpdate, lastAttempt }));
   let update = null;
   if (work) {
     progress({ step: 'avvio', manual, phase: 'Avvio…' });

@@ -14,10 +14,11 @@
 
 import * as repo from '../db/repo.js';
 import { request as extensionRequest } from './extension-client.js';
-import { parseSellerInput, parseSellerSearchHtml, sellerFromStoreHtml, SELLER_MAX_PAGES } from '../import/ebay-seller.js';
+import { parseSellerInput, parseSellerSearchHtml, sellerFromStoreHtml, SELLER_MAX_PAGES, SELLER_PAGE_SIZE } from '../import/ebay-seller.js';
 import { parseVintedProfileInput, parseWardrobePage, WARDROBE_MAX_PAGES } from '../import/vinted-profile.js';
 import { buildRecord } from '../import/records.js';
 import { challengeOf, checkTarget, FINAL_STATES } from './listing-status.js';
+import { parallelPages, syncIntervalHours } from '../engine/defaults.js';
 
 const KEYS = ['platform', 'externalId', 'url', 'title', 'price', 'currency', 'condition', 'brand', 'size', 'images'];
 const MAPPING = Object.fromEntries(KEYS.map((k) => [k, k]));
@@ -60,8 +61,7 @@ export function syncDue(settings, lastSync, now = Date.now()) {
   const p = profilesOf(settings);
   if (!p.ebay.length && !p.vinted.length) return false;
   if (!lastSync?.at) return true;
-  const hours = Math.max(1, Number(settings?.sync?.everyHours) || 6);
-  return now - Date.parse(lastSync.at) >= hours * 3600 * 1000;
+  return now - Date.parse(lastSync.at) >= syncIntervalHours(settings) * 3600000;
 }
 
 // ---------------------------------------------------------------- Lettura degli elenchi
@@ -75,6 +75,24 @@ async function politely(fn, { sleep, ctl, onWait }) {
     onWait?.(ms);
     await sleep(ms);
   }
+}
+
+// Le chiamate si sovrappongono durante il caricamento, con partenze distanziate.
+// Le risposte restano nell'ordine delle pagine, anche quando arrivano fuori ordine.
+async function pageWindow(first, last, { fetchPage, sleep, delayMs, ctl }) {
+  const active = [];
+  let stop = false;
+  for (let page = first; page <= last && !stop && !ctl.stopped; page++) {
+    active.push(fetchPage(page).then((value) => {
+      if (!value?.status || value.status >= 400 || challengeOf(value.status, value.html || '', value.finalUrl || '')) stop = true;
+      return { value };
+    }, (error) => {
+      stop = true;
+      return { error };
+    }));
+    if (page < last) await sleep(delayMs);
+  }
+  return Promise.all(active);
 }
 
 const finish = (found, total, natural, extra = {}) => ({
@@ -105,10 +123,11 @@ export async function resolveEbaySeller(who, { request = extensionRequest } = {}
  * Tutte le inserzioni in vendita di un venditore eBay.
  * @returns {Promise<{items: object[], total: number|null, complete: boolean, pages: number, otherSellers: number, error?: string, blocked?: boolean}>}
  */
-export async function readEbayProfile(whoIn, { request = extensionRequest, sleep = sleepMs, delayMs = 3000, onProgress = () => {}, ctl = {}, categoryId = "", onPage = null } = {}) {
+export async function readEbayProfile(whoIn, { request = extensionRequest, sleep = sleepMs, delayMs = 3000, onProgress = () => {}, ctl = {}, categoryId = "", onPage = null, parallel = 1 } = {}) {
   const found = new Map();
   let total = null; let page = 1; let otherSellers = 0;
   let who = whoIn;
+  let ahead = [];
   if (!who.user && who.store) {
     onProgress(`eBay: lettura del negozio ${who.store}`);
     const r = await resolveEbaySeller(who, { request });
@@ -116,14 +135,28 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
     who = r.who;
     await sleep(delayMs);
   }
+  const fetchPage = (page) => Promise.resolve().then(() => request('sellerPage', {
+    user: who.user, domain: who.domain, page, ...(categoryId ? { categoryId } : {}), ...(parallel > 1 ? { delayMs } : {}),
+  }, 120000));
   while (page <= SELLER_MAX_PAGES) {
     if (ctl.stopped) return finish(found, total, false, { pages: page, otherSellers, stopped: true });
     onProgress(`eBay ${who.user}: pagina ${page}${total !== null ? ` · ${found.size} di ${total} inserzioni` : ''}`);
     let r;
     try {
-      r = await politely(() => request('sellerPage', { user: who.user, domain: who.domain, page, ...(categoryId ? { categoryId } : {}) }, 120000), {
-        sleep, ctl, onWait: (ms) => onProgress(`eBay chiede di rallentare: pausa di ${Math.round(ms / 1000)} s`),
-      });
+      if (!ahead.length && parallel > 1 && page > 1 && total > 0) {
+        const last = Math.min(SELLER_MAX_PAGES, page + parallel - 1, Math.max(page, Math.ceil(total / SELLER_PAGE_SIZE)));
+        ahead = await pageWindow(page, last, { fetchPage, sleep, delayMs, ctl });
+        if (ctl.stopped) return finish(found, total, false, { pages: page - 1, otherSellers, stopped: true });
+      }
+      if (ahead.length) {
+        const response = ahead.shift();
+        if (response.error) throw response.error;
+        r = response.value;
+      } else {
+        r = await politely(() => fetchPage(page), {
+          sleep, ctl, onWait: (ms) => onProgress(`eBay chiede di rallentare: pausa di ${Math.round(ms / 1000)} s`),
+        });
+      }
     } catch (e) { return finish(found, total, false, { pages: page, otherSellers, error: e.message }); }
     if (r.status === 429) return finish(found, total, false, { pages: page, otherSellers, error: 'eBay continua a chiedere di rallentare' });
     const problem = challengeOf(r.status, r.html || '', r.finalUrl || '');
@@ -144,7 +177,7 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
     if (!parsed.hasNext) return finish(found, total, true, { pages: page, otherSellers });
     if (!fresh) return finish(found, total, false, { pages: page, otherSellers, error: 'eBay ha ripetuto la stessa pagina dell\'elenco' });
     page++;
-    await sleep(delayMs);
+    if (!ahead.length) await sleep(delayMs);
   }
   return finish(found, total, false, { pages: page - 1, otherSellers, error: `elenco troppo lungo (oltre ${SELLER_MAX_PAGES} pagine)` });
 }
@@ -153,17 +186,32 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
  * Tutti gli articoli del profilo Vinted (compresi quelli venduti che il
  * profilo mostra ancora, con il loro stato).
  */
-export async function readVintedProfile(who, { request = extensionRequest, sleep = sleepMs, delayMs = 4000, onProgress = () => {}, ctl = {}, strictCount = false } = {}) {
+export async function readVintedProfile(who, { request = extensionRequest, sleep = sleepMs, delayMs = 4000, onProgress = () => {}, ctl = {}, strictCount = false, parallel = 1 } = {}) {
   const found = new Map();
   let total = null; let totalPages = null; let page = 1;
+  let ahead = [];
+  const fetchPage = (page) => Promise.resolve().then(() => request('vintedProfilePage', {
+    memberId: who.memberId, domain: who.domain, page, ...(parallel > 1 ? { delayMs } : {}),
+  }, 120000));
   while (page <= WARDROBE_MAX_PAGES) {
     if (ctl.stopped) return finish(found, total, false, { pages: page, stopped: true });
     onProgress(`Vinted ${who.login || who.memberId}: pagina ${page}${totalPages ? ` di ${totalPages}` : ''}${total !== null ? ` · ${found.size} di ${total} articoli` : ''}`);
     let r;
     try {
-      r = await politely(() => request('vintedProfilePage', { memberId: who.memberId, domain: who.domain, page }, 120000), {
-        sleep, ctl, onWait: (ms) => onProgress(`Vinted chiede di rallentare: pausa di ${Math.round(ms / 1000)} s`),
-      });
+      if (!ahead.length && parallel > 1 && page > 1 && totalPages >= page) {
+        const last = Math.min(WARDROBE_MAX_PAGES, page + parallel - 1, totalPages);
+        ahead = await pageWindow(page, last, { fetchPage, sleep, delayMs, ctl });
+        if (ctl.stopped) return finish(found, total, false, { pages: page - 1, stopped: true });
+      }
+      if (ahead.length) {
+        const response = ahead.shift();
+        if (response.error) throw response.error;
+        r = response.value;
+      } else {
+        r = await politely(() => fetchPage(page), {
+          sleep, ctl, onWait: (ms) => onProgress(`Vinted chiede di rallentare: pausa di ${Math.round(ms / 1000)} s`),
+        });
+      }
     } catch (e) { return finish(found, total, false, { pages: page, error: e.message }); }
     if (r.status === 429) return finish(found, total, false, { pages: page, error: 'Vinted continua a chiedere di rallentare' });
     if (!r.json) {
@@ -183,7 +231,7 @@ export async function readVintedProfile(who, { request = extensionRequest, sleep
     if (last) return finish(found, total, !strictCount || total === null || found.size >= total, { pages: page });
     if (!fresh) return finish(found, total, false, { pages: page, error: 'Vinted ha ripetuto la stessa pagina dell\'elenco' });
     page++;
-    await sleep(delayMs);
+    if (!ahead.length) await sleep(delayMs);
   }
   return finish(found, total, false, { pages: page - 1, error: `elenco troppo lungo (oltre ${WARDROBE_MAX_PAGES} pagine)` });
 }
@@ -223,6 +271,7 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
     if (!platforms.includes(platform)) continue;
     const list = profiles[platform];
     if (!list.length || ctl.stopped) continue;
+    if (platform === 'vinted' && !strictVinted) await repo.setMeta('lastVintedBatchRead', null);
     const res = { profiles: [], found: 0, total: 0, added: 0, updated: 0, complete: true, missing: 0 };
     const found = new Map();
     const labels = [];
@@ -230,13 +279,16 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
       const label = profileLabel(platform, who);
       labels.push(platform === 'ebay' ? (who.user || who.store) : (who.login || who.memberId));
       const read = platform === 'ebay' ? readEbayProfile : readVintedProfile;
-      const r = await read(who, { request, sleep, delayMs: delay(platform), onProgress: (t) => onProgress({ phase: t }), ctl, strictCount: platform === 'vinted' && strictVinted });
+      const r = await read(who, {
+        request, sleep, delayMs: delay(platform), onProgress: (t) => onProgress({ phase: t }), ctl,
+        strictCount: platform === 'vinted' && strictVinted, parallel: parallelPages(settings, platform),
+      });
       res.profiles.push({ label, found: r.items.length, total: r.total, complete: r.complete, pages: r.pages, error: r.error || null });
       if (r.error) report.stops[platform] = [report.stops[platform], `${label}: ${r.error}`].filter(Boolean).join(' · ');
       if (!r.complete) res.complete = false;
       for (const it of r.items) if (!found.has(it.externalId)) found.set(it.externalId, it);
       res.total += r.total || 0;
-      if (ctl.stopped) { res.complete = false; break; }
+      if (ctl.stopped || r.error) { res.complete = false; break; }
     }
 
     const records = [];

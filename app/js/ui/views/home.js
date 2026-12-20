@@ -114,7 +114,7 @@ export function renderHome(main, ctx) {
         <div class="welcome-head">${ICONS.sparkle}<div><h2>Benvenuto in DuoFind</h2><p class="muted">Trova gli annunci che hai sia su eBay sia su Vinted, e cancella quelli venduti dall'altra parte. Tutto resta su questo computer.</p></div></div>
         <ol class="welcome-steps">
           ${step(1, 'Collega i tuoi profili', 'Il nome del negozio eBay e il profilo Vinted: niente password.', `<button class="btn ${linked ? '' : 'primary'}" data-profiles>${ICONS.link}${linked ? 'I tuoi profili' : 'Collega i profili'}</button>`)}
-          ${step(2, 'Leggi i profili', 'DuoFind legge gli annunci in vendita, una pagina alla volta.', linked && state.extension.available ? `<button class="btn primary" data-check>${ICONS.play}Leggi ora</button>` : '<span class="small muted">Dopo aver collegato i profili.</span>')}
+          ${step(2, 'Leggi i profili', 'DuoFind legge gli elenchi degli annunci in vendita.', linked && state.extension.available ? `<button class="btn primary" data-check>${ICONS.play}Leggi ora</button>` : '<span class="small muted">Dopo aver collegato i profili.</span>')}
           ${step(3, 'Oppure importa un file', 'Il CSV di eBay o l\'archivio dei dati di Vinted.', `<a class="btn ghost" href="#/importa">${ICONS.upload}Importa file</a>`)}
         </ol>
       </section>`;

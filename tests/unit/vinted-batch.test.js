@@ -1,5 +1,5 @@
 import { describe, assert } from '../lib/harness.js';
-import { collectVintedBatch, batchCandidates, duplicateQueueKeys, prepareVintedBatch } from '../../app/js/services/vinted-batch.js';
+import { collectVintedBatch, batchCandidates, duplicateQueueKeys, prepareVintedBatch, refreshVintedForBatch } from '../../app/js/services/vinted-batch.js';
 import { readEbayProfile } from '../../app/js/services/profile-sync.js';
 import { startStatusCheck } from '../../app/js/services/status-check.js';
 import { queueItemFromListing } from '../../app/js/services/vinted-package.js';
@@ -157,6 +157,23 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     assert.ok(second.picked.every((l) => !first.picked.some((a) => a.id === l.id)));
     assert.ok((await repo.getListing(first.picked[0].id)).category.includes('Libri'));
   });
+  it('riusa un guardaroba completo recente solo per lo stesso profilo', async () => {
+    await fresh();
+    let reads = 0;
+    const options = {
+      settings: settings(), sleep: noSleep, match: noMatch,
+      request: async () => { reads++; return wardrobe([vItem(4, 'Libro prova')]); },
+    };
+    await refreshVintedForBatch(options);
+    await refreshVintedForBatch({ ...options, maxAgeMs: 60000 });
+    assert.equal(reads, 1);
+    const other = mergeSettings({ profiles: { vinted: 'https://www.vinted.it/member/7000099' } });
+    await refreshVintedForBatch({ ...options, settings: other, maxAgeMs: 60000 });
+    assert.equal(reads, 2);
+    await refreshVintedForBatch({ ...options, settings: other });
+    assert.equal(reads, 3);
+  });
+
   it('Vinted incompleto: non legge eBay e non prepara il lotto', async () => {
     await fresh();
     const calls = [];

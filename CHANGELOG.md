@@ -2,6 +2,16 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.3.6
+
+**Aggiornamenti giornalieri e lettura eBay in più schede.**
+
+- L’archivio si aggiorna automaticamente ogni 24 ore per impostazione iniziale. DuoFind ricorda l’ultimo tentativo anche dopo il riavvio del browser. Da Impostazioni puoi scegliere un intervallo da 1 a 24 ore, oppure usare «Aggiorna» in qualsiasi momento.
+- Anche il controllo di nuove versioni su GitHub avviene ogni 24 ore. Puoi usare «Controlla ora» per anticiparlo.
+- La scansione di tutta una categoria e le verifiche di eBay usano fino a 30 schede in una finestra ridotta a icona. Le aperture sono distanziate e si fermano se il sito chiede di rallentare o mostra una verifica anti-robot. In Impostazioni puoi ridurre il numero di schede.
+- Per l’avvio immediatamente dopo la preparazione di un lotto, Duo AI può riusare l’ultima lettura completa dello stesso guardaroba Vinted. La preparazione di un nuovo lotto verifica di nuovo il guardaroba.
+- Duo AI pubblica un annuncio alla volta e rispetta il limite giornaliero impostato, fino a 50 annunci.
+
 ## 2.3.5
 
 **Categoria eBay direttamente in Duo AI e controllo completo della scheda attivabile.**

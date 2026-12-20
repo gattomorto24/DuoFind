@@ -158,7 +158,7 @@ export function renderCleanup(main, ctx) {
       <div class="row-actions" style="margin-top:12px">
         <button class="btn${c.fresh.ebay.fresh && c.fresh.vinted.fresh && !c.verify.length ? '' : ' primary'}" data-verify ${state.extension.available ? '' : 'disabled title="Serve l\'estensione DuoFind"'}>${ICONS.play}Verifica ora</button>
         ${c.items.length && isModern() ? menuHtml({ label: 'Altro', icon: 'more', align: 'start', items: [
-    { icon: 'check', label: `Ricontrolla tutti (${fmtNum(c.items.length)})`, sub: 'Apre una alla volta le pagine degli annunci in elenco', attrs: 'data-recheck-all', disabled: !state.extension.available },
+    { icon: 'check', label: `Ricontrolla tutti (${fmtNum(c.items.length)})`, sub: 'Controlla le pagine degli annunci in elenco', attrs: 'data-recheck-all', disabled: !state.extension.available },
     { icon: 'download', label: 'Esporta elenco', sub: 'File CSV per Excel', attrs: 'data-csv' },
   ] }) : ''}
         ${c.items.length && !isModern() ? `<button class="btn" data-recheck-all ${state.extension.available ? '' : 'disabled'}>${ICONS.check}Ricontrolla tutti (${fmtNum(c.items.length)})</button>
@@ -190,7 +190,7 @@ function wire(main, ctx) {
     if (items.length > 30) {
       const delay = state.settings.statusCheck?.delaySec || {};
       const secs = items.reduce((s, x) => s + (delay[x.on] || 4), 0);
-      const ok = await confirmDialog('Ricontrollare tutti?', `Apro una alla volta le pagine di ${fmtNum(items.length)} annunci, con una pausa fra l'una e l'altra (circa ${Math.ceil(secs / 60)} minuti). Se un sito chiede una verifica anti-robot mi fermo.`,
+      const ok = await confirmDialog('Ricontrollare tutti?', `Verifico ${fmtNum(items.length)} annunci, con partenze distanziate (tempo indicativo ${Math.ceil(secs / 60)} minuti). Se un sito chiede una verifica anti-robot mi fermo.`,
         [{ label: 'Annulla', value: false }, { label: 'Ricontrolla', value: true, kind: 'primary' }]);
       if (!ok) return;
     }

@@ -115,7 +115,8 @@ export function renderSettings(main, ctx, params = {}) {
       </div>
       <details class="more" style="margin-top:10px"><summary>Tempi e pause</summary>
         <div class="settings-grid">
-          ${num('sync-every', 'Rileggi i profili ogni (ore)', s.sync.everyHours, 1, 168)}
+          ${num('sync-every', 'Aggiorna gli annunci ogni (ore)', s.sync.everyHours, 1, 24, '24 = una volta al giorno. «Aggiorna ora» è sempre disponibile.')}
+          ${num('sc-tabs', 'Schede eBay in parallelo', s.statusCheck.ebayTabs, 1, 30, 'Le schede si aprono secondo la pausa impostata e si chiudono dopo la lettura.')}
           ${num('sc-every', 'Ricontrolla gli annunci senza profilo ogni (ore)', s.statusCheck.everyHours, 1, 720)}
           ${num('sc-ebay', 'Pausa fra due pagine eBay (secondi)', s.statusCheck.delaySec.ebay, 2, 120)}
           ${num('sc-vinted', 'Pausa fra due pagine Vinted (secondi)', s.statusCheck.delaySec.vinted, 2, 120, 'Vinted risponde «troppe richieste» già con una pagina al secondo')}
@@ -253,9 +254,10 @@ export function renderSettings(main, ctx, params = {}) {
       auto: on('sync-auto'),
       everyHours: clamp(n('sc-every'), 1, 720, 24),
       delaySec: { ebay: clamp(n('sc-ebay'), 2, 120, 3), vinted: clamp(n('sc-vinted'), 2, 120, 4) },
+      ebayTabs: clamp(n('sc-tabs'), 1, 30, 30),
       fillMissing: on('sc-fill'),
     };
-    next.sync = { ...next.sync, auto: on('sync-auto'), everyHours: clamp(n('sync-every'), 1, 168, 6), deleteClosed: on('sync-delete'), safetyMax: clamp(n('sync-safety'), 1, 100, 20) };
+    next.sync = { ...next.sync, auto: on('sync-auto'), everyHours: clamp(n('sync-every'), 1, 24, 24), scheduleVersion: 1, deleteClosed: on('sync-delete'), safetyMax: clamp(n('sync-safety'), 1, 100, 20) };
     next.photos = { ...next.photos, collect: on('ph-collect'), archive: on('ph-archive'), batch: clamp(n('ph-batch'), 10, 1000, 120), perListing: clamp(n('ph-per'), 1, 12, 4), maxSide: clamp(n('ph-side'), 400, 1600, 800) };
     next.autoAnalysis = on('auto-analysis');
     return next;

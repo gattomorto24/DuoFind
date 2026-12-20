@@ -38,15 +38,17 @@ Si usa con Chrome o Edge aggiornati. Non è un programma da eseguire facendo dop
 
 Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli; la quantità scelta limita comunque preparazione e pubblicazioni (massimo 50 al giorno). Il pilota lavora solo le chiavi del lotto e controlla prima il profilo Vinted.
 
+L’archivio si aggiorna ogni 24 ore circa quando il browser è aperto. Da **Impostazioni** puoi cambiare l’intervallo (1–24 ore) e il numero di schede eBay (1–30). Il pulsante **Aggiorna** avvia un giro a richiesta. Le scansioni complete e le verifiche eBay sovrappongono il caricamento delle pagine rispettando la pausa tra le aperture.
+
 Il permesso **debugger** è dichiarato perché Chrome non lo supporta come facoltativo. Il controllo completo resta spento per impostazione iniziale e si usa soltanto nella scheda del pilota, quando viene attivato dall’utente.
 
-**Stato del collaudo 2.3.5:** 276 test automatici superati, su dati e moduli simulati, compresa la lettura di 4.000 articoli. È stata osservata la struttura del modulo reale Vinted; la pubblicazione reale su un account e l’avvio su ogni configurazione di PC non sono certificati. Dettagli in [Verification/2.3.5.md](Verification/2.3.5.md).
+**Collaudo 2.3.6.** Superati 279 test automatici su dati e moduli simulati, compresa la lettura di 4.000 articoli. Lo ZIP è stato avviato in un profilo Edge pulito. La pubblicazione su un account Vinted reale non fa parte di questo collaudo. [Dettagli della verifica](Verification/2.3.6.md)
 
 Le istruzioni complete sono in `LEGGIMI.txt`, dentro lo zip (sorgente: [`tools/LEGGIMI-estensione.txt`](tools/LEGGIMI-estensione.txt)).
 
 ## Aggiornamenti
 
-DuoFind controlla due volte al giorno l'ultima release di questo repository. Quando ce n'è una nuova, la Home mostra **Installa &lt;versione&gt;**. DuoFind fa tutto dal browser, senza programmi esterni ([`app/js/services/self-update.js`](app/js/services/self-update.js)):
+DuoFind controlla ogni 24 ore circa l'ultima release di questo repository mentre il browser è aperto. Puoi anticipare il controllo con **Impostazioni › Aggiornamenti di DuoFind › Controlla ora**. Quando ce n'è una nuova, la Home mostra **Installa &lt;versione&gt;**. DuoFind fa tutto dal browser, senza programmi esterni ([`app/js/services/self-update.js`](app/js/services/self-update.js)):
 
 1. scarica lo zip della release e ne controlla dimensione e impronta SHA-256;
 2. controlla che sia DuoFind e che ogni file sia integro;

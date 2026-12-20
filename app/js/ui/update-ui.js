@@ -257,7 +257,7 @@ export function wireUpdateBanner(root) {
 export function updatePanelHtml() {
   if (!inExtension) return '';
   return `<section class="panel" id="upd-panel"><div class="panel-head"><div><h2>Aggiornamenti</h2>
-      <p class="muted small">Controllo le nuove versioni pubblicate come «release» su GitHub, al massimo due volte al giorno. L'aggiornamento avviene nella stessa cartella, dal browser, senza programmi da installare: i dati restano.</p></div></div>
+      <p class="muted small">Controllo le nuove versioni su GitHub una volta al giorno. Puoi usare «Controlla ora» quando vuoi. Installo nella stessa cartella e mantengo i dati del browser.</p></div></div>
       <div id="upd-body"><p class="muted small">Lettura…</p></div></section>`;
 }
 

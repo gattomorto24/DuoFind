@@ -17,6 +17,7 @@ export const state = {
   lastStatusCheck: null,
   lastProfileSync: null,
   lastUpdate: null,
+  lastAutomaticAttempt: null,
   lastCompleteRead: null,
   keep: new Set(), // annunci da tenere anche se il doppio è venduto
 
@@ -32,10 +33,10 @@ export const subscribe = (fn) => { listeners.add(fn); return () => listeners.del
 export const emit = () => listeners.forEach((fn) => { try { fn(state); } catch (e) { console.error(e); } });
 
 export async function loadState() {
-  const [listings, matches, decisions, settings, imports, lastAnalysis, lastStatusCheck, lastProfileSync, lastUpdate, deletedLog, movedToExtension, lastCompleteRead, keep] = await Promise.all([
+  const [listings, matches, decisions, settings, imports, lastAnalysis, lastStatusCheck, lastProfileSync, lastUpdate, deletedLog, movedToExtension, lastCompleteRead, keep, lastAutomaticAttempt] = await Promise.all([
     repo.getAllListings(), repo.getAllMatches(), repo.getAllDecisions(), repo.loadSettings(), repo.listImports(), repo.getMeta('lastAnalysis'),
     repo.getMeta('lastStatusCheck'), repo.getMeta('lastProfileSync'), repo.getMeta('lastUpdate'), repo.getMeta('deletedLog'), repo.getMeta('movedToExtension'),
-    repo.getMeta('lastCompleteRead'), loadKeep(),
+    repo.getMeta('lastCompleteRead'), loadKeep(), repo.getMeta('lastAutomaticAttempt'),
   ]);
   state.movedToExtension = movedToExtension;
   state.lastCompleteRead = lastCompleteRead || {};
@@ -43,6 +44,7 @@ export async function loadState() {
   state.lastStatusCheck = lastStatusCheck;
   state.lastProfileSync = lastProfileSync;
   state.lastUpdate = lastUpdate;
+  state.lastAutomaticAttempt = lastAutomaticAttempt;
   state.deletedLog = deletedLog || [];
   state.listings = listings;
   state.byId = new Map(listings.map((l) => [l.id, l]));
