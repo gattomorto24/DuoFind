@@ -72,6 +72,11 @@ describe('Estensione: lettura delle pagine', async (it) => {
     assert.ok(r.images.length >= 2);
     assert.ok(r.descriptionUrl.includes('itm.ebaydesc.com'));
   });
+  it('ISBN eBay: letto dalle specifiche del libro, senza usare codici EAN di altri prodotti', () => {
+    const page = EBAY_ITEM.replace('</dl>', '<div class="ux-layout-section-evo__col"><dt>ISBN</dt><dd>978-88-04-66823-7</dd></div></dl>');
+    assert.equal(X.extractItem(doc(page), 'https://www.ebay.it/itm/111122223333').isbn, '978-88-04-66823-7');
+    assert.equal(X.extractItem(doc(EBAY_ITEM), 'https://www.ebay.it/itm/111122223333').isbn, '');
+  });
 
   it('annuncio Vinted: titolo, prezzo, taglia, condizioni, descrizione, foto', () => {
     const r = X.extractItem(doc(VINTED_ITEM), 'https://www.vinted.it/items/555-gonna');

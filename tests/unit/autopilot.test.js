@@ -235,6 +235,50 @@ describe('Pilota automatico: regole', (it) => {
 });
 
 describe('Duo AI: il modulo delle impostazioni', (it) => {
+  it('categoria eBay visibile nella stessa finestra e distinta dalla destinazione Vinted', () => {
+    const root = document.createElement('div'); document.body.append(root);
+    try {
+      const form = globalThis.DuoAiForm.render(root, {
+        options: { limit: 50, isbn: '0000000000' },
+        sourceCategories: [{ id: '267', label: 'Libri e riviste' }, { id: '11450', label: 'Abbigliamento e accessori' }, { id: '', label: 'Tutte' }],
+      });
+      assert.equal(root.querySelector('[name="sourceCategory"]').value, '267');
+      assert.equal(form.readSource().category.id, '267');
+      assert.equal(form.read().category, '', 'la scelta eBay non imposta la destinazione Vinted');
+      assert.ok(!root.querySelector('[data-source-ebay]').hidden);
+      root.querySelector('[name="sourceScan"]').value = 'all';
+      assert.ok(form.readSource().scanAll);
+      const kind = root.querySelector('[name="sourceKind"]');
+      kind.value = 'queue'; kind.dispatchEvent(new Event('change', { bubbles: true }));
+      assert.ok(root.querySelector('[data-source-ebay]').hidden);
+      assert.equal(form.readSource().kind, 'queue');
+      assert.ok(/Segnaposto/.test(root.querySelector('[data-isbn-note]').textContent));
+      assert.ok(!/cifra di controllo/.test(root.querySelector('[data-isbn-note]').textContent));
+    } finally { root.remove(); }
+  });
+  it('controllo completo: usa il permesso dichiarato e non chiede debugger come facoltativo', async () => {
+    const previous = globalThis.chrome;
+    let requests = 0;
+    globalThis.chrome = { permissions: { contains: async () => true, request: async () => { requests++; throw new Error('Non va chiamato'); } } };
+    const root = document.createElement('div'); document.body.append(root);
+    try {
+      const form = globalThis.DuoAiForm.render(root);
+      const box = root.querySelector('[name="fullControl"]');
+      box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 10));
+      assert.ok(form.read().fullControl);
+      assert.equal(requests, 0);
+      assert.ok(/attivo dal prossimo/.test(root.querySelector('[data-control-note]').textContent));
+      globalThis.chrome.permissions.contains = async () => false;
+      box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 10));
+      assert.ok(!form.read().fullControl);
+      assert.ok(/Ricarica DuoFind/.test(root.querySelector('[data-control-note]').textContent));
+      const manifest = await (await fetch(new URL('../../manifest.json', import.meta.url))).json();
+      assert.includes(manifest.permissions, 'debugger');
+      assert.ok(!manifest.optional_permissions?.includes('debugger'));
+    } finally { root.remove(); if (previous === undefined) delete globalThis.chrome; else globalThis.chrome = previous; }
+  });
   it('mostra le scelte salvate e rilegge quelle nuove', () => {
     const root = document.createElement('div');
     document.body.append(root);
@@ -330,6 +374,38 @@ async function withPage(params, fn) {
 }
 
 describe('Pilota automatico: modulo di Vinted finto', (it) => {
+  it('modulo INPUT: libro antico senza ISBN, categoria radio, condizioni e testi conservati', () => withPage('?layout=input&isbnAutofill=1', async (win) => {
+    win.start([item(1, { title: 'Romanzo antico edizione 1890', description: 'Volume antico senza codice ISBN.' })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    const book = win.mock.published[0];
+    assert.equal(book.category, 'Libri e media > Libri > Narrativa');
+    assert.equal(book.condition, 'Buone');
+    assert.equal(book.isbn, '0000000000');
+    assert.equal(book.title, 'Romanzo antico edizione 1890');
+    assert.ok(book.description.toLowerCase().includes('volume antico senza codice isbn.'), book.description);
+  }));
+  it('modulo INPUT: ISBN reale prioritario, ricerche e dettagli lenti', () => withPage('?layout=input&searchDelay=1900&detailDelay=1700', async (win) => {
+    win.start([item(1, { description: 'ISBN 978-88-04-66823-7. Un romanzo.' })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].isbn, '9788804668237');
+    assert.equal(win.mock.published[0].condition, 'Buone');
+  }));
+  it('modulo INPUT: taglia e marca funzionano anche senza pulsanti', () => withPage('?layout=input', async (win) => {
+    win.start([item(1, { title: 'T-shirt uomo di prova', brand: 'Nike', size: 'M', color: 'nero' })]);
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].size, 'M');
+    assert.equal(win.mock.published[0].brand, 'Nike');
+  }));
+  it('si ferma al numero di pubblicazioni richiesto', () => withPage('?layout=input', async (win) => {
+    win.start([item(1), item(2), item(3)], { limit: 2 });
+    const s = await finished(win);
+    assert.equal(s.done, 2, JSON.stringify(s.blocked));
+    assert.equal(win.mock.clicks, 2);
+    assert.equal(win.mock.store.queue[2].status, 'pending');
+  }));
   it('pubblica in fila e salta quello senza condizione', () => withPage('', async (win) => {
     win.start([item(1), item(2, { sourceCondition: '' }), item(3)]);
     const s = await finished(win);

@@ -2,6 +2,30 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.3.5
+
+**Categoria eBay direttamente in Duo AI e controllo completo della scheda attivabile.**
+
+- In alto nella stessa finestra del pilota: «Da quali annunci eBay partire», categoria, scansione del primo lotto o di tutta la categoria. La quantità limita sia la preparazione sia le pubblicazioni.
+- Esempio: Libri e riviste, 50 annunci. Il programma legge prima Vinted, poi soltanto la categoria eBay scelta e avvia il pilota sulle chiavi di quel lotto. La coda mista rimane fuori. Può riusare i libri già in coda, ancora da pubblicare, senza riscriverli.
+- «Tutta la categoria» può leggere anche 4.000 articoli e preparare soltanto il numero scelto, con il limite già previsto di 50 al giorno.
+- La categoria di destinazione Vinted è distinta e nominata esplicitamente.
+- Corretto il permesso debugger: Chrome non lo supporta tra optional_permissions. È dichiarato in permissions; Chrome può chiedere di accettarlo al caricamento dell’aggiornamento. L’interruttore rimane spento di default e abilita l’uso solo sulla scheda del pilota.
+- Il segnaposto ISBN 0000000000 viene indicato come tale e non genera l’avviso di cifra di controllo errata.
+
+## 2.3.4
+
+**Moduli Vinted compatibili con INPUT e BUTTON, libri senza ISBN e lotti per categoria eBay.**
+
+- Categoria, condizioni, marca e taglia funzionano anche quando Vinted usa campi INPUT in sola lettura. Le scelte cliccano la riga interattiva radio/checkbox. La lettura considera il valore del campo.
+- Le ricerche aspettano i risultati nuovi e i dettagli della categoria, anche su risposte lente.
+- Per i libri si usa l’ISBN dell’annuncio; se manca si inserisce il segnaposto 0000000000. Il segnaposto non è considerato un ISBN reale. Dopo l’ISBN si ricontrollano i testi per evitare sostituzioni del catalogo Vinted.
+- «Prepara da eBay per categoria»: libri e riviste, abbigliamento, porcellana/ceramica, tutte le categorie o ID eBay personalizzato. Quantità da 1 a 50.
+- Prima si legge tutto il profilo Vinted. Se la lettura è incompleta il lotto non viene preparato. Poi eBay viene letto una pagina alla volta finché si raggiunge la quantità richiesta di annunci nuovi.
+- Esclusi duplicati certi e possibili, titoli identici normalizzati, annunci chiusi e articoli già in coda, saltati o pubblicati. Gli stessi filtri valgono per la selezione manuale. I lotti parziali non dichiarano mancanti gli altri annunci eBay.
+- Il pilota ricontrolla Vinted prima di partire, anche da CronoBridge. Avviato da un lotto, lavora solo le chiavi di quel lotto e si ferma al limite scelto.
+- Nessun nuovo permesso del browser. Conservati gli arresti per accesso mancante, verifiche anti-robot ed esito di pubblicazione incerto.
+
 ## 2.3.3
 
 **Duo AI salta molto meno annunci.**

@@ -45,13 +45,13 @@ export function renderVinted(main, ctx) {
         <div><span class="value">${fmtNum(todo)}</span><span class="label">solo su eBay</span></div>
       </div>
       <div class="row-actions">
-        <button class="btn primary" data-auto ${q?.pending ? '' : 'disabled'}>${ICONS.sparkle}Duo AI · Pilota automatico</button>
+        <button class="btn primary" data-auto>${ICONS.sparkle}Duo AI · Pilota automatico</button>
         <button class="btn" data-publish ${q?.pending ? '' : 'disabled'}>${ICONS.send}Pubblica a mano</button>
-        <button class="btn" data-prepare ${todo ? '' : 'disabled'}>${ICONS.plus}Prepara da eBay</button>
+        <button class="btn" data-prepare>${ICONS.plus}Prepara da eBay per categoria</button>
         <button class="btn ghost" data-queue>${ICONS.list}Vedi la coda</button>
       </div>
       <ol class="steps">
-        <li><b>Prepara</b>: prendo foto e testi dagli annunci che hai solo su eBay.</li>
+        <li><b>Prepara</b>: scelgo categoria eBay e quantità (1–50), controllo prima Vinted e preparo soltanto gli annunci nuovi.</li>
         <li><b>Duo AI · Pilota automatico</b>: compilo e pubblico gli annunci uno dopo l'altro, con le tue impostazioni (categoria per tutti, ISBN di riserva, prezzo, testo in fondo…); quelli a cui manca qualcosa li salto e ti dico perché. Lo trovi anche in CronoBridge.</li>
         <li><b>Pubblica a mano</b>: apro il modulo compilato, controlli, pubblichi e premi <b>Avanti</b>.</li>
       </ol>

@@ -20,6 +20,16 @@ INSTALLAZIONE (una volta sola)
    (quella che contiene il file manifest.json).
 5. Fissa l'icona DuoFind nella barra del browser, cliccala e premi
    "Apri DuoFind".
+6. In Impostazioni > I tuoi profili indica i TUOI collegamenti eBay e
+   Vinted. Accedi ai due siti nello stesso browser quando richiesto.
+7. Apri Duo AI, scegli la categoria eBay e il numero di annunci.
+   Al primo utilizzo scegli "Prova": compila senza pubblicare.
+   Per metterli in vendita scegli poi "Pubblica" e il relativo avvio.
+
+Lo ZIP e completo. Non servono Python, Node.js, Git, server locali o
+cartelle provenienti da altri PC. Chrome/Edge richiedono comunque il
+caricamento dell'estensione e i permessi: lo ZIP non si auto-installa.
+I profili e i dati appartengono al browser del singolo utente.
 
 Se avevi installato CronoBridge come estensione separata, disattivala o
 rimuovila: ora è dentro DuoFind (altrimenti su Vinted vedi due pannelli).
@@ -82,6 +92,61 @@ dell'estensione: non serve più avviare il server.
 
 
 PRIMO AVVIO: COLLEGA I TUOI PROFILI
+
+NOVITA 2.3.5: CATEGORIA EBAY NELLA FINESTRA DI DUO AI
+
+Apri "Duo AI - Pilota automatico". In alto trovi:
+- Origine degli annunci: "Scegli una categoria dal mio eBay".
+- Categoria di partenza su eBay: per esempio "Libri e riviste".
+- Quanto scansionare: il primo lotto oppure tutta la categoria.
+- Quanti annunci: per esempio 50.
+
+Con "Tutta la categoria" puo leggere 4.000 articoli, ma prepara/pubblica
+solo il numero scelto. Gli articoli gia in coda della stessa categoria
+possono essere riusati senza riscriverli. Il pilota lavora solo quel lotto.
+"Categoria Vinted per tutti" sceglie invece dove pubblicare su Vinted.
+
+CONTROLLO COMPLETO DELLA SCHEDA
+L'errore "Only permissions specified in the manifest may be requested"
+dipendeva dal permesso debugger dichiarato come facoltativo, che Chrome
+non supporta. Dalla 2.3.5 e dichiarato tra i permessi dell'estensione.
+Ricarica DuoFind dalla pagina delle estensioni; Chrome puo chiedere di
+accettare il nuovo permesso. Poi l'interruttore si puo attivare.
+L'uso resta spento per impostazione iniziale e riguarda solo la scheda
+Vinted aperta dal pilota.
+
+LOTTO SEPARATO (DISPONIBILE DALLA 2.3.4)
+
+In "Pubblica su Vinted", premi "Prepara da eBay per categoria".
+Scegli per esempio "Libri e riviste" e 50 annunci. DuoFind legge prima
+tutto il profilo Vinted, poi le pagine eBay della categoria scelta.
+Gli annunci gia presenti o dubbi e quelli gia in coda/pubblicati sono
+esclusi. Il limite conta gli articoli nuovi, non quelli gia su Vinted.
+Se Vinted non restituisce tutto il guardaroba, il lotto si ferma.
+
+Con 600 articoli Vinted sono necessarie almeno 30 pagine: la lettura puo
+richiedere qualche minuto. Lascia aperta la finestra durante il controllo.
+Poi puoi scegliere "Duo AI" e la modalita "Prova" o "Pubblica".
+La prova compila senza mettere in vendita. Il pilota lanciato dal lotto
+lavora solo quel lotto. Il limite massimo resta 50 annunci al giorno.
+
+Per i libri senza ISBN si usa 0000000000; se nell'annuncio c'e un ISBN,
+quello ha la precedenza. Se Vinted rifiuta il segnaposto o richiede altri
+dati, il programma riporta l'errore e lascia l'articolo da completare.
+
+Per continuare un altro giorno, ripeti la preparazione: Vinted viene
+riletto e gli annunci gia lavorati non vengono riproposti.
+Su un altro PC i dati del browser non viaggiano nella sola cartella del
+programma: configura gli stessi profili. La nuova lettura di Vinted
+riconosce gli annunci gia presenti anche se la coda locale e vuota.
+
+CONFIGURAZIONE DEI PROFILI
+
+STATO DEL COLLAUDO 2.3.5
+276 test automatici superati su dati e moduli simulati, compresa la lettura
+di 4.000 articoli e l'esclusione della coda mista. E stata osservata la
+struttura del modulo reale Vinted. La pubblicazione reale su un account
+e l'avvio su ogni configurazione di PC non sono certificati.
 
 DuoFind chiede il link del tuo profilo eBay (es. https://www.ebay.it/usr/
 tuonome oppure il negozio https://www.ebay.it/str/tuonegozio) e del tuo

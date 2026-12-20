@@ -53,6 +53,7 @@ async function fillMissing(l, data, { fields = true, photos = true } = {}) {
   const rec = { id: l.id, platform: l.platform, externalId: l.externalId };
   let filled = false;
   if (fields && !l.title && data.title) { rec.title = data.title; filled = true; }
+  if (fields && !l.isbn && data.isbn) { rec.isbn = data.isbn; filled = true; }
   if (fields && !Number.isInteger(l.price) && Number.isInteger(data.price)) { rec.price = data.price; rec.currency = data.currency || l.currency || 'EUR'; filled = true; }
   if (fields && !l.description && typeof data.description === 'string' && data.description.trim()) { rec.description = data.description.trim().slice(0, 20000); filled = true; }
   const known = l.photos || [];
@@ -119,7 +120,10 @@ export function startStatusCheck({
     // (anche se non ne ha, o se è chiuso), non serve riaprirlo per le foto.
     // Pagina non interpretata: si riprova più avanti, senza bloccare gli altri.
     const at = new Date().toISOString();
-    await repo.patchListings([[l.id, r.state === 'unknown' && !r.data?.images?.length ? { photosTriedAt: at } : { photosCheckedAt: at }]]).catch(() => {});
+    await repo.patchListings([[l.id, {
+      ...(r.state === 'unknown' && !r.data?.images?.length ? { photosTriedAt: at } : { photosCheckedAt: at }),
+      ...(l.platform === 'ebay' && r.state === 'active' && cfg.fillMissing !== false ? { isbnCheckedAt: at } : {}),
+    }]]).catch(() => {});
   }
 
   async function worker(platform) {

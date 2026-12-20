@@ -162,6 +162,7 @@ export function buildRecord(row, mapping, { platform: defaultPlatform = null, so
       price, currency, photos, publishedAt,
       brand: str(val('brand')) || null, size: str(val('size')) || null, color: str(val('color')) || null,
       condition: str(val('condition')) || null, category: str(val('category')) || null, sku: str(val('sku')) || null,
+      isbn: str(val('isbn')) || null,
       quantity: Number.isFinite(quantity) ? quantity : null,
       status: 'active', source, incomplete: !title,
     },

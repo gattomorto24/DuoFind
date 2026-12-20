@@ -1181,7 +1181,7 @@
       }
       await markPrepareStarted(currentSignature);
       await chrome.storage.local.set({ workflowState: "awaiting_human" });
-      await wait(1200);
+      await wait(window.__cronoBridgeAutopilotTiming?.prepareSettle ?? 1200);
       let images = item.imageUrls || [];
       const archiveKeys = item.archiveImageKeys || [];
       let workingItem = { ...item };
@@ -1246,6 +1246,11 @@
         : await setTitleVerified(sentenceCaseOnly(titleValue));
       lastPrice = [priceValue, params.price || workingItem.originalPrice || workingItem.price];
       const priceFixed = await setPriceVerified(...lastPrice);
+      // L'ISBN può riscrivere i testi anche dopo la scelta della categoria.
+      lastListingTexts = {
+        title: findTitleInput()?.value || "",
+        description: findDescriptionInput(["description", "descrizione"])?.value || ""
+      };
       const missingFields = collectCompletionMissing({
         title: titleFixed,
         description: descriptionFixed,
@@ -3342,10 +3347,15 @@
   // role="radio"/"checkbox" dentro la riga, non sulla riga.
 
   const byTestId = id => document.querySelector(`[data-testid="${id}"]`);
-  const isModernVinted = () => byTestId("catalog-select-dropdown-input")?.tagName === "BUTTON";
+  // Vinted serve entrambi i moduli: INPUT readonly e BUTTON.
+  const isModernVinted = () => Boolean(byTestId("catalog-select-dropdown-input"));
   const menuContent = id => { const el = byTestId(`${id}-content`); return el?.getClientRects().length ? el : null; };
-  const menuValue = id => evaNormalize(byTestId(`${id}-input`)?.textContent || "");
-  const rowTitle = row => evaNormalize(row.querySelector('[class*="Cell__title"]')?.textContent || row.innerText.split("\n")[0]);
+  const menuRawValue = id => {
+    const el = byTestId(id + "-input");
+    return cleanText(el && "value" in el && el.tagName !== "BUTTON" ? el.value : el?.textContent || "");
+  };
+  const menuValue = id => evaNormalize(menuRawValue(id));
+  const rowTitle = row => evaNormalize(row.querySelector('[class*="Cell__title"], [data-testid$="--title"]')?.textContent || row.innerText.split("\n")[0]);
   const rowBody = row => evaNormalize(row.querySelector('[class*="Cell__body"]')?.textContent || "");
   const menuRows = content => [...content.querySelectorAll('[role="radio"], [role="checkbox"]')];
 
@@ -3441,15 +3451,21 @@
     const raw = (row, part) => cleanText(row.querySelector(`[class*="Cell__${part}"]`)?.textContent || "");
     const read = () => menuContent(id) ? menuRows(menuContent(id)).map(row => ({ row, title: rowTitle(row), body: rowBody(row), path: [raw(row, "body"), raw(row, "title")].filter(Boolean).join(" > ") })) : [];
     const signature = () => read().map(r => `${r.title}|${r.body}`).join(";");
+    const previousQuery = document.querySelector("#catalog-search-input")?.value || "";
+    const previousSignature = signature();
     searchMenu("#catalog-search-input", text);
     const t = window.__cronoBridgeAutopilotTiming || {};
-    await wait(t.searchMin ?? 250);
-    const until = Date.now() + (t.searchWait || 1600);
+    const started = Date.now();
+    await wait(t.searchMin ?? 700);
+    const until = Date.now() + (t.searchWait || 5000);
     let last = null;
     let since = 0;
     while (Date.now() < until) {
       const now = signature();
-      if (now && now === last && Date.now() - since >= 200) break;
+      // I risultati precedenti possono restare visibili durante la richiesta.
+      const current = previousQuery === text || now !== previousSignature;
+      if (current && now && now === last && Date.now() - since >= 200) break;
+      if (!now && Date.now() - started >= (t.searchEmptyWait ?? 2500)) break;
       if (now !== last) { last = now; since = Date.now(); }
       await wait(80);
     }
@@ -3666,7 +3682,7 @@
     return match ? match[1].toUpperCase().replace(",", ".") : "";
   }
 
-  const sizeMenuId = () => document.querySelector('button[data-testid^="category-size-"][data-testid$="-input"]')?.dataset.testid.replace(/-input$/, "") || "";
+  const sizeMenuId = () => document.querySelector('[data-testid^="category-size-"][data-testid$="-input"]')?.dataset.testid.replace(/-input$/, "") || "";
 
   async function pickSize(size) {
     const id = sizeMenuId();
@@ -3727,9 +3743,19 @@
 
   // Condizione, marca, taglia, colore e pacco. Torna i nomi di quelli che non
   // è riuscito a scegliere: in quel caso l'annuncio non va pubblicato.
+  let lastListingTexts = null;
+  async function restoreListingTexts() {
+    if (!lastListingTexts) return;
+    if (findTitleInput()?.value !== lastListingTexts.title) await setTitleVerified(lastListingTexts.title);
+    if (findDescriptionInput(["description", "descrizione"])?.value !== lastListingTexts.description) await setDescriptionVerified(lastListingTexts.description);
+  }
+
   async function fillAutomaticDetails(item, { condition, parcel, forceCondition = false, categoryText = "", brandFromTitle = true }) {
     const params = getItemParametri(item);
     const failed = [];
+    // I campi dipendenti dalla categoria arrivano con una richiesta separata.
+    const ready = await waitFor(() => byTestId("category-condition-single-list-input"), window.__cronoBridgeAutopilotTiming?.detailWait ?? 8000);
+    if (!ready) return ["dettagli della categoria non caricati"];
     const conditionId = "category-condition-single-list";
     const conditionWrong = forceCondition && menuValue(conditionId) !== evaNormalize(condition);
     if (byTestId(`${conditionId}-input`) && (isEmptyMenu(conditionId) || conditionWrong) && !await pickCondition(condition)) failed.push(`condizione (${condition})`);
@@ -3752,7 +3778,11 @@
       await pickColors(sanitizeColorValues(paramValues(params.color).length ? paramValues(params.color) : suggestCategoryDetails(item).colors));
     }
     const isbn = isbnInput();
-    if (isbn && params.isbn && cleanIsbn(isbn.value) !== cleanIsbn(params.isbn)) writeInputLikeUser(isbn, params.isbn);
+    const bookIsbn = params.isbn || (isbn ? globalThis.CronoBridgeAutopilotCore?.isbnFor(item, { category: categoryText }) || "0000000000" : "");
+    if (isbn && bookIsbn && cleanIsbn(isbn.value) !== cleanIsbn(bookIsbn)) {
+      writeInputLikeUser(isbn, bookIsbn);
+      await wait(window.__cronoBridgeAutopilotTiming?.isbnSettle ?? 1200);
+    }
     if (await selectParcel(parcel) === false) failed.push("dimensione del pacco");
     return failed;
   }
@@ -3769,7 +3799,7 @@
   }
 
   function currentCategory() {
-    return isEmptyMenu("catalog-select-dropdown") ? "" : cleanText(byTestId("catalog-select-dropdown-input").textContent);
+    return isEmptyMenu("catalog-select-dropdown") ? "" : menuRawValue("catalog-select-dropdown");
   }
 
   // Controllo finale: legge il modulo così com'è adesso.
@@ -3782,6 +3812,8 @@
     if (byTestId("category-condition-single-list-input") && isEmptyMenu("category-condition-single-list")) missing.push("condizioni");
     if (byTestId("brand-select-dropdown-input") && isEmptyMenu("brand-select-dropdown")) missing.push("brand");
     if (sizeMenuId() && isEmptyMenu(sizeMenuId())) missing.push("taglia");
+    const isbn = isbnInput();
+    if (isbn && !/^(?:\d{9}[\dXx]|\d{13})$/.test(cleanIsbn(isbn.value))) missing.push("ISBN");
     const parcels = [...document.querySelectorAll('input[type="radio"][data-testid^="package_type_selector_"]')];
     if (parcels.length && !parcels.some(r => r.checked)) missing.push("dimensione del pacco");
     return missing;
@@ -3826,6 +3858,7 @@
       waitPhotos: (expected, previous = 0) => waitForUploadedImages(expected, null, previous),
       currentCategory,
       refreshPrice,
+      restoreTexts: restoreListingTexts,
       parcel: selectParcel,
       pickCategory: pickVintedCategory,
       selectCategory: path => trySelectCategory(path, { force: true, attempts: 2 }),

@@ -1,0 +1,16 @@
+{
+  "version": "2.3.5",
+  "archive": "DuoFind-estensione-2.3.5.zip",
+  "files": 150,
+  "inventoryHashesVerified": 149,
+  "sha256": "721ab754f643cb4ff292572135ee43ad988f97a24ffe7717ca640f868f0a2e02",
+  "cleanExtraction": "PASS",
+  "personalPathsAndProfileData": "ABSENT",
+  "manifestReferences": "PASS (package-extension.ps1)",
+  "debuggerRequired": true,
+  "runtimeDependencies": [
+    "Chrome or Edge 116+"
+  ],
+  "requiresBrowserInstallationAndOwnProfiles": true,
+  "realPublicationVerified": false
+}

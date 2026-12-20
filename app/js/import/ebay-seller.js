@@ -90,11 +90,12 @@ export function sellerFromStoreHtml(html, store = '') {
 }
 
 /** Indirizzo della pagina N degli articoli in vendita del venditore. */
-export function sellerSearchUrl(user, domain = 'ebay.it', page = 1) {
+export function sellerSearchUrl(user, domain = 'ebay.it', page = 1, categoryId = '') {
   if (!USER_RE.test(String(user || ''))) return null;
   const d = EBAY_DOMAINS.includes(domain) ? domain : 'ebay.it';
   const p = Math.max(1, Math.min(SELLER_MAX_PAGES, Math.floor(Number(page)) || 1));
-  return `https://www.${d}/sch/i.html?_ssn=${encodeURIComponent(user)}&_ipg=${SELLER_PAGE_SIZE}&_pgn=${p}&rt=nc`;
+  const category = /^\d{1,10}$/.test(String(categoryId)) ? `&_sacat=${categoryId}` : '';
+  return `https://www.${d}/sch/i.html?_ssn=${encodeURIComponent(user)}&_ipg=${SELLER_PAGE_SIZE}&_pgn=${p}&rt=nc${category}`;
 }
 
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();

@@ -67,6 +67,7 @@ export function queueItemFromListing(l, now = new Date().toISOString()) {
     priceMode: 'original',
     sourceCondition: l.condition || '',
     sourceCategory: l.category || '',
+    isbn: l.isbn || '',
     brand: l.brand || '',
     size: l.size || '',
     color: l.color || '',
@@ -99,7 +100,8 @@ export function packageCandidates(listings, view, inQueue = new Set()) {
 export function needsEnrichment(l) {
   if (l.platform !== 'ebay' || !l.externalId) return false;
   const photos = (l.photos || []).filter((p) => p.url).length;
-  return !l.description || (photos < 2 && !l.photosCheckedAt);
+  const bookWithoutIsbn = /\b(libri?|books?)\b/i.test(l.category || '') && !l.isbn && !l.isbnCheckedAt;
+  return !l.description || (photos < 2 && !l.photosCheckedAt) || bookWithoutIsbn;
 }
 
 /**
@@ -130,13 +132,14 @@ export function mergeQueue(queue = [], items = [], cursor = 0) {
 
 /** Riepilogo della coda per l'interfaccia di DuoFind. */
 export function queueSummary(queue = []) {
-  const s = { total: 0, pending: 0, published: 0, skipped: 0, keys: {} };
+  const s = { total: 0, pending: 0, published: 0, skipped: 0, keys: {}, failedKeys: [] };
   for (const q of Array.isArray(queue) ? queue : []) {
     s.total++;
     if (q.status === 'published') s.published++;
     else if (q.status === 'skipped') s.skipped++;
     else s.pending++;
     if (String(q.key || '').startsWith(KEY_PREFIX)) s.keys[q.key] = q.status || 'pending';
+    if (q.autoError) s.failedKeys.push(q.key);
   }
   return s;
 }

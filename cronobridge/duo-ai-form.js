@@ -50,17 +50,28 @@
       <div class="duoai-modes" role="radiogroup" aria-label="Cosa fare">
         ${Object.entries(MODES).map(([mode, [title, sub]]) => `<label class="duoai-mode"><input type="radio" name="mode" value="${mode}" ${o.mode === mode ? "checked" : ""}><span><b>${title}</b><small>${sub}</small></span></label>`).join("")}
       </div>
+      ${ctx.sourceCategories?.length ? `<section class="duoai-source">
+        <h3>Da quali annunci eBay partire</h3>
+        ${field("Origine degli annunci", select("sourceKind", [["ebay", "Scegli una categoria dal mio eBay"], ["queue", ctx.source?.scoped ? "Lotto appena preparato" : "Coda già preparata"]], ctx.source?.kind || "ebay"))}
+        <div data-source-ebay>
+          ${field("Categoria di partenza su eBay", select("sourceCategory", [...ctx.sourceCategories.map(c => [c.id, c.label]), ["custom", "Altra categoria eBay (ID)"]], ctx.source?.categoryId ?? "267"))}
+          <div data-source-custom hidden>${field("ID categoria eBay", '<input name="sourceCategoryId" inputmode="numeric" maxlength="10" placeholder="ID numerico della categoria eBay">')}</div>
+          ${field("Quanto scansionare su eBay", select("sourceScan", [["batch", "Fermati quando trovi abbastanza annunci da pubblicare"], ["all", "Leggi tutta la categoria, poi prepara il lotto"]], ctx.source?.scanAll ? "all" : "batch"))}
+          <small class="duoai-note">Prima controllo Vinted. Poi prendo soltanto articoli della categoria eBay scelta, compresi quelli già in coda ancora da pubblicare. «Quanti annunci» limita il lotto e le pubblicazioni: per esempio 50 libri. Con «Tutta la categoria» leggo anche 4.000 articoli, ma pubblico fino al limite scelto.</small>
+        </div>
+        <small class="duoai-note" data-source-queue hidden>Uso la coda esistente${ctx.source?.scoped ? ', limitata al lotto appena preparato' : ', che può contenere categorie diverse'}. Per scegliere soltanto i libri seleziona l’origine eBay qui sopra.</small>
+      </section>` : ""}
       <div class="duoai-row">
-        ${field("Quanti annunci", select("limit", core.LIMITS.map(n => [n, String(n)]), o.limit))}
+        ${field("Quanti annunci", select("limit", [...new Set([...core.LIMITS, o.limit])].sort((a, b) => a - b).map(n => [n, String(n)]), o.limit))}
         ${field("Pausa fra uno e l'altro", select("pauseSec", core.PAUSES.map(n => [n, n < 120 ? `${n} secondi` : `${n / 60} minuti`]), o.pauseSec))}
       </div>
-      ${group("category", "Categoria e libri", `
-        ${field("Categoria per tutti", `<input name="category" list="${listId}" value="${esc(o.category)}" placeholder="Automatica: per ogni annuncio la sua" autocomplete="off"><datalist id="${listId}">${categories.map(c => `<option value="${esc(c)}"></option>`).join("")}</datalist>`,
-          `Scrivi per cercare (per esempio «Narrativa»). Se la imposti, Duo AI la mette a tutti e non ne indovina altre.${crono.category ? ` Se la lasci vuota vale la categoria universale di CronoBridge: <b>${esc(crono.category)}</b>.` : ""}`)}
+      ${group("category", "Categoria di destinazione Vinted e ISBN", `
+        ${field("Categoria Vinted per tutti", `<input name="category" list="${listId}" value="${esc(o.category)}" placeholder="Automatica: per ogni annuncio la sua" autocomplete="off"><datalist id="${listId}">${categories.map(c => `<option value="${esc(c)}"></option>`).join("")}</datalist>`,
+          `Questa è la categoria di destinazione su Vinted; non filtra gli annunci di partenza su eBay. Scrivi per cercare (per esempio «Narrativa»). Se la imposti, Duo AI la mette a tutti.${crono.category ? ` Se la lasci vuota vale la categoria universale di CronoBridge: <b>${esc(crono.category)}</b>.` : ""}`)}
         ${toggle("categoryAuto", o.categoryAuto, "Se la categoria non è sicura, Duo AI la cerca nel catalogo di Vinted", "Con le parole del titolo e i consigli di Vinted. Se lo spegni, quegli annunci si saltano.")}
         ${toggle("legacy", o.legacy, "Funzionamento legacy", "La categoria come prima della 2.3: regole di CronoBridge e consigli di Vinted, senza il vocabolario di Duo AI. Accendilo se le categorie non entrano.")}
         ${field("ISBN di riserva", `<input name="isbn" value="${esc(o.isbn)}" inputmode="numeric" placeholder="${crono.isbn ? `Quello di CronoBridge: ${esc(crono.isbn)}` : "Per esempio 9788804668237"}" autocomplete="off">`,
-          "Per i libri senza ISBN. Prima Duo AI cerca quello scritto nel titolo o nella descrizione. <b>Attenzione:</b> Vinted mette da solo autore e titolo del libro in base all'ISBN, e non si possono cambiare: con quello di riserva, questi annunci mostreranno autore e titolo del libro di quell'ISBN. <span data-isbn-note></span>")}
+          "Prima uso l’ISBN dell’annuncio eBay, comprese le specifiche. Se manca uso 0000000000 (dieci zeri). I testi vengono ricontrollati dopo l’inserimento. <span data-isbn-note></span>")}
       `, true)}
       ${skipGroup(o)}
       ${group("condition", "Condizione e marca", `
@@ -89,7 +100,7 @@
         </div>
       `)}
       ${group("control", "Controllo della scheda", `
-        ${toggle("fullControl", o.fullControl, "Controllo completo della scheda di Vinted", "Con il tuo consenso Duo AI clicca sui menu di Vinted come un clic vero del mouse e tiene la scheda attiva anche se usi un'altra finestra: si salta molto meno. Chrome ti chiede il permesso una volta sola. Mentre lavora, in cima alla scheda compare l'avviso «DuoFind ha avviato il debug di questo browser»: è normale; se premi «Annulla» Duo AI continua nel modo di prima. Non risolve e non aggira mai le verifiche anti-robot.")}
+        ${toggle("fullControl", o.fullControl, "Controllo completo della scheda di Vinted", "Duo AI usa clic reali soltanto nella scheda Vinted aperta dal pilota. Il permesso è dichiarato nell’estensione: Chrome può chiedere di accettarlo al caricamento dell’aggiornamento. L’interruttore decide se usarlo. Durante il giro compare l’avviso di debug di Chrome; se lo annulli il pilota continua con i clic normali.")}
         <small class="duoai-note" data-control-note></small>
         ${field("Tentativi per annuncio", select("attempts", core.ATTEMPTS.map(n => [n, n === 1 ? "1 (salta subito)" : `${n}, poi salta`]), o.attempts), "Se un annuncio non si compila (menu che non si apre, pagina lenta), Duo AI riapre il modulo e lo rifà da capo. I dati che mancano nell'annuncio (per esempio la taglia) non si riprovano.")}
       `, true)}
@@ -102,33 +113,50 @@
     const update = () => {
       const now = read(root);
       summaries(root, now, crono);
+      const source = readSource(root, ctx);
+      const fromEbay = source?.kind === "ebay";
+      if (root.querySelector("[data-source-ebay]")) root.querySelector("[data-source-ebay]").hidden = !fromEbay;
+      if (root.querySelector("[data-source-queue]")) root.querySelector("[data-source-queue]").hidden = fromEbay;
+      if (root.querySelector("[data-source-custom]")) root.querySelector("[data-source-custom]").hidden = root.querySelector('[name="sourceCategory"]')?.value !== "custom";
       ctx.onChange?.(now);
     };
     root.addEventListener("change", update);
-    // Il consenso: si chiede a Chrome appena accendi l'interruttore (serve il clic).
+    // Debugger non è un permesso facoltativo: qui verifichiamo il manifest caricato.
     root.addEventListener("change", event => {
       if (event.target.name !== "fullControl") return;
       const box = event.target;
       const note = root.querySelector("[data-control-note]");
       if (!box.checked) { if (note) note.textContent = ""; return; }
       const perms = globalThis.chrome?.permissions;
-      if (!perms?.request) { if (note) note.textContent = "Qui non posso chiedere il permesso: accendilo dalla pagina di DuoFind o di CronoBridge."; box.checked = false; update(); return; }
-      perms.request({ permissions: ["debugger"] }).then(granted => {
-        if (note) note.textContent = granted ? "✓ Permesso dato: vale dal prossimo giro." : "Permesso non dato: Duo AI lavora nel modo di prima.";
+      if (!perms?.contains) { if (note) note.textContent = "Apri DuoFind dalla sua icona nel browser per usare il controllo completo."; box.checked = false; update(); return; }
+      perms.contains({ permissions: ["debugger"] }).then(granted => {
+        if (note) note.textContent = granted ? "✓ Controllo completo attivo dal prossimo giro." : "Il browser non ha ancora caricato il permesso. Ricarica DuoFind dalla pagina delle estensioni e accetta l’eventuale richiesta di Chrome.";
         if (!granted) { box.checked = false; update(); }
-      }).catch(error => {
-        if (note) note.textContent = `Chrome non ha chiesto il permesso: ${error?.message || error}`;
+      }).catch(() => {
+        if (note) note.textContent = "Non riesco a verificare il permesso: ricarica DuoFind dalla pagina delle estensioni.";
         box.checked = false; update();
       });
     });
-    // Acceso ma permesso tolto (da chrome://extensions): lo si dice.
+    // Una scheda rimasta sulla vecchia versione deve ricaricare l'estensione.
     globalThis.chrome?.permissions?.contains?.({ permissions: ["debugger"] }).then(has => {
       const note = root.querySelector("[data-control-note]");
-      if (note && o.fullControl && !has) note.textContent = "⚠ Il permesso non c'è più: spegni e riaccendi l'interruttore per darlo di nuovo.";
+      if (note && o.fullControl && !has) note.textContent = "Ricarica DuoFind nella pagina delle estensioni per caricare il permesso del controllo completo.";
     }).catch(() => {});
     root.addEventListener("input", event => { if (event.target.matches("input[type=number], input[name=isbn]")) summaries(root, read(root), crono); });
     summaries(root, o, crono);
-    return { read: () => read(root) };
+    const source = readSource(root, ctx);
+    if (source && source.kind !== "ebay") { root.querySelector("[data-source-ebay]").hidden = true; root.querySelector("[data-source-queue]").hidden = false; }
+    return { read: () => read(root), readSource: () => readSource(root, ctx) };
+  }
+
+  function readSource(root, ctx) {
+    const kind = root.querySelector('[name="sourceKind"]')?.value;
+    if (!kind) return null;
+    const selected = root.querySelector('[name="sourceCategory"]')?.value;
+    const category = selected === "custom"
+      ? { id: root.querySelector('[name="sourceCategoryId"]').value.trim(), label: "Categoria eBay scelta" }
+      : ctx.sourceCategories.find(c => c.id === selected);
+    return { kind, category, custom: selected === "custom", scanAll: root.querySelector('[name="sourceScan"]')?.value === "all" };
   }
 
   /** Le impostazioni scritte nel modulo, nei limiti ammessi. */
@@ -161,7 +189,8 @@
     const isbnNote = root.querySelector("[data-isbn-note]");
     const typed = root.querySelector('[name="isbn"]')?.value || "";
     if (isbnNote) {
-      isbnNote.textContent = !typed.trim() ? "" : !core.isbnShape(typed) ? "⚠ Servono 10 o 13 cifre: così non lo uso."
+      isbnNote.textContent = !typed.trim() ? "" : /^0{10}(?:0{3})?$/.test(core.cleanIsbn(typed)) ? "Segnaposto per un libro senza ISBN; non è un ISBN reale."
+        : !core.isbnShape(typed) ? "⚠ Servono 10 o 13 cifre: così non lo uso."
         : core.validIsbn(typed) ? "✓ ISBN valido." : "⚠ La cifra di controllo non torna: controlla di averlo copiato bene.";
     }
   }

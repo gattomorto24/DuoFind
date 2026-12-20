@@ -121,6 +121,7 @@
   // ------------------------------------------------------------ ISBN
 
   const cleanIsbn = (value = "") => String(value || "").toUpperCase().replace(/[^0-9X]/g, "");
+  const NO_ISBN = "0000000000";
 
   // Dieci o tredici cifre (l'ultima dell'ISBN-10 può essere X).
   const isbnShape = (value = "") => /^(\d{9}[\dX]|\d{13})$/.test(cleanIsbn(value));
@@ -128,6 +129,7 @@
   /** ISBN-10 o ISBN-13 con la cifra di controllo giusta. */
   function validIsbn(value = "") {
     const s = cleanIsbn(value);
+    if (/^0+$/.test(s)) return false; // segnaposto, non identificativo reale
     if (/^\d{9}[\dX]$/.test(s)) {
       const sum = [...s].reduce((acc, c, i) => acc + (c === "X" ? 10 : Number(c)) * (10 - i), 0);
       return sum % 11 === 0;
@@ -154,8 +156,13 @@
    * quello di riserva (di Duo AI, poi quello di CronoBridge).
    */
   function isbnFor(item = {}, options = {}, fallback = "") {
-    const own = [item.parametri?.isbn, item.isbn].find(isbnShape);
-    return cleanIsbn(own || isbnFromText(item) || [options.isbn, fallback].find(isbnShape) || "");
+    const values = [item.parametri?.isbn, item.isbn, isbnFromText(item), options.isbn, fallback];
+    const real = values.find(value => isbnShape(value) && !/^0+$/.test(cleanIsbn(value)));
+    if (real) return cleanIsbn(real);
+    const marker = values.some(value => /^0{10}(?:0{3})?$/.test(cleanIsbn(value)));
+    const bookPath = [options.category, item.parametri?.categoryPath, item.parametri?.categoryFinal, item.categoryPath]
+      .some(value => /\b(libri|books)\b/.test(normalize(splitPath(value).join(" "))));
+    return marker || bookPath || bookCategory(item, options) ? NO_ISBN : "";
   }
 
   // ------------------------------------------------------------ Prezzo
@@ -371,7 +378,8 @@
   /** Il prossimo da fare: in coda, mai fallito, non escluso, non già provato. */
   function nextIndex(queue = [], state = {}) {
     const skip = new Set([...(state.exclude || []), ...(state.seen || [])]);
-    return queue.findIndex(q => q.status === "pending" && !q.autoError && !skip.has(q.key));
+    const only = Array.isArray(state.onlyKeys) ? new Set(state.onlyKeys) : null;
+    return queue.findIndex(q => q.status === "pending" && !q.autoError && !skip.has(q.key) && (!only || only.has(q.key)));
   }
 
   const isNewListingPath = path => /^\/items\/new\/?$/i.test(path);
@@ -396,7 +404,7 @@
     STATE_KEY, DAY_KEY, OPTIONS_KEY, DAILY_CAP, DAILY_CAPS, MODES, PARCELS, CONDITIONS, LIMITS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
-    cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, parsePrice, priceFor, photoCount, splitPath,
+    cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
     nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol, dayOf, usedToday
   };
 })();

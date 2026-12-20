@@ -26,9 +26,21 @@ L'organizzazione si ispira agli strumenti di crosslisting e ad alcune regole di 
 
 ## Installazione
 
+Lo ZIP della release è completo: non servono Python, Node.js, Git o file provenienti da altri computer.
+Si usa con Chrome o Edge aggiornati. Non è un programma da eseguire facendo doppio clic sullo ZIP: va estratto e caricato come estensione una volta per ogni browser.
+
 1. Scarica `DuoFind-estensione-<versione>.zip` dall'ultima [release](../../releases/latest).
 2. Estrailo in una cartella che non sposterai più, per esempio `Documenti\DuoFind-estensione`.
 3. Apri `chrome://extensions` (o `edge://extensions`), attiva **Modalità sviluppatore** e premi **Carica estensione non pacchettizzata**, scegliendo la cartella estratta.
+
+4. Apri DuoFind dalla sua icona e configura **Impostazioni › I tuoi profili** con i tuoi collegamenti eBay e Vinted. Accedi ai due siti nello stesso browser quando richiesto.
+5. In **Duo AI** scegli **Origine degli annunci › Scegli una categoria dal mio eBay**, la categoria (per esempio Libri e riviste) e la quantità. Per il primo controllo usa **Prova**, che compila senza pubblicare; **Pubblica** avvia invece la messa in vendita.
+
+Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli; la quantità scelta limita comunque preparazione e pubblicazioni (massimo 50 al giorno). Il pilota lavora solo le chiavi del lotto e controlla prima il profilo Vinted.
+
+Il permesso **debugger** è dichiarato perché Chrome non lo supporta come facoltativo. Il controllo completo resta spento per impostazione iniziale e si usa soltanto nella scheda del pilota, quando viene attivato dall’utente.
+
+**Stato del collaudo 2.3.5:** 276 test automatici superati, su dati e moduli simulati, compresa la lettura di 4.000 articoli. È stata osservata la struttura del modulo reale Vinted; la pubblicazione reale su un account e l’avvio su ogni configurazione di PC non sono certificati. Dettagli in [Verification/2.3.5.md](Verification/2.3.5.md).
 
 Le istruzioni complete sono in `LEGGIMI.txt`, dentro lo zip (sorgente: [`tools/LEGGIMI-estensione.txt`](tools/LEGGIMI-estensione.txt)).
 

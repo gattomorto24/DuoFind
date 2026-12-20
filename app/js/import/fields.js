@@ -21,6 +21,7 @@ export const FIELDS = [
   { key: 'category', label: 'Categoria', aliases: ['category', 'categoria', 'ebay category 1 name', 'nome categoria 1 di ebay', 'categoria ebay', 'catalogo', 'category name'] },
   { key: 'sku', label: 'Codice interno (SKU)', aliases: ['custom label (sku)', 'custom label', 'sku', 'etichetta personalizzata (sku)', 'etichetta personalizzata', 'codice', 'codice articolo'] },
   { key: 'quantity', label: 'Quantità', aliases: ['available quantity', 'quantita disponibile', 'quantity', 'quantita', 'qty'] },
+  { key: 'isbn', label: 'ISBN del libro', aliases: ['isbn', 'isbn-10', 'isbn-13', 'isbn 10', 'isbn 13', 'c:isbn', 'codice isbn'] },
 ];
 
 export const FIELD_KEYS = FIELDS.map((f) => f.key);

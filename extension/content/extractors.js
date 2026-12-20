@@ -101,6 +101,7 @@
       condition: ldCondition(offer.itemCondition) || text(doc.querySelector('.x-item-condition-text .ux-textspans')) || pick(spec, ['condizione', 'condition']),
       category: [...doc.querySelectorAll('.seo-breadcrumb-text, nav.breadcrumbs li')].map(text).filter(Boolean).slice(-1)[0] || '',
       sku: pick(spec, ['mpn', 'codice prodotto', 'style code', 'codice modello']),
+      isbn: pick(spec, ['isbn', 'isbn-10', 'isbn-13', 'isbn 10', 'isbn 13']) || ld.isbn || (/^97[89]\d{10}$/.test(String(ld.gtin13 || '')) ? ld.gtin13 : ''),
       images,
     };
   }

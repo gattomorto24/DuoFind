@@ -4,9 +4,12 @@
 // Vinted (cronobridge/autopilot.js).
 
 import { esc, ICONS, toast, guard, openModal, modalHead, closeModal, fmtNum } from '../lib/dom.js';
-import { state } from '../services/state.js';
+import { state, loadState } from '../services/state.js';
 import { request } from '../services/extension-client.js';
 import { isClosed, KEY_PREFIX } from '../services/vinted-package.js';
+import { SOURCE_CATEGORIES, prepareVintedBatch } from '../services/vinted-batch.js';
+import { statusCheckRunning } from '../services/status-check.js';
+import { updateRunning } from '../services/auto-update.js';
 import '../../../cronobridge/vinted-catalog.js';
 import '../../../cronobridge/vocabolario/moda.js';
 import '../../../cronobridge/vocabolario/casa.js';
@@ -60,18 +63,26 @@ export async function openAutopilot(ctx) {
   const legacy = legacyOptions();
   // Chi aveva già scelto qui modalità, pacco e condizione li ritrova.
   if (legacy && !saved.stored) saved.options = legacy;
+  let starting = false;
+  const ctl = { stopped: false };
+  let check = null;
   const m = openModal(`${modalHead(`${ICONS.sparkle} Duo AI · Pilota automatico`)}
     <div class="modal-body pkg">
-      <p class="pkg-lead">Apro Vinted e lavoro la coda, un annuncio dopo l'altro: compilo, controllo e (se vuoi) pubblico. Le stesse impostazioni le trovi in CronoBridge.</p>
+      <p class="pkg-lead">Scegli da quale categoria del tuo eBay prendere gli articoli e quanti prepararne. Controllo prima Vinted, poi compilo e (se scegli Pubblica) pubblico soltanto quel lotto.</p>
       <div id="duoai-form"></div>
+      <p class="tiny" id="ap-progress" role="status" aria-live="polite"></p>
       <p class="tiny muted">Salto gli annunci senza foto, descrizione, prezzo o condizione, e gli alcolici (su Vinted non hanno una categoria). Mi fermo davanti a una verifica anti-robot, se non sei collegato o se non capisco se un annuncio è stato pubblicato.</p>
       <p class="tiny"><b>Attenzione:</b> le regole di Vinted non permettono di pubblicare con strumenti automatici. Vinted può limitare o chiudere l'account: il rischio è tuo. La «Prova» non pubblica nulla.</p>
     </div>
-    <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="ap-go">${ICONS.send}<span data-ap-label>Avvia</span></button></div>`, { wide: true });
+    <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="ap-go">${ICONS.send}<span data-ap-label>Avvia</span></button></div>`, {
+      wide: true, onClose: () => { ctl.stopped = true; check?.stop(); if (starting) request('cbAutoStop', {}).catch(() => {}); }
+    });
   const categories = saved.catalog?.length ? saved.catalog : (globalThis.evaRuleCategoryPaths?.() || []);
   let timer = 0;
   const form = globalThis.DuoAiForm.render(m.querySelector('#duoai-form'), {
-    options: saved.options, crono: saved.crono, categories,
+    options: ctx?.limit ? { ...saved.options, limit: Math.min(50, ctx.limit) } : saved.options, crono: saved.crono, categories,
+    sourceCategories: SOURCE_CATEGORIES,
+    source: { kind: ctx?.keys ? 'queue' : 'ebay', scoped: !!ctx?.keys },
     // Si salvano subito: valgono anche per CronoBridge.
     onChange: (options) => {
       clearTimeout(timer); timer = setTimeout(() => request('cbAutoOptions', { options }).catch(() => {}), 400);
@@ -84,20 +95,51 @@ export async function openAutopilot(ctx) {
   label.textContent = globalThis.DuoAiForm.startLabel(form.read().mode);
   go.addEventListener('click', () => {
     go.disabled = true;
+    starting = true;
+    label.textContent = 'Controllo il profilo Vinted…';
     const options = form.read();
     localStorage.removeItem(OPTIONS_KEY);
     guard(async () => {
-      const queue = await request('cbQueue', {}, 8000);
-      const exclude = excludedKeys(queue.keys, state.byId, state.view);
-      await request('cbAutoStart', { options, exclude }, 20000);
-      closeModal();
-      toast(`Duo AI è partito${exclude.length ? `: ${fmtNum(exclude.length)} già su Vinted o non più in vendita li lascio stare` : ''}`, 'ok', 6000);
-      await ctx?.refresh?.();
-    }).finally(() => { go.disabled = false; });
+      try {
+        if (!m.isConnected) return;
+        let onlyKeys = ctx?.keys || null;
+        const source = form.readSource();
+        const progress = (p) => { if (m.isConnected) m.querySelector('#ap-progress').textContent = p.phase; };
+        if (source.kind === 'ebay') {
+          if (source.custom && !/^\d{1,10}$/.test(source.category.id)) throw new Error('Inserisci l’ID numerico della categoria eBay.');
+          if (statusCheckRunning() || updateRunning()) throw new Error('Una lettura degli annunci è già in corso: attendi che finisca.');
+          const prepare = () => prepareVintedBatch({
+            settings: state.settings, category: source.category, scanAll: source.scanAll, limit: options.limit, ctl,
+            onProgress: progress, setCheck: (c) => { check = c; },
+          });
+          const batch = navigator.locks?.request
+            ? await navigator.locks.request('duofind-status-check', { ifAvailable: true }, async (lock) => {
+              if (!lock) throw new Error('Una lettura degli annunci è già in corso in un’altra scheda.');
+              return prepare();
+            }) : await prepare();
+          onlyKeys = batch.keys;
+          progress({ phase: `Lotto: ${onlyKeys.length} annunci della categoria eBay «${source.category.label}».${batch.reused ? ` ${batch.reused} già in coda, ancora da pubblicare.` : ''}` });
+          await loadState();
+        }
+        if (ctl.stopped || !m.isConnected) return;
+        progress({ phase: 'Ricontrollo il profilo Vinted prima di avviare il lotto…' });
+        const currentQueue = await request('cbQueue', {}, 8000);
+        const exclude = excludedKeys(currentQueue.keys, state.byId, state.view);
+        await request('cbAutoStart', { options, exclude, onlyKeys }, 1800000);
+        starting = false;
+        closeModal();
+        toast(`Duo AI è partito${exclude.length ? `: ${fmtNum(exclude.length)} già su Vinted o non più in vendita li lascio stare` : ''}`, 'ok', 6000);
+        await ctx?.refresh?.();
+        } catch (error) {
+        if (m.isConnected) m.querySelector('#ap-progress').textContent = error.message || 'Avvio non riuscito';
+        throw error;
+      }
+    }).finally(() => { starting = false; go.disabled = false; label.textContent = globalThis.DuoAiForm.startLabel(form.read().mode); });
   });
 }
 
 function statusHtml(s) {
+  if (s.preparing) return `<section class="panel ap-status"><p><b>Controllo Vinted prima di partire</b>: ${esc(s.reason)}</p><button class="btn sm" data-ap="stop">Ferma</button></section>`;
   const failed = s.failed || [];
   if (!s.runId && !failed.length) return '';
   const head = s.running

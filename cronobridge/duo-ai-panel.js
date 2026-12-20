@@ -70,6 +70,7 @@
   async function start() {
     const button = el("#duoAiStart");
     button.disabled = true;
+    button.textContent = "Controllo il profilo Vinted…";
     try {
       const options = form.read();
       await send("cbAutoOptions", { options });
@@ -132,6 +133,7 @@
   }
 
   function statusHtml(s) {
+    if (s.preparing) return `<p><strong>Controllo Vinted prima di partire</strong>: ${esc(s.reason)}</p><button class="secondary" type="button" data-duoai="stop">Ferma Duo AI</button>`;
     const failed = s.failed || [];
     if (!s.runId && !failed.length) return "";
     const head = s.running

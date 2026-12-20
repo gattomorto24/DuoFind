@@ -31,6 +31,7 @@ export const assert = {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export async function run(root, { filter = '' } = {}) {
+  const testFilter = new URLSearchParams(location.search).get('test') || '';
   const results = { passed: 0, failed: 0, total: 0, failures: [], suites: [], ms: 0 };
   const t0 = performance.now();
   root.innerHTML = '';
@@ -46,6 +47,7 @@ export async function run(root, { filter = '' } = {}) {
     const sr = { name: s.name, passed: 0, failed: 0 };
     try { await s.fn(it); } catch (e) { tests.push({ name: '(preparazione)', fn: () => { throw e; } }); }
     for (const t of tests) {
+      if (testFilter && !t.name.toLowerCase().includes(testFilter.toLowerCase())) continue;
       const ts = performance.now();
       const li = document.createElement('li');
       try {

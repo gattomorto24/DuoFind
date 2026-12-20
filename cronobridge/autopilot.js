@@ -192,20 +192,22 @@
     // si compilano, si controlla il modulo e, se manca qualcosa, si ripassa.
     let missing = [];
     for (let pass = 0; pass < 3; pass++) {
+      let detailMissing = [];
       await wait(timing.settle);
       // Profumi (categoria scelta da noi o proposta da Vinted): sempre nuovi.
       const perfume = state.perfumeNew !== false && (core.isPerfume(form.currentCategory()) || core.isPerfume((category || []).join(" ")));
       if (perfume) condition = core.PERFUME_CONDITION;
       const categoryText = (category || []).join(" > ") || chosenCategory || form.currentCategory();
       if (form.currentCategory()) {
-        await form.details(prepared, {
+        detailMissing = await form.details(prepared, {
           condition, parcel: state.parcel, categoryText,
           forceCondition: perfume || Boolean(state.forceCondition),
           brandFromTitle: state.brandFromTitle !== false
         });
       }
       if (hasPhotos && !form.photoCount()) await form.waitPhotos(sent);
-      missing = form.verify();
+      await form.restoreTexts?.();
+      missing = [...form.verify(), ...(detailMissing || [])];
       if (item.description && !report.descriptionFixed) missing.push("descrizione");
       if (!missing.length) {
         await form.parcel?.(state.parcel);
@@ -320,6 +322,7 @@
       return block(state, item, "Il boost a pagamento resta selezionato: non pubblico");
     }
     const before = new Set(errorTexts());
+    await window.CronoBridgeForm?.restoreTexts?.();
     await writeState({ phase: "submitting", key: item.key });
     button.click();
     let priceRetried = false;

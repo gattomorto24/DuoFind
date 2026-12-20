@@ -11,8 +11,9 @@ const read = async () => (await chrome.storage.local.get(core.STATE_KEY))[core.S
 const write = (value) => chrome.storage.local.set({ [core.STATE_KEY]: value });
 
 // ------------------------------------------------------------ Controllo completo
-// Col permesso facoltativo «debugger» (dato da te con l'interruttore in Duo
-// AI) il service worker si collega alla sola scheda del pilota e:
+// Il permesso «debugger» deve essere dichiarato tra quelli richiesti:
+// Chrome non lo supporta tra i facoltativi. L'interruttore in Duo AI
+// decide se usarlo, soltanto nella scheda del pilota:
 //  - fa i clic veri del mouse che la pagina gli chiede (CB_AUTO_CLICK);
 //  - le dice che è in primo piano e attiva, così Chrome non la rallenta
 //    quando usi un'altra scheda o finestra.
@@ -105,7 +106,7 @@ export async function state() {
  * @param {object} options vedi autopilot-core.js
  * @param {string[]} [exclude] chiavi da non pubblicare (già su Vinted, vendute…)
  */
-export async function start(options, exclude = []) {
+export async function start(options, exclude = [], onlyKeys = null, ctl = {}) {
   if ((await state()).running) throw new Error('Il pilota automatico è già al lavoro');
   const saved = await chrome.storage.local.get(['queue', MOVED_KEY]);
   if (saved[MOVED_KEY]) throw new Error('DuoFind è stato spostato: usa la copia nuova');
@@ -114,13 +115,16 @@ export async function start(options, exclude = []) {
     running: true,
     runId: crypto.randomUUID(),
     tabId: null,
-    exclude: Array.isArray(exclude) ? exclude.filter((k) => typeof k === 'string').slice(0, 2000) : [],
+    exclude: Array.isArray(exclude) ? exclude.filter((k) => typeof k === 'string') : [],
+    onlyKeys: Array.isArray(onlyKeys) ? [...new Set(onlyKeys.filter((k) => typeof k === 'string'))] : null,
     seen: [], blocked: [], done: 0, failures: 0, phase: 'idle', key: '', reason: '', nextAt: 0, fresh: true,
     startedAt: new Date().toISOString(),
   };
   if (core.nextIndex(saved.queue || [], run) < 0) throw new Error('Non c\'è nessun annuncio in coda che il pilota possa fare');
+  if (ctl.stopped) throw new Error('Avvio interrotto.');
   await write(run);
   await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'idle', [core.OPTIONS_KEY]: core.normalizeOptions(options) });
+  if (ctl.stopped) { await stop(); throw new Error('Avvio interrotto.'); }
   const tab = await chrome.tabs.create({ url: NEW_LISTING_URL });
   // Controllo completo: solo se l'hai acceso e hai dato il permesso.
   const trusted = run.fullControl ? await takeControl(tab.id) : false;

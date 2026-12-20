@@ -12,7 +12,7 @@ describe('Note di rilascio', (it) => {
     assert.equal(list.at(-1).version, '2.0.0');
     assert.ok(list.some((r) => r.version === '2.0.3'), 'anche la 2.0.3');
     assert.equal(RELEASE_NOTES.find((r) => r.version === '2.3.1').publishedAt, '2026-12-16T17:34:57Z');
-    assert.ok(list.filter((r) => r.version !== manifest.version).every((r) => r.publishedAt), 'le versioni già pubblicate hanno la data');
+    assert.ok(list.every((r) => r.publishedAt === null || Number.isFinite(Date.parse(r.publishedAt))), 'data valida oppure null per una versione locale non pubblicata');
     assert.ok(list.every((r) => r.notes.length > 20));
   });
   it('GitHub aggiunge date e versioni nuove, ma non le vecchie', () => {

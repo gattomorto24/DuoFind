@@ -19,6 +19,7 @@
     // scelta singola. Nessuna rete e nessun dato vero. Il test decide cosa
     // succede al «Carica» con ?esito=ok|errore|silenzio e ?captcha=1.
     const query = new URLSearchParams(location.search);
+    const inputLayout = query.get('layout') === 'input';
     window.mock = { clicks: 0, published: [], outcome: query.get('esito') || 'ok', store: {} };
     window.__path = query.get('via') || '/items/new';
 
@@ -42,10 +43,12 @@
     // Un menu come quelli di Vinted.
     function menu(id, label, rows, { onPick, search, multi } = {}) {
       const box = document.createElement('div');
-      box.innerHTML = `<button type="button" data-testid="${id}-input">${label}</button>`;
+      box.innerHTML = inputLayout
+        ? `<input readonly data-testid="${id}-input" placeholder="${label}">`
+        : `<button type="button" data-testid="${id}-input">${label}</button>`;
       const button = box.firstChild;
       const close = () => box.querySelector(`[data-testid="${id}-content"]`)?.remove();
-      button.addEventListener('mousedown', () => {
+      button.addEventListener(inputLayout ? 'click' : 'mousedown', () => {
         if (box.querySelector(`[data-testid="${id}-content"]`)) { close(); return; }
         const content = document.createElement('div');
         content.dataset.testid = `${id}-content`;
@@ -53,13 +56,22 @@
         content.innerHTML = `${search ? `<input id="${search}">` : ''}<ul></ul>`;
         box.append(content);
         draw('');
-        content.querySelector('input')?.addEventListener('input', (e) => setTimeout(() => draw(e.target.value), 150));
+        content.querySelector('input')?.addEventListener('input', (e) => {
+          const value = e.target.value;
+          setTimeout(() => draw(value), Number(query.get('searchDelay')) || 150);
+        });
         content.addEventListener('click', (e) => {
           const row = e.target.closest('[role="radio"], [role="checkbox"]');
           if (!row) return;
-          if (multi) { row.setAttribute('aria-checked', 'true'); button.textContent = row.textContent.trim(); return; }
+          if (multi) {
+            row.setAttribute('aria-checked', 'true');
+            if (inputLayout) button.value = row.textContent.trim();
+            else button.textContent = row.textContent.trim();
+            return;
+          }
           close();
           onPick ? onPick(row, button) : (button.textContent = row.querySelector('.web_ui__Cell__title').textContent);
+          if (inputLayout) { button.value = button.textContent; button.textContent = ''; }
           window.mock.onPick?.();
         });
       });
@@ -70,7 +82,13 @@
       const d = $('#details');
       d.innerHTML = '';
       // Libri: c'è il campo ISBN (facoltativo).
-      if (book) d.insertAdjacentHTML('beforeend', '<input data-testid="isbn--input" name="isbn">');
+      if (book) {
+        d.insertAdjacentHTML('beforeend', '<input data-testid="isbn--input" name="isbn">');
+        if (query.get('isbnAutofill')) $('[name="isbn"]').addEventListener('change', () => {
+          $('[name="title"]').value = 'Titolo sbagliato da catalogo ISBN';
+          $('[name="description"]').value = 'Descrizione sbagliata da catalogo ISBN';
+        });
+      }
       if (clothes) {
         d.append(menu('brand-select-dropdown', 'Seleziona un brand', (q) => (q === 'Nike' ? cell('Nike') : '')
           + cell('Annuncio senza brand', '', 'role="radio" id="empty-brand"') + (q ? cell(`Utilizza "${q}" come brand`, '', 'role="radio" id="custom-select-brand"') : ''), { search: 'brand-search-input' }));
@@ -102,7 +120,8 @@
           onPick: (row, button) => {
             button.textContent = row.querySelector('.web_ui__Cell__title').textContent;
             window.mock.category = `${row.querySelector('.web_ui__Cell__body').textContent} > ${button.textContent}`;
-            details(/T-shirt/.test(button.textContent), undefined, /Narrativa/.test(button.textContent));
+            const title = button.textContent;
+            setTimeout(() => details(/T-shirt/.test(title), undefined, /Narrativa/.test(title)), Number(query.get('detailDelay')) || 0);
           },
         }));
       // Con ?maxdesc=N la descrizione ha un limite di caratteri, come su Vinted.
@@ -127,7 +146,8 @@
           : /profumo/i.test(e.target.value) ? ['Profumi', 'Donna > Bellezza > Profumi'] : null;
         if (!guess) return;
         setTimeout(() => {
-          $('[data-testid="catalog-select-dropdown-input"]').textContent = guess[0];
+          const field = $('[data-testid="catalog-select-dropdown-input"]');
+          if (inputLayout) field.value = guess[0]; else field.textContent = guess[0];
           window.mock.category = guess[1];
           // Per i profumi Vinted accetta solo articoli nuovi e sigillati.
           details(false, guess[0] === 'Profumi' ? ['Nuovo con cartellino'] : undefined);
@@ -147,7 +167,7 @@
           return;
         }
         $('#errors').innerHTML = '';
-        const value = (id) => $(`[data-testid="${id}-input"]`)?.textContent || '';
+        const value = (id) => { const el = $(`[data-testid="${id}-input"]`); return el?.tagName === 'INPUT' ? el.value : el?.textContent || ''; };
         const record = {
           title: $('[name="title"]').value,
           description: $('[name="description"]').value,
@@ -204,7 +224,13 @@
       },
     };
 
-    window.__cronoBridgeAutopilotTiming = { tick: 50, afterSubmit: 2500, errorGrace: 200, settle: 20, buttonWait: 500, loginGrace: 600, sessionWait: 20000, categoryWait: 1500, uploadWait: 4000, photoTick: 100, photoStable: 5 };
+    window.__cronoBridgeAutopilotTiming = {
+      tick: 50, afterSubmit: 2500, errorGrace: 200, settle: 20, buttonWait: 500, loginGrace: 600,
+      sessionWait: 20000, categoryWait: 1500, uploadWait: 4000, photoTick: 100, photoStable: 5,
+      prepareSettle: 20, detailWait: 3500, isbnSettle: 20,
+      searchMin: 40, searchWait: Math.max(900, (Number(query.get('searchDelay')) || 0) + 600),
+      searchEmptyWait: Math.max(400, (Number(query.get('searchDelay')) || 0) + 400)
+    };
     window.__cronoBridgeAutopilotPath = () => window.__path;
     window.__cronoBridgeAutopilotGo = () => { renderForm(); window.__path = '/items/new'; return 'stay'; };
 

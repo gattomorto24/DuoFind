@@ -78,10 +78,11 @@ describe('Pacchetto Vinted: dati dall\'annuncio eBay', (it) => {
   });
 
   it('quando aprire prima la pagina eBay', () => {
-    assert.ok(!needsEnrichment(E('1')), 'descrizione e 2 foto: pronto');
+    assert.ok(!needsEnrichment(E('1', { isbnCheckedAt: '2026-01-01T00:00:00Z' })), 'descrizione, 2 foto e ISBN verificato: pronto');
+    assert.ok(needsEnrichment(E('1')), 'libro: cerco anche l’ISBN nelle specifiche eBay');
     assert.ok(needsEnrichment(E('1', { description: '' })), 'manca la descrizione');
     assert.ok(needsEnrichment(E('1', { photos: [photo(1)] })), 'una sola foto mai verificata');
-    assert.ok(!needsEnrichment(E('1', { photos: [photo(1)], photosCheckedAt: '2026-01-01T00:00:00Z' })), 'foto già lette dalla pagina');
+    assert.ok(!needsEnrichment(E('1', { photos: [photo(1)], photosCheckedAt: '2026-01-01T00:00:00Z', isbnCheckedAt: '2026-01-01T00:00:00Z' })), 'foto e ISBN già letti dalla pagina');
     assert.ok(!needsEnrichment(V('1', { description: '' })), 'solo eBay');
   });
 });

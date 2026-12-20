@@ -3,12 +3,12 @@
 // a un file ZIP con foto e testi.
 
 import { $, esc, ICONS, toast, guard, openModal, modalHead, closeModal, fmtNum, download, today } from '../lib/dom.js';
-import { state } from '../services/state.js';
-import * as repo from '../db/repo.js';
+import { state, loadState } from '../services/state.js';
 import { request, inExtension, fetchImageViaExtension } from '../services/extension-client.js';
-import { packageCandidates, needsEnrichment, queueItemFromListing, buildPackageZip, PACKAGE_SIZES, KEY_PREFIX } from '../services/vinted-package.js';
-import { startStatusCheck, statusCheckRunning } from '../services/status-check.js';
+import { buildPackageZip, KEY_PREFIX } from '../services/vinted-package.js';
+import { statusCheckRunning } from '../services/status-check.js';
 import { updateRunning } from '../services/auto-update.js';
+import { SOURCE_CATEGORIES, collectVintedBatch, enqueueVintedBatch } from '../services/vinted-batch.js';
 
 import { openAutopilot } from './autopilot-ui.js';
 
@@ -24,8 +24,6 @@ export async function loadVintedQueue() {
 
 /** In coda per Vinted? 'pending' | 'published' | 'skipped' | undefined */
 export const queueStatusOf = (id) => state.vintedQueue?.keys?.[`${KEY_PREFIX}${id}`];
-
-const newestFirst = (a, b) => (b.publishedAt || b.updatedAt || '').localeCompare(a.publishedAt || a.updatedAt || '');
 
 /** Apri il modulo "Vendi" di Vinted con il primo annuncio in coda. */
 export async function publishOnVinted() {
@@ -43,36 +41,64 @@ export async function openQueue() {
 export async function openVintedPackage({ ids = null } = {}) {
   if (!state.extension.available) { toast('Serve l\'estensione DuoFind attiva in questo browser', 'err'); return; }
   await loadVintedQueue();
-  const inQueue = new Set(Object.keys(state.vintedQueue?.keys || {}));
-  const chosen = ids?.length
-    ? ids.map((id) => state.byId.get(id)).filter((l) => l && l.platform === 'ebay' && l.title && !state.view.matchOf.has(l.id))
-    : null;
-  const pool = chosen || packageCandidates(state.listings, state.view, inQueue).sort(newestFirst);
-  if (!pool.length) {
-    toast(chosen ? 'Gli annunci scelti non sono annunci eBay da portare su Vinted' : 'Nessun annuncio da preparare: quelli solo su eBay sono già in coda o non più in vendita', 'err', 7000);
-    return;
-  }
-  const sizes = PACKAGE_SIZES.filter((n) => n < pool.length);
-  const m = openModal(`${modalHead(`${ICONS.send} Prepara per Vinted`)}
-    <div class="modal-body pkg">
-      <p class="pkg-lead">${chosen ? `<b>${fmtNum(pool.length)}</b> annunci scelti` : `<b>${fmtNum(pool.length)}</b> annunci sono su eBay ma non su Vinted`}</p>
-      ${chosen ? '' : `<div class="seg" role="radiogroup" aria-label="Quanti">
-        ${[...sizes, pool.length].map((n, i) => `<label><input type="radio" name="pkg-n" value="${n}" ${i === Math.min(1, sizes.length) ? 'checked' : ''}><span>${n === pool.length ? `Tutti (${fmtNum(n)})` : n}</span></label>`).join('')}
-      </div>`}
-      <label class="check"><input type="checkbox" id="pkg-zip"> Scarica anche un file ZIP con foto e testi</label>
-      <p class="tiny muted">Foto, titolo, descrizione e prezzo arrivano da eBay. Su Vinted CronoBridge compila il modulo: controlli e pubblichi tu.</p>
-      <div id="pkg-progress"></div>
-    </div>
-    <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="pkg-go">${ICONS.send}Prepara</button></div>`);
+  const chosen = ids?.length ? ids : null;
   const ctl = { stopped: false };
   let check = null;
-  m.querySelector('[data-close]').addEventListener('click', () => { ctl.stopped = true; check?.stop(); });
+  const m = openModal(`${modalHead(`${ICONS.send} Prepara per Vinted`)}
+    <div class="modal-body pkg">
+      <p class="pkg-lead">Prima controllo tutto il profilo Vinted, poi cerco annunci eBay ancora da pubblicare${chosen ? ` fra i ${fmtNum(chosen.length)} selezionati` : ' nella categoria scelta'}.</p>
+      ${chosen ? '' : `<label>Categoria di partenza su eBay
+        <select id="pkg-category">${SOURCE_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join('')}<option value="custom">Altra categoria eBay (ID)</option></select>
+      </label>
+      <label id="pkg-custom-wrap" hidden>ID categoria eBay <input id="pkg-custom" inputmode="numeric" placeholder="Numero presente nell'indirizzo della categoria eBay"></label>`}
+      <label>Numero massimo di nuovi annunci nel lotto
+        <input id="pkg-count" type="number" min="1" max="50" step="1" value="${Math.min(50, chosen?.length || 50)}">
+      </label>
+      <label class="check"><input type="checkbox" id="pkg-zip"> Scarica anche un file ZIP con foto e testi</label>
+      <p class="tiny muted">Escludo annunci già presenti su Vinted, possibili duplicati e articoli già in coda o pubblicati. Leggo eBay una pagina alla volta e mi fermo quando ho abbastanza annunci nuovi (massimo 50 per lotto). Foto, testi e prezzo arrivano da eBay.</p>
+      <div id="pkg-progress"></div>
+    </div>
+    <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="pkg-go">${ICONS.send}Prepara</button></div>`,
+    { onClose: () => { ctl.stopped = true; check?.stop(); } });
   const go = m.querySelector('#pkg-go');
+  m.querySelector('#pkg-category')?.addEventListener('change', (e) => { m.querySelector('#pkg-custom-wrap').hidden = e.target.value !== 'custom'; });
   go.addEventListener('click', () => {
     go.disabled = true;
-    const n = chosen ? pool.length : Number(m.querySelector('input[name="pkg-n"]:checked')?.value) || pool.length;
+    const n = Number(m.querySelector('#pkg-count').value);
     const wantZip = m.querySelector('#pkg-zip').checked;
-    guard(() => prepare(pool.slice(0, n), { wantZip, m, ctl, setCheck: (c) => { check = c; } })).finally(() => { go.disabled = false; });
+    const prepareBatch = async () => {
+      if (statusCheckRunning() || updateRunning()) throw new Error('È già in corso una lettura degli annunci: attendi che finisca.');
+      const selected = m.querySelector('#pkg-category')?.value ?? '';
+      const category = selected === 'custom'
+        ? { id: m.querySelector('#pkg-custom').value.trim(), label: 'Categoria eBay scelta' }
+        : SOURCE_CATEGORIES.find((c) => c.id === selected);
+      if (selected === 'custom' && !/^\d{1,10}$/.test(category.id)) throw new Error('Inserisci l’ID numerico della categoria eBay.');
+      const run = async () => {
+        await loadVintedQueue();
+        if (!state.vintedQueue) throw new Error('Non riesco a leggere la coda: riprova dopo aver ricaricato l’estensione.');
+        const batch = await collectVintedBatch({
+          settings: state.settings, limit: n, category, ids: chosen,
+          inQueue: new Set(Object.keys(state.vintedQueue.keys || {})), ctl,
+          onProgress: (p) => { m.querySelector('#pkg-progress').innerHTML = progressHtml(p.phase); },
+        });
+        if (ctl.stopped) return;
+        await loadState();
+        if (!batch.picked.length) throw new Error('Nessun nuovo annuncio: gli articoli letti sono già presenti, dubbi, chiusi o già lavorati.');
+        await prepare(batch.picked, { wantZip, m, ctl, setCheck: (c) => { check = c; } });
+      };
+      if (navigator.locks?.request) await navigator.locks.request('duofind-status-check', { ifAvailable: true }, async (lock) => {
+        if (!lock) throw new Error('Una lettura degli annunci è già in corso in un’altra scheda di DuoFind.');
+        await run();
+      });
+      else await run();
+    };
+    guard(async () => {
+      try { await prepareBatch(); }
+      catch (error) {
+        if (m.isConnected) m.querySelector('#pkg-progress').innerHTML = `<p class="tiny">${esc(error.message || 'Preparazione non riuscita')}</p>`;
+        throw error;
+      }
+    }).finally(() => { go.disabled = false; });
   });
 }
 
@@ -86,26 +112,10 @@ async function prepare(picked, { wantZip, m, ctl, setCheck }) {
   const box = m.querySelector('#pkg-progress');
   const show = (html) => { if (box.isConnected) box.innerHTML = html; };
 
-  // 1. Descrizioni e foto mancanti: si apre la pagina eBay di quegli annunci.
-  const need = picked.filter(needsEnrichment);
-  if (need.length && !statusCheckRunning() && !updateRunning()) {
-    const run = async () => {
-      const c = startStatusCheck({ listings: need, settings: state.settings, onProgress: (p) => show(progressHtml('Leggo descrizioni e foto da eBay', p.done, p.total)) });
-      setCheck(c);
-      await c.done;
-      setCheck(null);
-    };
-    show(progressHtml('Leggo descrizioni e foto da eBay', 0, need.length));
-    if (navigator.locks?.request) await navigator.locks.request('duofind-status-check', { ifAvailable: true }, async (lock) => { if (lock) await run(); });
-    else await run();
-  }
-  if (ctl.stopped) return;
-
-  // 2. Coda di CronoBridge.
-  show(progressHtml('Preparo gli annunci'));
-  const fresh = (await Promise.all(picked.map((l) => repo.getListing(l.id)))).filter(Boolean);
-  const items = fresh.map((l) => queueItemFromListing(l));
-  const r = await request('cbQueueAdd', { items }, 30000);
+  // Il chiamante mantiene il lock dei lettori per l'intero lotto.
+  const { items, result: r } = await enqueueVintedBatch(picked, {
+    settings: state.settings, ctl, setCheck, onProgress: (p) => show(progressHtml(p.phase)),
+  });
   state.vintedQueue = { ...(state.vintedQueue || {}), ...r, keys: { ...(state.vintedQueue?.keys || {}), ...Object.fromEntries(items.map((i) => [i.key, 'pending'])) } };
   const noDesc = items.filter((i) => !i.description).length;
   const noPhoto = items.filter((i) => !i.imageUrls.length).length;
@@ -132,12 +142,12 @@ async function prepare(picked, { wantZip, m, ctl, setCheck }) {
       <p>In coda da pubblicare: <b>${fmtNum(pending)}</b></p>
       ${noDesc || noPhoto ? `<p class="tiny muted">${[noDesc ? `${fmtNum(noDesc)} senza descrizione (la cerco su eBay quando compilo)` : '', noPhoto ? `${fmtNum(noPhoto)} senza foto` : ''].filter(Boolean).join(' · ')}</p>` : ''}
       ${zipNote ? `<p class="tiny muted">${esc(zipNote)}</p>` : ''}
-      <p class="tiny muted">Si apre Vinted con il primo annuncio già compilato. Controlla, pubblica e premi «Avanti» nel riquadro di CronoBridge: passa da solo al successivo.</p>
+      <p class="tiny muted">Puoi compilare e pubblicare a mano, oppure avviare Duo AI su questo lotto. Il pilota si ferma al numero scelto e controlla di nuovo Vinted prima di partire.</p>
     </div>
     <div class="modal-foot"><button class="btn" id="pkg-queue">${ICONS.list}Vedi la coda</button><button class="btn" id="pkg-publish">${ICONS.send}Pubblica a mano</button><button class="btn primary" id="pkg-auto">${ICONS.sparkle}Duo AI · Pilota automatico</button></div>`;
   m.querySelector('#pkg-queue').addEventListener('click', () => { closeModal(); openQueue(); });
   m.querySelector('#pkg-publish').addEventListener('click', () => { closeModal(); publishOnVinted(); });
-  m.querySelector('#pkg-auto').addEventListener('click', () => { closeModal(); openAutopilot(); });
+  m.querySelector('#pkg-auto').addEventListener('click', () => { closeModal(); openAutopilot({ keys: items.map((i) => i.key), limit: items.length }); });
   await hooks.refresh();
   if ($('#modal-root')?.innerHTML === '') toast(`${fmtNum(r.added + r.updated)} annunci pronti per Vinted`, 'ok');
 }

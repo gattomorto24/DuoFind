@@ -19,6 +19,9 @@ param(
   [int]$Port = 8765,
   [switch]$Eval,
   [string]$Browser = '',
+  [string]$Suite = '',
+  [string]$TestName = '',
+  [string]$Report = '',
   [int]$TimeoutSec = 300
 )
 
@@ -76,7 +79,7 @@ function Invoke-Page([string]$url, [string]$label) {
     '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
     '--disable-backgrounding-occluded-windows', $url)
-  $proc = Start-Process -PassThru -FilePath $Browser -ArgumentList $browserArgs
+  $proc = Start-Process -PassThru -WindowStyle Hidden -FilePath $Browser -ArgumentList $browserArgs
   $title = ''
   $deadline = (Get-Date).AddSeconds($TimeoutSec)
   Write-Host "  $label ..." -NoNewline
@@ -89,16 +92,48 @@ function Invoke-Page([string]$url, [string]$label) {
         if ($page -and ($page.title -match '^(PASS|FAIL) ')) { $title = $page.title; break }
       } catch { }
     }
+    if ($title -and $page.webSocketDebuggerUrl) {
+      # Solo il browser temporaneo creato da questo test, sulla porta locale.
+      $socket = New-Object Net.WebSockets.ClientWebSocket
+      try {
+        $socket.ConnectAsync([uri]$page.webSocketDebuggerUrl, [Threading.CancellationToken]::None).GetAwaiter().GetResult() | Out-Null
+        $payload = '{"id":1,"method":"Runtime.evaluate","params":{"expression":"JSON.stringify(window.__DUOFIND_TESTS__)","returnByValue":true}}'
+        $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
+        $socket.SendAsync([ArraySegment[byte]]::new($bytes), [Net.WebSockets.WebSocketMessageType]::Text, $true, [Threading.CancellationToken]::None).GetAwaiter().GetResult() | Out-Null
+        $buffer = New-Object byte[] 65536
+        $reply = ''
+        do {
+          $received = $socket.ReceiveAsync([ArraySegment[byte]]::new($buffer), [Threading.CancellationToken]::None).GetAwaiter().GetResult()
+          $reply += [Text.Encoding]::UTF8.GetString($buffer, 0, $received.Count)
+        } while (-not $received.EndOfMessage)
+        $json = ($reply | ConvertFrom-Json).result.result.value
+        if ($json) {
+          $results = $json | ConvertFrom-Json
+          foreach ($failure in $results.failures) { Write-Host ([Environment]::NewLine + ("    {0}: {1}" -f $failure.test, $failure.message)) -ForegroundColor Red }
+          if ($Report) {
+            $reportPath = [IO.Path]::GetFullPath((Join-Path $root $Report))
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $reportPath) | Out-Null
+            [IO.File]::WriteAllText($reportPath, $json, (New-Object Text.UTF8Encoding($false)))
+          }
+        }
+      } catch { Write-Host (" Risultati dettagliati non disponibili: " + $_.Exception.Message) }
+      finally { $socket.Dispose() }
+    }
   } finally {
     try { Stop-Process -Id $proc.Id -Force -ErrorAction Stop } catch { }
     Get-CimInstance Win32_Process -Filter "Name='msedge.exe' OR Name='chrome.exe'" -ErrorAction SilentlyContinue |
       Where-Object { $_.CommandLine -and $_.CommandLine.Contains($profileDir) } |
       ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop } catch { } }
     Start-Sleep -Milliseconds 500
-    try { Remove-Item -Recurse -Force -LiteralPath $profileDir -ErrorAction Stop } catch { }
+    $resolvedProfile = [IO.Path]::GetFullPath($profileDir)
+    $resolvedTemp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+    if ($resolvedProfile.StartsWith($resolvedTemp, [StringComparison]::OrdinalIgnoreCase) -and
+        [IO.Path]::GetFileName($resolvedProfile) -match '^duofind-test-[a-f0-9]{32}$') {
+      try { Remove-Item -Recurse -Force -LiteralPath $resolvedProfile -ErrorAction Stop } catch { }
+    }
   }
   if (-not $title) { Write-Host ' TEMPO SCADUTO' -ForegroundColor Red; return $false }
-  if ($title -like 'PASS*') { Write-Host " $title" -ForegroundColor Green; return $true }
+  if ($title -like 'PASS*' -and $title -notmatch '^PASS 0/0$') { Write-Host " $title" -ForegroundColor Green; return $true }
   Write-Host " $title" -ForegroundColor Red
   Write-Host "    Dettagli: apri $url nel browser." -ForegroundColor Yellow
   return $false
@@ -108,7 +143,8 @@ Write-Host ''
 Write-Host "DuoFind - test automatici ($([IO.Path]::GetFileNameWithoutExtension($Browser)) headless)"
 $allOk = $true
 try {
-  if (-not (Invoke-Page "$base/tests/index.html" 'Test delle singole parti')) { $allOk = $false }
+  $query = '?solo=' + [uri]::EscapeDataString($Suite) + '&test=' + [uri]::EscapeDataString($TestName)
+  if (-not (Invoke-Page "$base/tests/index.html$query" 'Test delle singole parti')) { $allOk = $false }
   if ($Eval) {
     if (-not (Invoke-Page "$base/tests/eval.html?run=eval" 'Valutazione sul dataset sintetico')) { $allOk = $false }
   }

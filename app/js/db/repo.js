@@ -11,7 +11,7 @@ const nowIso = () => new Date().toISOString();
 // ---------------------------------------------------------------- Annunci
 
 const LISTING_FIELDS = ['platform', 'externalId', 'url', 'title', 'description', 'price', 'currency', 'brand', 'size', 'color',
-  'condition', 'category', 'sku', 'status', 'publishedAt', 'quantity'];
+  'condition', 'category', 'sku', 'status', 'publishedAt', 'quantity', 'isbn'];
 
 export function hashStatusOf(photos) {
   if (!photos || !photos.length) return 'none';
