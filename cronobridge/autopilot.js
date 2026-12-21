@@ -548,9 +548,14 @@
   const MODE_TEXT = { check: "Prova (non pubblica)", draft: "Salva bozze", publish: "Pubblica" };
   let lastHtml = "";
 
-  function render(state) {
+  async function render(state) {
     let panel = document.getElementById(PANEL_ID);
     if (!state || ownerRun !== state.runId || (!state.running && dismissedRun === state.runId)) { panel?.remove(); lastHtml = ""; return; }
+    let actions = {};
+    if (!state.running && (state.resumable ?? Boolean(state.reason))) {
+      const { queue = [], duofindVintedPublicationReview: review } = await chrome.storage.local.get(["queue", "duofindVintedPublicationReview"]);
+      actions = core.resumeActions(queue, state, (review?.possible || []).map(item => item.key));
+    }
     if (!panel) {
       panel = document.createElement("aside");
       panel.id = PANEL_ID;
@@ -560,11 +565,11 @@
         const button = event.target.closest("[data-cbap]");
         const action = button?.dataset.cbap;
         if (action === "close") { dismissedRun = (await readState())?.runId || ""; panel.remove(); }
-        const type = { pause: "cbAutoPause", resume: "cbAutoResume", stop: "cbAutoStop", advance: "cbAutoAdvance" }[action];
+        const type = { pause: "cbAutoPause", resume: "cbAutoResume", recover: "cbAutoResume", stop: "cbAutoStop", advance: "cbAutoAdvance" }[action];
         if (!type) return;
         button.disabled = true;
         try {
-          const result = await chrome.runtime.sendMessage({ type });
+          const result = await chrome.runtime.sendMessage({ type, ...(action === "recover" ? { retryFailed: true } : {}) });
           if (result?.error) throw new Error(result.error);
         } catch (error) {
           panel.querySelector("[data-cbap-feedback]").textContent = error.message || "Comando non riuscito.";
@@ -573,7 +578,7 @@
     }
     const seconds = Math.max(0, Math.ceil(((state.nextAt || 0) - Date.now()) / 1000));
     const doing = state.pausing ? "Metto in pausa dopo aver verificato l’annuncio in corso."
-      : !state.running ? (state.reason || "Finito.")
+      : !state.running ? (state.paused && !actions.canResume && !actions.canRecover ? "Nel lotto non restano annunci pronti. Controlla gli scarti nella coda." : state.reason || "Finito.")
       : state.phase === "waiting" ? `Prossimo annuncio fra ${seconds} s`
         : state.phase === "submitting" ? "Aspetto la risposta di Vinted…"
           : state.phase === "filling" ? "Compilo il modulo…" : "Preparo il prossimo…";
@@ -589,7 +594,7 @@
       ${blocked.length ? `<ul>${blocked.slice(-4).map(b => `<li><span>${escapeHtml(b.title.slice(0, 50))}</span><small>${escapeHtml(b.reason)}</small></li>`).join("")}</ul>` : ""}
       <p data-cbap-feedback role="status"></p>
       ${state.running ? `${state.phase === "waiting" && state.afterSuccess && !state.pausing && seconds > 0 && state.done < state.limit ? `<button type="button" data-cbap="advance">Vai avanti</button>` : ""}<button type="button" data-cbap="pause"${state.pausing ? " disabled" : ""}>Metti in pausa</button><button type="button" data-cbap="stop">Ferma</button>`
-        : `${(state.resumable ?? Boolean(state.reason)) && state.done < state.limit ? `<button type="button" data-cbap="resume">Riprendi il lotto</button>` : ""}<button type="button" data-cbap="close">Chiudi</button>`}`;
+        : `${actions.canResume ? `<button type="button" data-cbap="resume">Riprendi il lotto</button>` : ""}${actions.canRecover ? `<button type="button" data-cbap="recover">Riprova i saltati e riprendi</button>` : ""}<button type="button" data-cbap="close">Chiudi</button>`}`;
     if (html !== lastHtml) { panel.innerHTML = html; lastHtml = html; }
   }
 
@@ -600,7 +605,7 @@
     const state = await readState();
     if (state?.running) state.pausing = await pauseRequested(state);
     if (state?.running && ownerRun !== state.runId) await hello(state);
-    render(state);
+    await render(state);
     if (!state?.running || ownerRun !== state.runId || working || leaving) return null;
     working = true;
     activeRun = state.runId;
@@ -613,7 +618,7 @@
     } finally {
       working = false;
       activeRun = "";
-      render(await readState());
+      await render(await readState());
     }
     return null;
   }

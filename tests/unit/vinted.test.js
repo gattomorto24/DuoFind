@@ -120,6 +120,16 @@ describe('Pacchetto Vinted: coda e file ZIP', (it) => {
     assert.equal(queueSummary(null).total, 0);
   });
 
+  it('il riepilogo esclude dagli annunci pronti gli scarti e i possibili duplicati', () => {
+    const s = queueSummary([
+      { key: 'valid', status: 'pending' }, { key: 'rejected', status: 'pending', autoError: 'ISBN richiesto' },
+      { key: 'possible', status: 'pending' }, { key: 'done', status: 'published' },
+    ], new Set(['possible']));
+    assert.deepEqual([s.pending, s.ready, s.attention], [3, 1, 2]);
+    assert.deepEqual(s.readyKeys, ['valid']);
+    assert.deepEqual(s.failedKeys, ['rejected', 'possible']);
+  });
+
   it('ZIP: CSV per CronoBridge, foto per annuncio, schede di testo; le foto non scaricabili si contano', async () => {
     const items = [item('1'), item('2', { title: 'Oggetto finto 1' }), item('3', { imageUrls: [] })];
     const asked = [];

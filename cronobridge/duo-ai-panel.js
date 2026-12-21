@@ -49,10 +49,10 @@
       if (!action) return;
       event.target.disabled = true;
       try {
-        const type = { stop: "cbAutoStop", retry: "cbAutoRetry", pause: "cbAutoPause", resume: "cbAutoResume", verify: "cbAutoVerify" }[action];
-        if (type) await send(type);
+        const type = { stop: "cbAutoStop", retry: "cbAutoRetry", pause: "cbAutoPause", resume: "cbAutoResume", recover: "cbAutoResume", verify: "cbAutoVerify" }[action];
+        if (type) await send(type, action === "recover" ? { retryFailed: true } : {});
+        refresh();
       } catch (error) { showError(error); }
-      refresh();
     });
     // La piattaforma si cambia nel passo 1: Duo AI lavora solo su Vinted.
     document.addEventListener("change", event => { if (event.target.name === "targetPlatform") setTimeout(refresh, 50); });
@@ -137,20 +137,22 @@
   }
 
   function statusHtml(s) {
-    if (s.preparing) return `<p><strong>Avvio Duo AI…</strong></p><button class="secondary" type="button" data-duoai="stop">Ferma Duo AI</button>`;
+    if (s.preparing) return `<p><strong>${esc(s.preparation || "Avvio Duo AI…")}</strong></p><button class="secondary" type="button" data-duoai="stop">Ferma Duo AI</button>`;
     const failed = s.failed || [];
+    const stranded = s.paused && !s.canResume && !s.canRecover;
     const head = s.running
       ? `<strong>${s.pausing ? "Pausa richiesta" : "Duo AI al lavoro"}</strong> · ${s.done || 0} di ${s.limit || 0} ${DONE[s.mode] || ""}. Lascia aperta la scheda di Vinted.`
-      : s.runId ? `<strong>${s.paused ? "Lotto in pausa" : "Ultimo lotto"}</strong> · ${s.done || 0} di ${s.limit || 0} ${DONE[s.mode] || ""}. ${esc(s.reason || "Finito.")}` : "";
+      : s.runId ? `<strong>${stranded ? "Lotto da verificare" : s.paused ? "Lotto in pausa" : "Ultimo lotto"}</strong> · ${s.done || 0} di ${s.limit || 0} ${DONE[s.mode] || ""}. ${esc(stranded ? "Nel lotto non restano annunci pronti." : s.reason || "Finito.")}` : "";
     const list = s.mode === "check" && s.blocked?.length ? s.blocked : failed;
     return `${head ? `<p>${head}</p>` : ""}
-      ${list.length ? `<p><strong>Da sistemare (${list.length})</strong></p><ul>${list.slice(0, 40).map(f => `<li>${esc(f.title)}<small>${esc(f.reason)}</small></li>`).join("")}</ul>` : ""}
       <div class="row">
         ${s.running ? `<button class="secondary" type="button" data-duoai="pause"${s.pausing ? " disabled" : ""}>Metti in pausa</button><button class="secondary" type="button" data-duoai="stop">Ferma Duo AI</button>` : ""}
         ${s.canResume ? `<button type="button" data-duoai="resume">Riprendi il lotto</button>` : ""}
+        ${s.canRecover ? `<button type="button" data-duoai="recover">Riprova i saltati e riprendi</button>` : ""}
         <button class="secondary" type="button" data-duoai="verify"${s.running ? " disabled" : ""}>Verifica pubblicati</button>
-        ${!s.running && failed.length ? `<button class="quietButton" type="button" data-duoai="retry">Riprova i saltati</button><span class="muted">Prima controlla sul profilo Vinted quelli con esito incerto.</span>` : ""}
+        ${!s.running && !s.canRecover && s.retryable ? `<button class="quietButton" type="button" data-duoai="retry">Rimetti in coda i saltati</button>` : ""}
       </div>
+      ${list.length ? `<p><strong>Da sistemare (${list.length})</strong></p><ul>${list.slice(0, 40).map(f => `<li>${esc(f.title)}<small>${esc(f.reason)}</small></li>`).join("")}</ul>` : ""}
       ${globalThis.DuoAiForm.publicationReviewHtml(s.review)}`;
   }
 
@@ -160,14 +162,16 @@
     try { s = await send("cbAutoState"); } catch { /* estensione in riavvio */ }
     const html = statusHtml(s);
     if (html !== lastStatus) { el("#duoAiStatus").innerHTML = html; lastStatus = html; }
-    const pending = typeof state === "undefined" ? 1 : state.queue.filter(item => item?.status === "pending").length;
+    const pending = s.ready || 0;
+    const resumable = s.canResume || s.canRecover;
     const button = el("#duoAiStart");
-    button.disabled = Boolean(s.running) || !pending || !platformOk();
-    button.textContent = s.running ? "Duo AI è al lavoro" : globalThis.DuoAiForm.startLabel(form?.read().mode);
+    button.disabled = Boolean(s.running) || Boolean(resumable) || !pending || !platformOk();
+    button.textContent = s.running ? "Duo AI è al lavoro" : resumable ? "Lotto da riprendere" : globalThis.DuoAiForm.startLabel(form?.read().mode);
     el("#duoAiLead").textContent = !platformOk()
       ? "Duo AI lavora solo su Vinted: sceglilo nel passo 1."
-      : !pending ? "Carica la coda (passo 2): Duo AI lavora gli annunci ancora da pubblicare."
-        : `Duo AI apre Vinted e lavora la coda da solo (${pending} da pubblicare): compila ogni annuncio, controlla che sia tutto a posto e, se vuoi, lo pubblica. Poi passa al successivo.`;
+      : resumable ? "Riprendi il lotto dai comandi qui sotto."
+        : !pending ? "Nessun annuncio pronto. Controlla gli scarti o prepara un nuovo lotto."
+          : `${pending} annunci pronti in coda.`;
     pollTimer = setTimeout(refresh, s.running ? 2500 : 8000);
   }
 

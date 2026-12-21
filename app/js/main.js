@@ -36,7 +36,7 @@ const ROUTES = {
   'solo-ebay': { title: 'Solo eBay', icon: 'single', render: (m, c, p) => renderListings(m, c, { fixedPlatform: 'ebay', onlySingles: true, params: p }), count: () => state.view.soloEbay.length },
   'solo-vinted': { title: 'Solo Vinted', icon: 'single', render: (m, c, p) => renderListings(m, c, { fixedPlatform: 'vinted', onlySingles: true, params: p }), count: () => state.view.soloVinted.length },
   annunci: { title: 'Tutti gli annunci', icon: 'list', render: (m, c, p) => renderListings(m, c, { params: p }), count: () => state.listings.length },
-  vinted: { title: 'Pubblica su Vinted', icon: 'send', render: (m, c) => renderVinted(m, c), count: () => state.vintedQueue?.pending || '' },
+  vinted: { title: 'Pubblica su Vinted', icon: 'send', render: (m, c) => renderVinted(m, c), count: () => state.vintedQueue?.ready || '' },
   importa: { title: 'Importa file', icon: 'upload', render: (m, c) => renderImport(m, c) },
   impostazioni: { title: 'Impostazioni', icon: 'settings', render: (m, c, p) => renderSettings(m, c, p) },
   novita: { title: 'Note di rilascio', icon: 'sparkle', render: (m) => renderReleaseNotes(m) },
@@ -283,7 +283,7 @@ try {
 // La coda di CronoBridge cambia quando pubblichi su Vinted.
 if (inExtension && chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && (changes.queue || changes.cronoBridgeArchiveItems)) loadVintedQueue().then(() => { updateChrome(); if (['vinted', 'migrazione', 'dashboard'].includes(current.name) && !$('#modal-root')?.innerHTML) render(); });
+    if (area === 'local' && (changes.queue || changes.cronoBridgeArchiveItems || changes.duofindVintedPublicationReview)) loadVintedQueue().then(() => { updateChrome(); if (['vinted', 'migrazione', 'dashboard'].includes(current.name) && !$('#modal-root')?.innerHTML) render(); });
     // Nuova versione trovata su GitHub: l'avviso nella Home si aggiorna.
     if (area === 'local' && changes.duofindUpdate) loadUpdateState().then(() => { if (current.name === 'dashboard' && !$('#modal-root')?.innerHTML) render(); });
   });

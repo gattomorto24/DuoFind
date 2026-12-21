@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.5.1",
+        "publishedAt":  null,
+        "notes":  "**Categorie compatte e ripresa dei lotti Vinted.**\n\n- Le categorie del negozio sono in righe compatte, con le sottocategorie indentate.\n- «Pubblica su Vinted» avvia gli annunci pronti della coda esistente. Gli annunci da sistemare o verificare hanno un contatore dedicato.\n- «Riprendi il lotto» conserva l’avanzamento. «Riprova i saltati e riprendi» reinserisce nello stesso lotto gli annunci recuperabili. I possibili doppioni e gli invii con esito incerto restano da verificare."
+    },
+    {
         "version":  "2.5.0",
         "publishedAt":  null,
         "notes":  "**Migrazione per categorie del negozio eBay e controllo dei venduti.**\n\n- Apri una categoria personale del negozio e aggiorna gli elenchi eBay e Vinted. La vista «Da fare» esclude gli annunci già abbinati, pubblicati o in coda.\n- «Venduti» mostra le coppie che richiedono un controllo e prende il posto di «Da cancellare». Gli aggiornamenti conservano anche gli annunci chiusi nell’archivio.\n- «Vai avanti» salta la pausa tra due annunci soltanto su richiesta. Se Vinted segnala insieme ISBN e prezzo mancanti, Duo AI prova a riscrivere entrambi e verifica l’esito prima di riprovare l’invio."

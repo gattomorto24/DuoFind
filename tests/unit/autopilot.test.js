@@ -256,6 +256,14 @@ describe('Pilota automatico: regole', (it) => {
     const q = [item(1, { status: 'published' }), item(2, { autoError: 'x' }), item(3), item(4), item(5)];
     assert.equal(core.nextIndex(q, { exclude: ['duofind:3'], seen: ['duofind:4'] }), 4);
   });
+  it('offre il recupero del lotto in pausa soltanto per gli scarti recuperabili del lotto', () => {
+    const q = [item(1, { status: 'published' }), item(2, { autoError: 'ISBN richiesto' }),
+      item(3, { autoError: core.UNCERTAIN }), item(4, { autoError: 'Prezzo richiesto' }), item(5)];
+    const paused = { runId: 'original', paused: true, resumable: true, done: 1, limit: 5, seen: [q[1].key], onlyKeys: q.slice(0, 4).map(row => row.key) };
+    assert.deepEqual(core.resumeActions(q, paused, [q[3].key]), { canResume: false, canRecover: true });
+    q[1].status = 'published';
+    assert.deepEqual(core.resumeActions(q, paused, [q[3].key]), { canResume: false, canRecover: false });
+  });
   it('pagina di successo e opzioni nei limiti', () => {
     assert.ok(core.isSessionPath('/session-refresh'));
     assert.ok(!core.isLoginPath('/session-refresh'));

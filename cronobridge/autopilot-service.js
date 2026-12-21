@@ -1,6 +1,8 @@
 // Pilota automatico, parte del service worker: avvio, arresto, stato e la
 // scheda che può lavorare. Il lavoro sulla pagina è in autopilot.js.
 import './autopilot-core.js';
+import { heldPublicationKeys, PUBLICATION_REVIEW } from '../app/js/services/vinted-publications.js';
+import { ARCHIVE_KEY } from '../app/js/services/wardrobe-link.js';
 
 const core = globalThis.CronoBridgeAutopilotCore;
 const NEW_LISTING_URL = 'https://www.vinted.it/items/new';
@@ -91,13 +93,17 @@ export async function state() {
   let current = await read();
   // Dopo un riavvio del browser la scheda non c'è più.
   if (current?.running && !await tabExists(current.tabId)) current = await halt(current, 'La scheda di Vinted è stata chiusa.');
-  const { queue = [], [core.PAUSE_KEY]: pauseRun } = await chrome.storage.local.get(['queue', core.PAUSE_KEY]);
+  const { queue = [], [core.PAUSE_KEY]: pauseRun, [ARCHIVE_KEY]: archive, [PUBLICATION_REVIEW]: review } =
+    await chrome.storage.local.get(['queue', core.PAUSE_KEY, ARCHIVE_KEY, PUBLICATION_REVIEW]);
+  const held = heldPublicationKeys(queue, archive, review);
   return {
     ...(current || {}),
     running: Boolean(current?.running),
     pausing: Boolean(current?.running && pauseRun === current.runId),
-    canResume: Boolean(current && !current.running && (current.resumable ?? Boolean(current.reason))
-      && current.done < current.limit && core.nextIndex(queue, current) >= 0),
+    ...core.resumeActions(queue, current, held),
+    ready: queue.filter(q => q.status === 'pending' && !q.autoError && !held.has(q.key)).length,
+    retryable: queue.filter(q => core.canRetryItem(q) && !held.has(q.key)).length,
+    review,
     failed: queue.filter((q) => q.status === 'pending' && q.autoError).map((q) => ({ key: q.key, title: q.title || '', reason: q.autoError })),
   };
 }
@@ -172,20 +178,25 @@ export async function advance() {
   return state();
 }
 
-export async function resume(exclude, ctl, previousRunId) {
+export async function resume(exclude, ctl, previousRunId, recover = false) {
   const current = await read();
-  const { queue = [], [MOVED_KEY]: moved } = await chrome.storage.local.get(['queue', MOVED_KEY]);
+  const { queue = [], [MOVED_KEY]: moved, [ARCHIVE_KEY]: archive, [PUBLICATION_REVIEW]: review } =
+    await chrome.storage.local.get(['queue', MOVED_KEY, ARCHIVE_KEY, PUBLICATION_REVIEW]);
   if (moved) throw new Error('DuoFind è stato spostato: usa la copia nuova');
-  if (!current || current.running || !current.runId || current.runId !== previousRunId || current.resumable === false || current.done >= current.limit) {
+  if (!current?.runId || current.runId !== previousRunId || current.running || !(current.resumable ?? Boolean(current.reason)) || !(current.done < current.limit)) {
     throw new Error('Non c’è un lotto interrotto da riprendere.');
   }
   const run = {
     ...current, runId: crypto.randomUUID(), running: true, resumable: false, paused: false, failures: 0,
     reason: '', finishedAt: null, phase: 'waiting', key: '', nextAt: 0, fresh: false, retrying: null,
-    exclude: [...new Set([...(current.exclude || []), ...exclude])],
-    onlyKeys: current.onlyKeys ?? queue.filter(q => !(q.addedAt || q.createdAt) || !current.startedAt || (q.addedAt || q.createdAt) <= current.startedAt).map(q => q.key)
+    exclude: [...new Set([...(current.exclude || []), ...exclude, ...heldPublicationKeys(queue, archive, review)])],
+    onlyKeys: core.runKeys(queue, current)
   };
+  const reset = recover ? resetFailures(queue, new Set(run.exclude), new Set(run.onlyKeys)) : new Set();
+  if (reset.size) Object.assign(run, withoutFailures(run, reset));
   if (core.nextIndex(queue, run) < 0) throw new Error('Nel lotto non restano annunci pronti da pubblicare.');
+  if (ctl.stopped) throw new Error('Avvio interrotto.');
+  if (reset.size) await chrome.storage.local.set({ queue, [core.STATE_KEY]: withoutFailures(current, reset) });
   const tab = current.tabId == null ? null : await chrome.tabs.get(current.tabId).catch(() => null);
   const existing = /^https:\/\/(?:www\.)?vinted\.(?:it|com)\//i.test(tab?.url || '') ? tab : null;
   return openRun(run, ctl, existing);
@@ -224,24 +235,33 @@ export async function stop() {
   return state();
 }
 
-/** Rimette in gioco gli annunci saltati (dopo averli sistemati). */
-export async function retry() {
-  const current = await read();
-  if (current?.running) throw new Error('Metti in pausa Duo AI prima di rimettere in coda i saltati.');
-  const { queue = [] } = await chrome.storage.local.get('queue');
+function resetFailures(queue, held, scope = null) {
   const reset = new Set();
   for (const q of queue) {
-    if (q.status !== 'pending' || !q.autoError || /^Esito incerto\b/i.test(q.autoError)) continue;
+    if (!core.canRetryItem(q) || held.has(q.key) || (scope && !scope.has(q.key))) continue;
     reset.add(q.key);
     delete q.autoError;
     delete q.autoCheck;
   }
-  await chrome.storage.local.set({ queue });
-  if (current && reset.size) await write({
+  return reset;
+}
+
+function withoutFailures(current, reset) {
+  return {
     ...current, seen: (current.seen || []).filter(key => !reset.has(key)),
     blocked: (current.blocked || []).filter(item => !reset.has(item.key)),
     tries: Object.fromEntries(Object.entries(current.tries || {}).filter(([key]) => !reset.has(key)))
-  });
+  };
+}
+
+/** Rimette in gioco gli annunci saltati (dopo averli sistemati). */
+export async function retry() {
+  const current = await read();
+  if (current?.running) throw new Error('Metti in pausa Duo AI prima di rimettere in coda i saltati.');
+  const { queue = [], [ARCHIVE_KEY]: archive, [PUBLICATION_REVIEW]: review } =
+    await chrome.storage.local.get(['queue', ARCHIVE_KEY, PUBLICATION_REVIEW]);
+  const reset = resetFailures(queue, heldPublicationKeys(queue, archive, review));
+  if (reset.size) await chrome.storage.local.set({ queue, ...(current ? { [core.STATE_KEY]: withoutFailures(current, reset) } : {}) });
   return state();
 }
 

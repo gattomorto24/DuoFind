@@ -6,6 +6,11 @@ import '../../../cronobridge/autopilot-core.js';
 const core = globalThis.CronoBridgeAutopilotCore;
 export const PUBLICATION_REVIEW = 'duofindVintedPublicationReview';
 
+export function heldPublicationKeys(queue, archive, review) {
+  const { changes } = reviewPublications(queue, archive, []);
+  return new Set([...changes.keys(), ...(review?.possible || []).map(item => item.key)]);
+}
+
 function sourceKey(key, url) {
   const ebayId = /^duofind:ebay:(\d+)$/.exec(String(key || ''))?.[1]
     || /^https?:\/\/(?:[^/]+\.)?ebay\.[^/]+\/itm\/(?:[^/?#]+\/)?(\d{9,15})(?:[/?#]|$)/i.exec(String(url || ''))?.[1];

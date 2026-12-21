@@ -132,15 +132,19 @@ export function mergeQueue(queue = [], items = [], cursor = 0) {
 }
 
 /** Riepilogo della coda per l'interfaccia di DuoFind. */
-export function queueSummary(queue = []) {
-  const s = { total: 0, pending: 0, published: 0, skipped: 0, keys: {}, failedKeys: [] };
+export function queueSummary(queue = [], held = new Set()) {
+  const s = { total: 0, pending: 0, ready: 0, attention: 0, published: 0, skipped: 0, keys: {}, readyKeys: [], failedKeys: [] };
   for (const q of Array.isArray(queue) ? queue : []) {
     s.total++;
     if (q.status === 'published') s.published++;
     else if (q.status === 'skipped') s.skipped++;
     else s.pending++;
+    if (q.status === 'pending') {
+      if (q.autoError || held.has(q.key)) s.attention++;
+      else { s.ready++; s.readyKeys.push(q.key); }
+    }
     if (String(q.key || '').startsWith(KEY_PREFIX)) s.keys[q.key] = q.status || 'pending';
-    if (q.autoError) s.failedKeys.push(q.key);
+    if (q.status === 'pending' && (q.autoError || held.has(q.key))) s.failedKeys.push(q.key);
   }
   return s;
 }

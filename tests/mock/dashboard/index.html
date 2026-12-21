@@ -61,7 +61,7 @@
           if (msg.type === 'cbAutoState') {
             answer = window.mock.running
               ? { running: true, runId: 'x', mode: 'check', done: 1, limit: 5, blocked: [{ title: 'Romanzo di prova numero 2', reason: 'Da completare a mano: categoria' }], failed: [] }
-              : { running: false, failed: [] };
+              : { running: false, ready: window.mock.store.queue.filter(item => item.status === 'pending' && !item.autoError).length, failed: [] };
           }
           setTimeout(() => reply?.(answer), 10);
           return undefined;

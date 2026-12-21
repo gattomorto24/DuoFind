@@ -37,16 +37,18 @@ export function renderVinted(main, ctx) {
   }
   const inQueue = new Set(Object.keys(q?.keys || {}));
   const todo = packageCandidates(state.listings, state.view, inQueue).length;
+  const ready = q?.ready || 0;
   main.innerHTML = `
     <section class="panel vinted-hero">
       <div class="vinted-stats">
-        <div><span class="value">${fmtNum(q?.pending || 0)}</span><span class="label">da pubblicare</span></div>
+        <div><span class="value">${fmtNum(ready)}</span><span class="label">pronti da pubblicare</span></div>
+        <div><span class="value">${fmtNum(q?.attention || 0)}</span><span class="label">da sistemare o verificare</span></div>
         <div><span class="value">${fmtNum(q?.published || 0)}</span><span class="label">pubblicati</span></div>
         <div><span class="value">${fmtNum(todo)}</span><span class="label">solo su eBay</span></div>
       </div>
       <div class="row-actions">
-        <button class="btn primary" data-auto>${ICONS.sparkle}Duo AI · Pilota automatico</button>
-        <button class="btn" data-publish ${q?.pending ? '' : 'disabled'}>${ICONS.send}Pubblica a mano</button>
+        <button class="btn primary" data-auto ${ready || q?.attention ? '' : 'disabled'}>${ICONS.sparkle}${ready ? 'Pilota automatico' : 'Gestisci il lotto'}</button>
+        <button class="btn" data-publish ${ready ? '' : 'disabled'}>${ICONS.send}Pubblica a mano</button>
         <button class="btn" data-sync-archive>${ICONS.play}Aggiorna annunci</button>
         <a class="btn" href="#/migrazione">${ICONS.folder}Categorie del negozio eBay</a>
         <button class="btn ghost" data-queue>${ICONS.list}Vedi la coda</button>
@@ -65,8 +67,17 @@ export function renderVinted(main, ctx) {
     </section>
     <p class="small muted wardrobe-link" id="wardrobe-link"></p>`;
   wireWardrobe(main, ctx);
-  wireAutopilotStatus(main.querySelector('#autopilot-status'), ctx);
-  main.querySelector('[data-auto]').addEventListener('click', () => openAutopilot(ctx));
+  const autopilotStatus = main.querySelector('#autopilot-status');
+  wireAutopilotStatus(autopilotStatus);
+  main.querySelector('[data-auto]').addEventListener('click', () => guard(async () => {
+    const pilot = await request('cbAutoState', {}, 8000);
+    if (pilot.running || pilot.canResume || pilot.canRecover || !ready) {
+      autopilotStatus.scrollIntoView({ block: 'center' });
+      autopilotStatus.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+      return;
+    }
+    await openAutopilot({ ...ctx, keys: q.readyKeys, limit: ready, queueOnly: true });
+  }));
   main.querySelector('[data-publish]').addEventListener('click', () => publishOnVinted());
   main.querySelector('[data-sync-archive]').addEventListener('click', () => guard(() => ctx.checkStatus()));
   main.querySelector('[data-queue]').addEventListener('click', () => openQueue());

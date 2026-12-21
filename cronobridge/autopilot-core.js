@@ -477,6 +477,29 @@
     return queue.findIndex(q => q.status === "pending" && !q.autoError && !skip.has(q.key) && (!only || only.has(q.key)));
   }
 
+  const canRetryItem = item => item.status === "pending" && Boolean(item.autoError) && !/^Esito incerto\b/i.test(item.autoError);
+
+  function runKeys(queue, state) {
+    return state.onlyKeys ?? queue.filter(item => {
+      const added = item.addedAt || item.createdAt;
+      return !added || !state.startedAt || added <= state.startedAt;
+    }).map(item => item.key);
+  }
+
+  function resumeActions(queue, state, held = []) {
+    if (!state?.runId || state.running || !(state.resumable ?? Boolean(state.reason)) || !(state.done < state.limit)) {
+      return { canResume: false, canRecover: false };
+    }
+    const onlyKeys = runKeys(queue, state);
+    const exclude = [...(state.exclude || []), ...held];
+    const scope = new Set(onlyKeys);
+    const blocked = new Set(exclude);
+    return {
+      canResume: nextIndex(queue, { ...state, onlyKeys, exclude }) >= 0,
+      canRecover: queue.some(item => scope.has(item.key) && !blocked.has(item.key) && canRetryItem(item)),
+    };
+  }
+
   const isNewListingPath = path => /^\/items\/new\/?$/i.test(path);
   /** Un profilo, da solo, non conferma che Vinted abbia caricato l'annuncio. */
   const isSuccessPath = path => /^\/items\/\d+(?:-[^/]*)?\/?$/i.test(path);
@@ -497,6 +520,6 @@
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
     vintedTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, isNoIsbn, vintedIsbn, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
-    nextIndex, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol
+    nextIndex, canRetryItem, runKeys, resumeActions, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol
   };
 })();

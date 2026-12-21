@@ -6,7 +6,7 @@ import { missingProfilesBanner, profilesBrief } from '../profiles.js';
 import { wire } from './dashboard.js';
 
 export function renderHome(main, ctx) {
-  const pending = state.vintedQueue?.pending || 0;
+  const pending = state.vintedQueue?.ready || 0;
   const last = state.lastUpdate?.at;
   main.innerHTML = `${moveFolderBanner()}${updateBanner()}${missingProfilesBanner()}
     <div class="grid two migration-home">

@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.5.1
+
+**Categorie compatte e ripresa dei lotti Vinted.**
+
+- Le categorie del negozio sono in righe compatte, con le sottocategorie indentate.
+- «Pubblica su Vinted» avvia gli annunci pronti della coda esistente. Gli annunci da sistemare o verificare hanno un contatore dedicato.
+- «Riprendi il lotto» conserva l’avanzamento. «Riprova i saltati e riprendi» reinserisce nello stesso lotto gli annunci recuperabili. I possibili doppioni e gli invii con esito incerto restano da verificare.
+
 ## 2.5.0
 
 **Migrazione per categorie del negozio eBay e controllo dei venduti.**

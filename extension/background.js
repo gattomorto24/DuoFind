@@ -30,7 +30,7 @@ import { vintedProfileUrl } from '../app/js/import/vinted-profile.js';
 import * as autopilot from '../cronobridge/autopilot-service.js';
 import { mergeQueue, queueSummary, EBAY_PHOTO } from '../app/js/services/vinted-package.js';
 import { duplicateQueueKeys } from '../app/js/services/vinted-batch.js';
-import { PUBLICATION_REVIEW, publishedEbayHistory, recentVintedPublications, reviewPublications } from '../app/js/services/vinted-publications.js';
+import { PUBLICATION_REVIEW, heldPublicationKeys, publishedEbayHistory, recentVintedPublications, reviewPublications } from '../app/js/services/vinted-publications.js';
 import { STORE_NAMES, putMany, notifyChange } from '../app/js/db/db.js';
 import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, sorterItemId, listingRowFromSorter, publishedLinks, firstVintedProfile } from '../app/js/services/wardrobe-link.js';
 import { fetchLatestRelease, normalizeRepo, compareVersions, CHECK_EVERY_MS } from '../app/js/services/update-check.js';
@@ -670,8 +670,8 @@ async function handle(msg, sender) {
     case 'cbQueueAdd': return cbQueueAdd(msg.items);
     case 'openTool': return openTool(msg.page);
     case 'cbAutoState': return autoStartCtl
-      ? { ...(await autopilot.state()), running: true, preparing: true }
-      : { ...(await autopilot.state()), review: (await chrome.storage.local.get(PUBLICATION_REVIEW))[PUBLICATION_REVIEW] };
+      ? { ...(await autopilot.state()), running: true, preparing: true, preparation: autoStartCtl?.phase }
+      : autopilot.state();
     case 'cbAutoStart': return startCheckedAutopilot(msg);
     case 'cbAutoResume': return startCheckedAutopilot(msg, true);
     case 'cbAutoPause': return autopilot.pause();
@@ -716,8 +716,9 @@ async function handle(msg, sender) {
 const QUEUE_KEYS = ['queue', 'cursor'];
 
 async function cbQueue() {
-  const { queue = [], [ARCHIVE_KEY]: archive } = await chrome.storage.local.get(['queue', ARCHIVE_KEY]);
-  return { ...queueSummary(queue), history: publishedEbayHistory(archive) };
+  const { queue = [], [ARCHIVE_KEY]: archive, [PUBLICATION_REVIEW]: review } =
+    await chrome.storage.local.get(['queue', ARCHIVE_KEY, PUBLICATION_REVIEW]);
+  return { ...queueSummary(queue, heldPublicationKeys(queue, archive, review)), history: publishedEbayHistory(archive) };
 }
 
 // Aggiunge alla coda di CronoBridge gli annunci preparati da DuoFind.
@@ -730,7 +731,7 @@ async function cbQueueAdd(items) {
   const saved = await chrome.storage.local.get(QUEUE_KEYS);
   const r = mergeQueue(saved.queue || [], items.map((it) => ({ ...it, status: 'pending' })), saved.cursor);
   await chrome.storage.local.set({ queue: r.queue, cursor: r.cursor, targetPlatform: 'vinted', cronoBridgeWindowsClosed: false });
-  return { added: r.added, updated: r.updated, kept: r.kept, ...queueSummary(r.queue) };
+  return { added: r.added, updated: r.updated, kept: r.kept, ...await cbQueue() };
 }
 
 // L'avvio usa solo l'archivio locale. La sincronizzazione aggiorna Vinted
@@ -738,7 +739,7 @@ async function cbQueueAdd(items) {
 let autoStartCtl = null;
 async function checkAutopilotPublications() {
   if (autoStartCtl) throw new Error('Duo AI sta già avviando o verificando il lotto.');
-  const ctl = { stopped: false };
+  const ctl = { stopped: false, phase: 'Verifico gli annunci già pubblicati…' };
   autoStartCtl = ctl;
   try {
     if ((await autopilot.state()).running) throw new Error('Metti in pausa Duo AI per verificare i pubblicati.');
@@ -747,7 +748,7 @@ async function checkAutopilotPublications() {
 }
 
 async function verifyPublications(settings, ctl, { manual = false, online = true } = {}) {
-  const stored = await chrome.storage.local.get([ARCHIVE_KEY, PROFILE_KEY]);
+  const stored = await chrome.storage.local.get([ARCHIVE_KEY, PROFILE_KEY, PUBLICATION_REVIEW]);
   let recent = { items: [], pages: 0 };
   let warning = '';
   if (online) {
@@ -758,10 +759,13 @@ async function verifyPublications(settings, ctl, { manual = false, online = true
   const { queue = [] } = await chrome.storage.local.get('queue');
   const result = reviewPublications(queue, stored[ARCHIVE_KEY] || [], recent.items);
   const updated = result.changes.size ? queue.map(item => result.changes.has(item.key) ? { ...item, ...result.changes.get(item.key) } : item) : queue;
+  const pending = new Set(updated.filter(item => item.status === 'pending').map(item => item.key));
+  const possible = new Map((stored[PUBLICATION_REVIEW]?.possible || []).filter(item => pending.has(item.key)).map(item => [item.key, item]));
+  for (const item of result.possible) possible.set(item.key, item);
   const review = {
     at: new Date().toISOString(), scanned: recent.items.length, pages: recent.pages, warning,
     count: result.published.length, published: result.published.slice(0, 100),
-    possible: result.possible
+    possible: [...possible.values()]
   };
   await chrome.storage.local.set({ [PUBLICATION_REVIEW]: review, ...(result.changes.size ? { queue: updated } : {}) });
   if (warning && !manual) throw new Error(warning);
@@ -770,22 +774,26 @@ async function verifyPublications(settings, ctl, { manual = false, online = true
 
 async function startCheckedAutopilot(msg, resume = false) {
   if (autoStartCtl) throw new Error('Duo AI sta già avviando o verificando il lotto.');
-  const ctl = { stopped: false };
+  const ctl = { stopped: false, phase: 'Leggo la coda…' };
   autoStartCtl = ctl;
   try {
     const state = await autopilot.state();
     if (state.running) throw new Error('Duo AI sta già lavorando.');
-    if (resume && !state.canResume) throw new Error('Non rimangono annunci pronti nel lotto da riprendere.');
+    const recover = resume && msg.retryFailed === true;
+    if (resume && !state.canResume && !(recover && state.canRecover)) throw new Error('Nel lotto non restano annunci pronti da riprendere.');
+    if (!resume && !state.ready) throw new Error('La coda non ha annunci pronti. Controlla la sezione «Da sistemare».');
     const [listings, matches, settings] = await Promise.all([
       repo.getAllListings(), repo.getAllMatches(), repo.loadSettings(),
     ]);
     const mode = resume ? state.mode : globalThis.CronoBridgeAutopilotCore.normalizeOptions(msg.options).mode;
+    ctl.phase = 'Verifico gli annunci già pubblicati…';
     const { queue, review } = await verifyPublications(settings, ctl, { online: mode === 'publish' });
     const exclude = [...new Set([...(Array.isArray(msg.exclude) ? msg.exclude : []),
       ...duplicateQueueKeys(queue, { listings, matches }, settings), ...review.possible.map(item => item.key)])];
     if (ctl.stopped) throw new Error('Avvio interrotto.');
+    ctl.phase = 'Apro il modulo Vinted…';
     const bookSource = msg.sourceCategoryId === '267' && Array.isArray(msg.onlyKeys);
-    const run = resume ? await autopilot.resume(exclude, ctl, state.runId) : await autopilot.start(msg.options, exclude, msg.onlyKeys, ctl, bookSource);
+    const run = resume ? await autopilot.resume(exclude, ctl, state.runId, recover) : await autopilot.start(msg.options, exclude, msg.onlyKeys, ctl, bookSource);
     if (ctl.stopped) { await autopilot.stop(); throw new Error('Avvio interrotto.'); }
     return run;
   } finally { autoStartCtl = null; }
@@ -797,12 +805,14 @@ const TOOL_PAGES = new Set(['dashboard', 'sidecar', 'exporter', 'smistatore', 'a
 // Vinted con il primo annuncio in coda: CronoBridge lo compila, tu pubblichi.
 async function openTool(page) {
   if (page === 'vinted') {
-    const { queue = [] } = await chrome.storage.local.get('queue');
-    if (!queue.some((q) => q.status === 'pending')) throw new Error('Nessun annuncio in coda da pubblicare');
-    if ((await autopilot.state()).running) throw new Error('Il pilota automatico sta lavorando: fermalo prima');
+    if (autoStartCtl || (await autopilot.state()).running) throw new Error('Il pilota automatico sta lavorando: mettilo in pausa prima.');
+    const { queue = [], cursor = 0, [ARCHIVE_KEY]: archive, [PUBLICATION_REVIEW]: review } =
+      await chrome.storage.local.get(['queue', 'cursor', ARCHIVE_KEY, PUBLICATION_REVIEW]);
+    const held = heldPublicationKeys(queue, archive, review);
+    const ready = q => q?.status === 'pending' && !q.autoError && !held.has(q.key);
     // Senza questo, un annuncio già compilato una volta non si ricompila da solo.
-    const { cursor = 0 } = await chrome.storage.local.get('cursor');
-    const at = queue[cursor]?.status === 'pending' ? cursor : queue.findIndex((q) => q.status === 'pending');
+    const at = ready(queue[cursor]) ? cursor : queue.findIndex(ready);
+    if (at < 0) throw new Error('Nessun annuncio pronto in coda. Controlla la sezione «Da sistemare».');
     queue[at] = { ...queue[at], lastPrepareSignature: '', lastPrepareStartedAt: '', lastPrepareCompletedAt: '' };
     await chrome.storage.local.set({ queue, cursor: at, targetPlatform: 'vinted', workflowState: 'preparing', cronoBridgeWindowsClosed: false });
     await chrome.tabs.create({ url: 'https://www.vinted.it/items/new' });
