@@ -262,7 +262,7 @@ describe('Pilota automatico: regole', (it) => {
     assert.ok(core.isLoginPath('/member/register/select_type'));
     assert.equal(core.normalizeOptions({}).defaultCondition, 'Buone');
     assert.equal(core.normalizeOptions({ defaultCondition: '' }).defaultCondition, '');
-    assert.ok(core.isSuccessPath('/member/123-nome'));
+    assert.ok(!core.isSuccessPath('/member/123-nome'));
     assert.ok(core.isSuccessPath('/items/456-libro'));
     assert.ok(!core.isSuccessPath('/items/new'));
     assert.ok(!core.isSuccessPath('/member/register/select_type'));
@@ -490,6 +490,30 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(s.done, 2, JSON.stringify(s.blocked));
     assert.equal(win.mock.clicks, 2);
     assert.equal(win.mock.store.queue[2].status, 'pending');
+  }));
+  it('Duo AI: mette in pausa dopo il risultato dell’annuncio in corso e riprende dallo stesso lotto', () => withPage('?esito=conferma', async (win) => {
+    const queue = [item(1), item(2), item(3)];
+    win.start(queue, { limit: 2, onlyKeys: queue.slice(0, 2).map(item => item.key) });
+    const until = Date.now() + 15000;
+    while (!win.mock.clicks && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(win.mock.clicks, 1);
+    win.mock.store[core.PAUSE_KEY] = 'test';
+    const paused = await finished(win);
+    assert.ok(paused.paused, paused.reason);
+    assert.equal(paused.done, 1);
+    assert.equal(win.mock.store.queue[0].status, 'published');
+    assert.equal(win.mock.store.queue[1].status, 'pending');
+    win.mock.store.cronoBridgeAutopilot = { ...paused, runId: 'resumed', running: true, paused: false, phase: 'waiting', nextAt: 0 };
+    const resumed = await finished(win);
+    assert.equal(resumed.done, 2);
+    assert.equal(win.mock.clicks, 2);
+    assert.equal(win.mock.store.queue[2].status, 'pending');
+  }));
+  it('Duo AI: senza conferma, il profilo non basta per segnare pubblicato', () => withPage('?esito=solo-profilo', async win => {
+    win.start([item(1)]);
+    const result = await finished(win);
+    assert.equal(result.done, 0);
+    assert.ok(/incerto/i.test(win.mock.store.queue[0].autoError));
   }));
   it('pubblica in fila e salta quello senza condizione', () => withPage('', async (win) => {
     win.start([item(1), item(2, { sourceCondition: '' }), item(3)]);

@@ -40,6 +40,8 @@ Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli. La 
 
 Duo AI normalizza automaticamente i titoli destinati a Vinted e rispetta la lunghezza esposta dal modulo. Un rifiuto esplicito di formato permette un solo tentativo con un titolo più semplice. L’ISBN-10 si può riprovare come ISBN-13 della stessa edizione quando il codice è valido.
 
+**Metti in pausa** e **Riprendi il lotto** conservano l’avanzamento. **Verifica pubblicati** mostra lo storico locale e controlla le prime tre pagine del profilo Vinted configurato. La verifica si applica anche prima di avviare o riprendere la pubblicazione.
+
 Per i libri senza ISBN, Duo AI usa `0000000000000`. Se il campo «Lingua» compare vuoto nel modulo, seleziona Italiano. Attiva **Imposta sempre Italiano per i libri** nel Pilota automatico per impostarlo anche quando Vinted ha già selezionato un’altra lingua.
 
 Il pilota lavora solo sulle chiavi del lotto e confronta gli annunci Vinted già salvati. Puoi provare subito il modulo. Per aggiornare gli annunci da questa sezione, premi **Aggiorna annunci** in **Vinted**.

@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.4.4
+
+**Pausa, ripresa e verifica delle pubblicazioni.**
+
+- Metti in pausa e riprendi lo stesso lotto, con l'avanzamento conservato. Se un invio è in corso, Duo AI ne attende l'esito.
+- Usa «Verifica pubblicati» per vedere lo storico e controllare gli articoli recenti del profilo Vinted. Duo AI applica il controllo prima di avviare o riprendere una pubblicazione.
+- La conferma «Articolo caricato» vale come esito positivo. Un invio incerto resta da controllare.
+
 ## 2.4.3
 
 **Quantità del lotto a scelta.**

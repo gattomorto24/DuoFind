@@ -31,6 +31,7 @@ import { vintedProfileUrl } from '../app/js/import/vinted-profile.js';
 import * as autopilot from '../cronobridge/autopilot-service.js';
 import { mergeQueue, queueSummary, EBAY_PHOTO } from '../app/js/services/vinted-package.js';
 import { duplicateQueueKeys } from '../app/js/services/vinted-batch.js';
+import { PUBLICATION_REVIEW, recentVintedPublications, reviewPublications } from '../app/js/services/vinted-publications.js';
 import { STORE_NAMES, putMany, notifyChange } from '../app/js/db/db.js';
 import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, sorterItemId, listingRowFromSorter, publishedLinks, firstVintedProfile } from '../app/js/services/wardrobe-link.js';
 import { fetchLatestRelease, normalizeRepo, compareVersions, CHECK_EVERY_MS } from '../app/js/services/update-check.js';
@@ -628,9 +629,12 @@ async function openApp(hash = '') {
 const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'bgRunNow', 'bgDone', 'bgState',
   'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen']);
+const PILOT_ACTIONS = new Set(['cbAutoPause', 'cbAutoResume', 'cbAutoStop']);
+for (const type of [...PILOT_ACTIONS, 'cbAutoVerify']) FROM_EXTENSION.add(type);
 const FROM_PLATFORM_PAGE = new Set(['prefs', 'lookup', 'captureRecord', 'openApp']);
 const FROM_BRIDGE = new Set(['ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions']);
+for (const type of [...PILOT_ACTIONS, 'cbAutoVerify']) FROM_BRIDGE.add(type);
 // Tutte le richieste di DuoFind; le altre (per esempio quelle di CronoBridge,
 // in maiuscolo) non ricevono risposta da qui: le gestisce il loro ascoltatore.
 const KNOWN = new Set([...FROM_EXTENSION, ...FROM_PLATFORM_PAGE, ...FROM_BRIDGE, 'ebayDesc']);
@@ -642,11 +646,14 @@ function allowed(msg, sender) {
   const host = hostOf(url);
   if (host === 'itm.ebaydesc.com') return msg.type === 'ebayDesc';
   if (host === 'localhost' || host === '127.0.0.1') return FROM_BRIDGE.has(msg.type);
+  if (/(^|\.)vinted\.[a-z.]+$/.test(host) && PILOT_ACTIONS.has(msg.type)) return true;
   if (/(^|\.)(ebay|vinted)\.[a-z.]+$/.test(host)) return FROM_PLATFORM_PAGE.has(msg.type);
   return false;
 }
 
 async function handle(msg, sender) {
+  if (PILOT_ACTIONS.has(msg.type) && !sender.url?.startsWith(EXT_ORIGIN) && !['localhost', '127.0.0.1'].includes(hostOf(sender.url))
+    && !await autopilot.owns(sender.tab?.id)) throw new Error('Questa scheda non appartiene al lotto di Duo AI.');
   switch (msg.type) {
     case 'ping': return { version: chrome.runtime.getManifest().version };
     case 'status': return status();
@@ -685,13 +692,18 @@ async function handle(msg, sender) {
     case 'openTool': return openTool(msg.page);
     case 'cbAutoState': return autoStartCtl
       ? { ...(await autopilot.state()), running: true, preparing: true }
-      : autopilot.state();
+      : { ...(await autopilot.state()), review: (await chrome.storage.local.get(PUBLICATION_REVIEW))[PUBLICATION_REVIEW] };
     case 'cbAutoStart': return startCheckedAutopilot(msg);
+    case 'cbAutoResume': return startCheckedAutopilot(msg, true);
+    case 'cbAutoPause': return autopilot.pause();
+    case 'cbAutoVerify': return checkAutopilotPublications();
     case 'cbAutoOptions': return autopilot.options(msg.options);
     case 'cbAutoStop':
       if (autoStartCtl) autoStartCtl.stopped = true;
       return autopilot.stop();
-    case 'cbAutoRetry': return autopilot.retry();
+    case 'cbAutoRetry':
+      if (autoStartCtl) throw new Error('Duo AI sta già avviando o verificando il lotto.');
+      return autopilot.retry();
     case 'bgRunNow': return startBackground({ manual: !!msg.manual });
     case 'bgDone': return finishBackground();
     case 'bgState': return backgroundState();
@@ -744,20 +756,56 @@ async function cbQueueAdd(items) {
 // L'avvio usa solo l'archivio locale. La sincronizzazione aggiorna Vinted
 // a parte, su richiesta o alla scadenza programmata.
 let autoStartCtl = null;
-async function startCheckedAutopilot(msg) {
-  if (autoStartCtl) throw new Error('Duo AI si sta già avviando.');
+async function checkAutopilotPublications() {
+  if (autoStartCtl) throw new Error('Duo AI sta già avviando o verificando il lotto.');
   const ctl = { stopped: false };
   autoStartCtl = ctl;
   try {
-    if ((await autopilot.state()).running) throw new Error('Duo AI sta già lavorando.');
-    const [{ queue = [] }, listings, matches, settings] = await Promise.all([
-      chrome.storage.local.get('queue'), repo.getAllListings(), repo.getAllMatches(), repo.loadSettings(),
+    if ((await autopilot.state()).running) throw new Error('Metti in pausa Duo AI per verificare i pubblicati.');
+    return (await verifyPublications(await repo.loadSettings(), ctl, { manual: true })).review;
+  } finally { autoStartCtl = null; }
+}
+
+async function verifyPublications(settings, ctl, { manual = false, online = true } = {}) {
+  const stored = await chrome.storage.local.get([ARCHIVE_KEY, PROFILE_KEY]);
+  let recent = { items: [], pages: 0 };
+  let warning = '';
+  if (online) {
+    try { recent = await recentVintedPublications(settings, stored[PROFILE_KEY], vintedProfilePage, ctl); }
+    catch (error) { warning = error.message; }
+  }
+  if (ctl.stopped) throw new Error('Verifica interrotta.');
+  const { queue = [] } = await chrome.storage.local.get('queue');
+  const result = reviewPublications(queue, stored[ARCHIVE_KEY] || [], recent.items);
+  const updated = result.changes.size ? queue.map(item => result.changes.has(item.key) ? { ...item, ...result.changes.get(item.key) } : item) : queue;
+  const review = {
+    at: new Date().toISOString(), scanned: recent.items.length, pages: recent.pages, warning,
+    count: result.published.length, published: result.published.slice(0, 100),
+    possible: result.possible
+  };
+  await chrome.storage.local.set({ [PUBLICATION_REVIEW]: review, ...(result.changes.size ? { queue: updated } : {}) });
+  if (warning && !manual) throw new Error(warning);
+  return { queue: updated, review };
+}
+
+async function startCheckedAutopilot(msg, resume = false) {
+  if (autoStartCtl) throw new Error('Duo AI sta già avviando o verificando il lotto.');
+  const ctl = { stopped: false };
+  autoStartCtl = ctl;
+  try {
+    const state = await autopilot.state();
+    if (state.running) throw new Error('Duo AI sta già lavorando.');
+    if (resume && !state.canResume) throw new Error('Non rimangono annunci pronti nel lotto da riprendere.');
+    const [listings, matches, settings] = await Promise.all([
+      repo.getAllListings(), repo.getAllMatches(), repo.loadSettings(),
     ]);
+    const mode = resume ? state.mode : globalThis.CronoBridgeAutopilotCore.normalizeOptions(msg.options).mode;
+    const { queue, review } = await verifyPublications(settings, ctl, { online: mode === 'publish' });
     const exclude = [...new Set([...(Array.isArray(msg.exclude) ? msg.exclude : []),
-      ...duplicateQueueKeys(queue, { listings, matches }, settings)])];
+      ...duplicateQueueKeys(queue, { listings, matches }, settings), ...review.possible.map(item => item.key)])];
     if (ctl.stopped) throw new Error('Avvio interrotto.');
     const bookSource = msg.sourceCategoryId === '267' && Array.isArray(msg.onlyKeys);
-    const run = await autopilot.start(msg.options, exclude, msg.onlyKeys, ctl, bookSource);
+    const run = resume ? await autopilot.resume(exclude, ctl, state.runId) : await autopilot.start(msg.options, exclude, msg.onlyKeys, ctl, bookSource);
     if (ctl.stopped) { await autopilot.stop(); throw new Error('Avvio interrotto.'); }
     return run;
   } finally { autoStartCtl = null; }

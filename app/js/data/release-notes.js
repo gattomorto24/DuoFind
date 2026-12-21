@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.4.4",
+        "publishedAt":  null,
+        "notes":  "**Pausa, ripresa e verifica delle pubblicazioni.**\n\n- Metti in pausa e riprendi lo stesso lotto, con l'avanzamento conservato. Se un invio è in corso, Duo AI ne attende l'esito.\n- Usa «Verifica pubblicati» per vedere lo storico e controllare gli articoli recenti del profilo Vinted. Duo AI applica il controllo prima di avviare o riprendere una pubblicazione.\n- La conferma «Articolo caricato» vale come esito positivo. Un invio incerto resta da controllare."
+    },
+    {
         "version":  "2.4.3",
         "publishedAt":  null,
         "notes":  "**Quantità del lotto a scelta.**\n\n- In «Quanti annunci» puoi digitare un numero intero anche superiore a 50. La stessa scelta è disponibile in CronoBridge e in «Prepara per Vinted».\n- Rimosso il tetto giornaliero interno di Duo AI. Il pilota lavora fino alla quantità scelta e si ferma quando Vinted chiede di rallentare."

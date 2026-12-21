@@ -49,8 +49,8 @@
       if (!action) return;
       event.target.disabled = true;
       try {
-        if (action === "stop") await send("cbAutoStop");
-        if (action === "retry") await send("cbAutoRetry");
+        const type = { stop: "cbAutoStop", retry: "cbAutoRetry", pause: "cbAutoPause", resume: "cbAutoResume", verify: "cbAutoVerify" }[action];
+        if (type) await send(type);
       } catch (error) { showError(error); }
       refresh();
     });
@@ -139,17 +139,19 @@
   function statusHtml(s) {
     if (s.preparing) return `<p><strong>Avvio Duo AI…</strong></p><button class="secondary" type="button" data-duoai="stop">Ferma Duo AI</button>`;
     const failed = s.failed || [];
-    if (!s.runId && !failed.length) return "";
     const head = s.running
-      ? `<strong>Duo AI al lavoro</strong>: ${s.done || 0} di ${s.limit || 0} ${DONE[s.mode] || ""}. Lascia aperta la scheda di Vinted.`
-      : s.runId ? `<strong>Ultimo giro</strong>: ${s.done || 0} ${DONE[s.mode] || ""}. ${esc(s.reason || "Finito.")}` : "";
+      ? `<strong>${s.pausing ? "Pausa richiesta" : "Duo AI al lavoro"}</strong> · ${s.done || 0} di ${s.limit || 0} ${DONE[s.mode] || ""}. Lascia aperta la scheda di Vinted.`
+      : s.runId ? `<strong>${s.paused ? "Lotto in pausa" : "Ultimo lotto"}</strong> · ${s.done || 0} di ${s.limit || 0} ${DONE[s.mode] || ""}. ${esc(s.reason || "Finito.")}` : "";
     const list = s.mode === "check" && s.blocked?.length ? s.blocked : failed;
     return `${head ? `<p>${head}</p>` : ""}
       ${list.length ? `<p><strong>Da sistemare (${list.length})</strong></p><ul>${list.slice(0, 40).map(f => `<li>${esc(f.title)}<small>${esc(f.reason)}</small></li>`).join("")}</ul>` : ""}
       <div class="row">
-        ${s.running ? `<button class="secondary" type="button" data-duoai="stop">Ferma Duo AI</button>` : ""}
+        ${s.running ? `<button class="secondary" type="button" data-duoai="pause"${s.pausing ? " disabled" : ""}>Metti in pausa</button><button class="secondary" type="button" data-duoai="stop">Ferma Duo AI</button>` : ""}
+        ${s.canResume ? `<button type="button" data-duoai="resume">Riprendi il lotto</button>` : ""}
+        <button class="secondary" type="button" data-duoai="verify"${s.running ? " disabled" : ""}>Verifica pubblicati</button>
         ${!s.running && failed.length ? `<button class="quietButton" type="button" data-duoai="retry">Riprova i saltati</button><span class="muted">Prima controlla sul profilo Vinted quelli con esito incerto.</span>` : ""}
-      </div>`;
+      </div>
+      ${globalThis.DuoAiForm.publicationReviewHtml(s.review)}`;
   }
 
   async function refresh() {

@@ -4,6 +4,8 @@
 // globalThis.CronoBridgeAutopilotCore.
 (() => {
   const STATE_KEY = "cronoBridgeAutopilot";
+  const PAUSE_KEY = "cronoBridgeAutopilotPause";
+  const UNCERTAIN = "Esito incerto: controlla sul tuo profilo Vinted se è stato pubblicato";
   const PRICE_RULES = ["queue", "original", "percent"];
   const PRICE_ROUNDS = ["0", "0.5", "1", "5"];
   const PHOTO_MAX = [5, 10, 20];
@@ -474,8 +476,8 @@
   }
 
   const isNewListingPath = path => /^\/items\/new\/?$/i.test(path);
-  /** Dopo «Carica» Vinted porta all'annuncio o al tuo profilo. */
-  const isSuccessPath = path => /^\/items\/\d+(?:-[^/]*)?\/?$/i.test(path) || /^\/member\/\d+/i.test(path);
+  /** Un profilo, da solo, non conferma che Vinted abbia caricato l'annuncio. */
+  const isSuccessPath = path => /^\/items\/\d+(?:-[^/]*)?\/?$/i.test(path);
   // Profumi: l'utente vende solo profumi nuovi e sigillati.
   const isPerfume = text => /\b(profum[oi]|fragranz[ae]|eau de (parfum|toilette|cologne))\b/i.test(String(text || ""));
   const PERFUME_CONDITION = "Nuovo con cartellino";
@@ -489,7 +491,7 @@
   const isSessionPath = path => /^\/session/i.test(path);
 
   globalThis.CronoBridgeAutopilotCore = {
-    STATE_KEY, OPTIONS_KEY, MODES, PARCELS, CONDITIONS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
+    STATE_KEY, PAUSE_KEY, UNCERTAIN, OPTIONS_KEY, MODES, PARCELS, CONDITIONS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
     vintedTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, isNoIsbn, vintedIsbn, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,

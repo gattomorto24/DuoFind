@@ -129,6 +129,9 @@ dopo l'ultimo aggiornamento, usa "Aggiorna" nella Home.
 La prova compila senza mettere in vendita. Il pilota lanciato dal lotto
 lavora solo quel lotto. In "Quanti annunci" digita la quantità che vuoi
 lavorare. La quantità si applica al lotto e il programma non impone un tetto giornaliero.
+Usa "Metti in pausa" e "Riprendi il lotto" per conservare i progressi.
+Da DuoFind o CronoBridge, "Verifica pubblicati" mostra lo storico locale
+e le possibili corrispondenze tra gli articoli recenti del profilo Vinted.
 
 In Duo AI > Descrizione e foto > Descrizione su Vinted puoi scegliere
 "Sostituisci la descrizione con questa" e scrivere il testo del giro.

@@ -130,7 +130,7 @@ export async function openAutopilot(ctx) {
         const currentQueue = await request('cbQueue', {}, 8000);
         const exclude = excludedKeys(currentQueue.keys, state.byId, state.view);
         const sourceCategoryId = source.kind === 'ebay' ? source.category.id : '';
-        await request('cbAutoStart', { options, exclude, onlyKeys, sourceCategoryId }, 30000);
+        await request('cbAutoStart', { options, exclude, onlyKeys, sourceCategoryId }, 120000);
         starting = false;
         closeModal();
         toast(`Duo AI è partito${exclude.length ? `: ${fmtNum(exclude.length)} già su Vinted o non più in vendita li lascio stare` : ''}`, 'ok', 6000);
@@ -146,14 +146,18 @@ export async function openAutopilot(ctx) {
 function statusHtml(s) {
   if (s.preparing) return `<section class="panel ap-status"><p><b>Avvio Duo AI…</b></p><button class="btn sm" data-ap="stop">Ferma</button></section>`;
   const failed = s.failed || [];
-  if (!s.runId && !failed.length) return '';
   const head = s.running
-    ? `<b>Duo AI al lavoro</b>: ${fmtNum(s.done || 0)} di ${fmtNum(s.limit || 0)} ${DONE_LABELS[s.mode] || ''}`
-    : s.runId ? `<b>Ultimo giro</b>: ${fmtNum(s.done || 0)} ${DONE_LABELS[s.mode] || ''}. ${esc(s.reason || 'Finito.')}` : '';
+    ? `<b>${s.pausing ? 'Pausa richiesta' : 'Duo AI al lavoro'}</b> · ${fmtNum(s.done || 0)} di ${fmtNum(s.limit || 0)} ${DONE_LABELS[s.mode] || ''}`
+    : s.runId ? `<b>${s.paused ? 'Lotto in pausa' : 'Ultimo lotto'}</b> · ${fmtNum(s.done || 0)} di ${fmtNum(s.limit || 0)} ${DONE_LABELS[s.mode] || ''}. ${esc(s.reason || 'Finito.')}` : '';
   const list = s.mode === 'check' && s.blocked?.length ? s.blocked : failed;
   return `<section class="panel ap-status">
     ${head ? `<p>${head}</p>` : ''}
-    ${s.running ? `<p><button class="btn sm" data-ap="stop">Ferma</button></p>` : ''}
+    <p>
+      ${s.running ? `<button class="btn sm" data-ap="pause"${s.pausing ? ' disabled' : ''}>Metti in pausa</button> <button class="btn sm" data-ap="stop">Ferma</button>` : ''}
+      ${s.canResume ? '<button class="btn sm primary" data-ap="resume">Riprendi il lotto</button> ' : ''}
+      <button class="btn sm" data-ap="verify"${s.running ? ' disabled' : ''}>Verifica pubblicati</button>
+    </p>
+    ${globalThis.DuoAiForm.publicationReviewHtml(s.review)}
     ${list.length ? `<h3>Da sistemare (${fmtNum(list.length)})</h3>
       <ul class="ap-list">${list.slice(0, 30).map((f) => `<li><span>${esc(f.title)}</span><small class="muted">${esc(f.reason)}</small></li>`).join('')}</ul>` : ''}
     ${!s.running && failed.length ? `<p><button class="btn sm ghost" data-ap="retry">Riprova i saltati</button> <span class="tiny muted">Prima controlla sul profilo Vinted quelli con esito incerto.</span></p>` : ''}
@@ -164,17 +168,32 @@ function statusHtml(s) {
 export function wireAutopilotStatus(el, ctx) {
   if (!el) return;
   let last = null;
+  let timer = 0;
+  let actionPending = false;
+  const actions = { stop: 'cbAutoStop', pause: 'cbAutoPause', resume: 'cbAutoResume', verify: 'cbAutoVerify', retry: 'cbAutoRetry' };
+  el.addEventListener('click', event => {
+    const button = event.target.closest('[data-ap]');
+    const type = actions[button?.dataset.ap];
+    if (!type || actionPending) return;
+    actionPending = true;
+    button.disabled = true;
+    guard(async () => { await request(type, {}, 120000); }).finally(() => {
+      actionPending = false;
+      button.disabled = false;
+      draw();
+    });
+  });
   const draw = async () => {
+    clearTimeout(timer);
     let s;
-    try { s = await request('cbAutoState', {}, 8000); } catch { return; }
+    try { s = await request('cbAutoState', {}, 8000); }
+    catch { if (el.isConnected) timer = setTimeout(draw, 5000); return; }
     if (!el.isConnected) return;
     const html = statusHtml(s);
     if (html !== last) {
       el.innerHTML = last = html;
-      el.querySelector('[data-ap="stop"]')?.addEventListener('click', () => guard(async () => { await request('cbAutoStop', {}); await draw(); }));
-      el.querySelector('[data-ap="retry"]')?.addEventListener('click', () => guard(async () => { await request('cbAutoRetry', {}); await draw(); }));
     }
-    if (s.running) setTimeout(() => { if (el.isConnected) draw(); }, 3000);
+    timer = setTimeout(() => { if (el.isConnected) draw(); }, s.running ? 3000 : 8000);
   };
   draw();
 }

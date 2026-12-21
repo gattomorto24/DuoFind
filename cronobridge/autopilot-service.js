@@ -73,16 +73,16 @@ async function tabExists(tabId) {
 
 /** Ferma il giro. Se era a metà di «Carica», quell'annuncio non si ripete da solo. */
 async function halt(current, reason) {
+  const next = { ...current, running: false, resumable: true, paused: false, phase: 'idle', reason, finishedAt: new Date().toISOString() };
+  await write(next);
   if (current.phase === 'submitting' && current.key) {
     const { queue = [] } = await chrome.storage.local.get('queue');
     const item = queue.find((q) => q.key === current.key && q.status === 'pending');
     if (item) {
-      item.autoError = 'Esito incerto: controlla sul tuo profilo Vinted se è stato pubblicato';
+      item.autoError = core.UNCERTAIN;
       await chrome.storage.local.set({ queue });
     }
   }
-  const next = { ...current, running: false, phase: 'idle', reason, finishedAt: new Date().toISOString() };
-  await write(next);
   await releaseControl(current.tabId);
   return next;
 }
@@ -91,10 +91,13 @@ export async function state() {
   let current = await read();
   // Dopo un riavvio del browser la scheda non c'è più.
   if (current?.running && !await tabExists(current.tabId)) current = await halt(current, 'La scheda di Vinted è stata chiusa.');
-  const { queue = [] } = await chrome.storage.local.get('queue');
+  const { queue = [], [core.PAUSE_KEY]: pauseRun } = await chrome.storage.local.get(['queue', core.PAUSE_KEY]);
   return {
     ...(current || {}),
     running: Boolean(current?.running),
+    pausing: Boolean(current?.running && pauseRun === current.runId),
+    canResume: Boolean(current && !current.running && (current.resumable ?? Boolean(current.reason))
+      && current.done < current.limit && core.nextIndex(queue, current) >= 0),
     failed: queue.filter((q) => q.status === 'pending' && q.autoError).map((q) => ({ key: q.key, title: q.title || '', reason: q.autoError })),
   };
 }
@@ -118,20 +121,65 @@ export async function start(options, exclude = [], onlyKeys = null, ctl = {}, bo
     runId: crypto.randomUUID(),
     tabId: null,
     exclude: Array.isArray(exclude) ? exclude.filter((k) => typeof k === 'string') : [],
-    onlyKeys: Array.isArray(onlyKeys) ? [...new Set(onlyKeys.filter((k) => typeof k === 'string'))] : null,
+    onlyKeys: [...new Set((Array.isArray(onlyKeys) ? onlyKeys : (saved.queue || []).map(q => q.key)).filter(k => typeof k === 'string'))],
     seen: [], blocked: [], done: 0, failures: 0, phase: 'idle', key: '', reason: '', nextAt: 0, fresh: true,
     startedAt: new Date().toISOString(),
   };
   if (core.nextIndex(saved.queue || [], run) < 0) throw new Error('Non c\'è nessun annuncio in coda che il pilota possa fare');
   if (ctl.stopped) throw new Error('Avvio interrotto.');
-  await write(run);
   await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'idle', [core.OPTIONS_KEY]: opts });
-  if (ctl.stopped) { await stop(); throw new Error('Avvio interrotto.'); }
-  const tab = await chrome.tabs.create({ url: NEW_LISTING_URL });
-  // Controllo completo: solo se l'hai acceso e hai dato il permesso.
-  const trusted = run.fullControl ? await takeControl(tab.id) : false;
-  await write({ ...(await read()), tabId: tab.id, trusted, trustedNote: run.fullControl && !trusted ? 'Controllo completo non attivo (permesso non dato o rifiutato): lavoro nel modo di prima.' : '' });
+  return openRun(run, ctl);
+}
+
+async function openRun(run, ctl, existingTab = null) {
+  if (ctl.stopped) throw new Error('Avvio interrotto.');
+  const tab = existingTab || await chrome.tabs.create({ url: 'about:blank' });
+  try {
+    const trusted = run.fullControl ? await takeControl(tab.id) : false;
+    if (ctl.stopped) throw new Error('Avvio interrotto.');
+    await write({ ...run, tabId: tab.id, trusted, trustedNote: run.fullControl && !trusted ? 'Controllo completo non attivo: lavoro nel modo di prima.' : '' });
+    await chrome.tabs.update(tab.id, existingTab ? { active: true } : { url: NEW_LISTING_URL });
+    if (existingTab) {
+      const ready = await chrome.tabs.sendMessage(tab.id, { type: 'CB_AUTO_READY' }).catch(() => null);
+      if (!ready?.ready) await chrome.tabs.reload(tab.id);
+    }
+    return state();
+  } catch (error) {
+    const current = await read();
+    if (current?.runId === run.runId) await halt(current, 'Impossibile aprire la scheda del pilota.');
+    await releaseControl(tab.id);
+    if (!existingTab) await chrome.tabs.remove(tab.id).catch(() => {});
+    throw error;
+  }
+}
+
+export async function owns(tabId) {
+  return tabId != null && (await read())?.tabId === tabId;
+}
+
+export async function pause() {
+  const current = await read();
+  if (current?.running) await chrome.storage.local.set({ [core.PAUSE_KEY]: current.runId });
   return state();
+}
+
+export async function resume(exclude, ctl, previousRunId) {
+  const current = await read();
+  const { queue = [], [MOVED_KEY]: moved } = await chrome.storage.local.get(['queue', MOVED_KEY]);
+  if (moved) throw new Error('DuoFind è stato spostato: usa la copia nuova');
+  if (!current || current.running || !current.runId || current.runId !== previousRunId || current.resumable === false || current.done >= current.limit) {
+    throw new Error('Non c’è un lotto interrotto da riprendere.');
+  }
+  const run = {
+    ...current, runId: crypto.randomUUID(), running: true, resumable: false, paused: false, failures: 0,
+    reason: '', finishedAt: null, phase: 'waiting', key: '', nextAt: 0, fresh: false, retrying: null,
+    exclude: [...new Set([...(current.exclude || []), ...exclude])],
+    onlyKeys: current.onlyKeys ?? queue.filter(q => !(q.addedAt || q.createdAt) || !current.startedAt || (q.addedAt || q.createdAt) <= current.startedAt).map(q => q.key)
+  };
+  if (core.nextIndex(queue, run) < 0) throw new Error('Nel lotto non restano annunci pronti da pubblicare.');
+  const tab = current.tabId == null ? null : await chrome.tabs.get(current.tabId).catch(() => null);
+  const existing = /^https:\/\/(?:www\.)?vinted\.(?:it|com)\//i.test(tab?.url || '') ? tab : null;
+  return openRun(run, ctl, existing);
 }
 
 /**
@@ -169,17 +217,37 @@ export async function stop() {
 
 /** Rimette in gioco gli annunci saltati (dopo averli sistemati). */
 export async function retry() {
+  const current = await read();
+  if (current?.running) throw new Error('Metti in pausa Duo AI prima di rimettere in coda i saltati.');
   const { queue = [] } = await chrome.storage.local.get('queue');
+  const reset = new Set();
   for (const q of queue) {
-    if (q.status !== 'pending' || /^Esito incerto\b/i.test(q.autoError || '')) continue;
+    if (q.status !== 'pending' || !q.autoError || /^Esito incerto\b/i.test(q.autoError)) continue;
+    reset.add(q.key);
     delete q.autoError;
     delete q.autoCheck;
   }
   await chrome.storage.local.set({ queue });
+  if (current && reset.size) await write({
+    ...current, seen: (current.seen || []).filter(key => !reset.has(key)),
+    blocked: (current.blocked || []).filter(item => !reset.has(item.key)),
+    tries: Object.fromEntries(Object.entries(current.tries || {}).filter(([key]) => !reset.has(key)))
+  });
   return state();
 }
 
 if (globalThis.chrome?.runtime?.onMessage) {
+  chrome.runtime.onInstalled?.addListener(async ({ reason }) => {
+    if (reason !== 'update') return;
+    const current = await read();
+    if (current?.running) await halt(current, 'DuoFind è stato aggiornato. Puoi riprendere il lotto.');
+  });
+  chrome.storage.onChanged?.addListener((changes, area) => {
+    const change = changes[core.STATE_KEY];
+    if (area === 'local' && change?.oldValue?.running && change.newValue && !change.newValue.running) {
+      releaseControl(change.oldValue.tabId).catch(() => {});
+    }
+  });
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === 'CB_AUTO_HELLO') {
       read().then(async (current) => {

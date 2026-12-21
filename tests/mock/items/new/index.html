@@ -261,8 +261,17 @@
             return;
           }
           if (window.mock.outcome === 'ok' || window.mock.outcome.startsWith('formato-')) {
-            window.mock.published.push(record); window.__path = `/member/${1000 + window.mock.clicks}`;
+            window.mock.published.push(record); window.__path = `/items/${1000 + window.mock.clicks}-prova`;
           }
+          if (window.mock.outcome === 'conferma') {
+            $('#errors').innerHTML = '<div role="alert">Inserisci un codice ISBN per continuare</div><div role="alert">Il campo prezzo deve essere maggiore o uguale a 1.0</div>';
+            setTimeout(() => {
+              window.mock.published.push(record);
+              window.__path = '/member/1000';
+              $('form').insertAdjacentHTML('beforeend', '<section role="dialog"><div>Articolo caricato</div><button type="button">Carica un altro articolo</button></section>');
+            }, 380);
+          }
+          if (window.mock.outcome === 'solo-profilo') window.__path = '/member/1000';
           if (window.mock.outcome === 'errore') $('#errors').innerHTML = '<div role="alert">La marca è obbligatoria</div>';
         }, 80);
       });

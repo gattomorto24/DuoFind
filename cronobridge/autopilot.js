@@ -19,10 +19,14 @@
   if (!core || (!window.__cronoBridgeAutopilotTiming && !/(^|\.)vinted\.(it|com)$/i.test(location.hostname))) return;
 
   const PANEL_ID = "cbap-panel";
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message?.type === "CB_AUTO_READY" && sender.id === chrome.runtime.id) reply({ ready: true });
+  });
   // I test usano tempi brevi.
   const timing = Object.assign({ tick: 1000, afterSubmit: 60000, errorGrace: 4000, settle: 1500, buttonWait: 30000, loginGrace: 8000, sessionWait: 60000, categoryWait: 2500, fillTimeout: 180000 }, window.__cronoBridgeAutopilotTiming || {});
   // Il giro di cui questa scheda è la scheda del pilota ("" = nessuno).
   let ownerRun = "";
+  let activeRun = "";
   let working = false;
   let leaving = false;
   // Da quando la scheda è sulla pagina di accesso o di rinnovo sessione.
@@ -46,11 +50,15 @@
 
   const readState = async () => (await chrome.storage.local.get(core.STATE_KEY))[core.STATE_KEY] || null;
   async function writeState(patch) {
-    const state = { ...(await readState() || {}), ...patch };
+    const current = await readState();
+    if (activeRun && (current?.runId !== activeRun || !current.running)) return current || {};
+    const state = { ...current, ...patch };
     await chrome.storage.local.set({ [core.STATE_KEY]: state });
     return state;
   }
-  const stop = (reason, patch = {}) => writeState({ running: false, reason, phase: "idle", finishedAt: new Date().toISOString(), ...patch });
+  const stop = (reason, patch = {}) => writeState({ running: false, resumable: true, reason, phase: "idle", finishedAt: new Date().toISOString(), ...patch });
+  const pauseRequested = async state => (await chrome.storage.local.get(core.PAUSE_KEY))[core.PAUSE_KEY] === state.runId;
+  const pauseRun = () => stop("Lotto in pausa.", { paused: true, key: "", trusted: false });
 
   // ------------------------------------------------------------ La pagina
 
@@ -73,6 +81,17 @@
   }
 
   const openDialog = () => [...document.querySelectorAll('[role="dialog"], [data-testid*="modal" i]')].find(el => visible(el) && !ours(el) && el.textContent.trim());
+
+  function confirmation(mode) {
+    if (mode === "publish" && core.isSuccessPath(path())) return true;
+    const labels = mode === "draft" ? ["bozza salvata", "draft saved"] : ["articolo caricato", "item uploaded", "item published"];
+    if ([...document.querySelectorAll('h1,h2,h3,[role="heading"]')].some(el => visible(el) && !ours(el) && labels.includes(core.normalize(el.textContent)))) return true;
+    if (mode !== "publish") return false;
+    // Il riepilogo di conferma sul profilo può avere un titolo non semantico.
+    const another = [...document.querySelectorAll('button,[role="button"],a')].find(el => visible(el) && !ours(el)
+      && /^(carica un altro articolo|upload another item)$/.test(core.normalize(el.textContent)));
+    return Boolean(another && labels.some(label => core.normalize(document.body.innerText).includes(label)));
+  }
 
   function submitButton(mode) {
     const testId = mode === "draft" ? "upload-form-save-draft-button" : "upload-form-save-button";
@@ -257,7 +276,8 @@
   }
 
   async function markItem(key, patch) {
-    const { queue = [] } = await chrome.storage.local.get("queue");
+    const { queue = [], [core.STATE_KEY]: current } = await chrome.storage.local.get(["queue", core.STATE_KEY]);
+    if (activeRun && (current?.runId !== activeRun || !current.running)) return null;
     const i = queue.findIndex(q => q.key === key);
     if (i < 0) return null;
     queue[i] = { ...queue[i], ...patch };
@@ -279,7 +299,7 @@
       nextAt: Date.now() + (window.__cronoBridgeAutopilotTiming ? 0 : 5000)
     };
     if (failures >= core.MAX_FAILURES_IN_A_ROW) {
-      return stop(`${failures} annunci di fila non riusciti: mi fermo. L'ultimo motivo: ${reason}`, patch);
+      return stop(`${failures} annunci di fila non riusciti: mi fermo. L'ultimo motivo: ${reason}`, { ...patch, phase: "idle" });
     }
     return writeState(patch);
   }
@@ -288,9 +308,10 @@
     const completedAt = new Date().toISOString();
     if (state.mode !== "check") {
       const status = state.mode === "draft" ? "skipped" : "published";
-      const marked = await markItem(key, { status, completedAt, autoError: "", autoCheck: "", draft: state.mode === "draft" });
+      const listingUrl = core.isSuccessPath(path()) ? location.href : "";
+      const marked = await markItem(key, { status, completedAt, autoError: "", autoCheck: "", draft: state.mode === "draft", vintedListingUrl: listingUrl });
       if (marked && state.mode === "publish" && window.CronoBridgeArchive?.saveArchiveRecord) {
-        await window.CronoBridgeArchive.saveArchiveRecord(marked.item, { platform: "vinted", status, index: marked.index, completedAt, listingUrl: location.href });
+        await window.CronoBridgeArchive.saveArchiveRecord(marked.item, { platform: "vinted", status, index: marked.index, completedAt, listingUrl }).catch(error => console.warn("Archivio Duo AI:", error));
       }
     }
     return writeState({
@@ -304,7 +325,12 @@
     });
   }
 
-  const UNCERTAIN = "Esito incerto: controlla sul tuo profilo Vinted se è stato pubblicato";
+  const UNCERTAIN = core.UNCERTAIN;
+
+  async function interrupt(state, reason) {
+    if (state.phase === "submitting" && state.key) await markItem(state.key, { autoError: UNCERTAIN });
+    return stop(reason);
+  }
 
   function rejectedByForm(state, item, errors) {
     const reason = [...new Set(errors)].slice(0, 3).join(" · ").slice(0, 240);
@@ -336,6 +362,7 @@
     // «Ferma» può essere stato premuto nel frattempo.
     const current = await readState();
     if (!current?.running || current.runId !== state.runId) return null;
+    if (await pauseRequested(current)) return pauseRun();
     // Prezzo e pacco si rimettono subito prima di «Carica»: Vinted può averli
     // cambiati ridisegnando il modulo (succedeva col pacco dei vasi).
     if (window.CronoBridgeForm?.refreshPrice) {
@@ -379,12 +406,15 @@
       }
       const current = await readState();
       if (!current?.running || current.runId !== state.runId) return null;
-      if (previousRejection && core.isSuccessPath(path())) return succeed(current, item.key);
+      if (previousRejection && confirmation(current.mode)) return succeed(current, item.key);
+      if (await pauseRequested(current)) return previousRejection ? rejectedByForm(current, item, previousRejection) : pauseRun();
       const siteBlockBeforeClick = blockedByVinted();
       if (siteBlockBeforeClick) return stop(siteBlockBeforeClick);
       if (!core.isNewListingPath(path())) break;
-      const submitting = await writeState({ phase: "submitting", key: item.key });
+      const submittedAt = Date.now();
+      const submitting = await writeState({ phase: "submitting", key: item.key, submittedAt });
       if (!submitting.running || submitting.runId !== state.runId) return null;
+      if (await pauseRequested(submitting)) return previousRejection ? rejectedByForm(submitting, item, previousRejection) : pauseRun();
       button.click();
       const started = Date.now();
       let corrected = false;
@@ -392,15 +422,18 @@
         await wait(Math.min(500, timing.tick));
         const now = await readState();
         if (!now?.running || now.runId !== state.runId) return null;
-        if (core.isSuccessPath(path())) return succeed(now, item.key);
+        if (confirmation(now.mode)) return succeed(now, item.key);
         const blocked = blockedByVinted();
         if (blocked) {
           await markItem(item.key, { autoError: UNCERTAIN });
           return stop(blocked);
         }
         const errors = errorTexts().filter(text => !before.has(text));
-        if (!errors.length || !core.isNewListingPath(path()) || openDialog() || Date.now() - started < timing.errorGrace) continue;
+        const grace = errors.length > 1 ? timing.errorGrace * 3 : timing.errorGrace;
+        if (!errors.length || !core.isNewListingPath(path()) || openDialog() || Date.now() - started < grace) continue;
+        if (await pauseRequested(now)) return rejectedByForm(now, item, errors);
         corrected = await repairValidation(errors, now, triedFields);
+        if (confirmation(now.mode)) return succeed(now, item.key);
         if (!corrected) return rejectedByForm(now, item, errors);
         previousRejection = errors;
         break;
@@ -413,25 +446,27 @@
   }
 
   async function step(state) {
+    if (state.phase === "submitting" && confirmation(state.mode)) return succeed(state, state.key);
+    if (state.phase !== "submitting" && await pauseRequested(state)) return pauseRun();
     const blocked = blockedByVinted();
-    if (blocked) return stop(blocked);
+    if (blocked) return interrupt(state, blocked);
     // Rinnovo della sessione: Vinted torna da solo al modulo.
     if (core.isSessionPath(path())) {
       sessionSince ||= Date.now();
       if (Date.now() - sessionSince < timing.sessionWait) return null;
-      return stop("Vinted non riesce a rinnovare l'accesso. Ricarica la pagina, accedi se te lo chiede e fai ripartire il pilota.");
+      return interrupt(state, "Vinted non riesce a rinnovare l'accesso. Ricarica la pagina, accedi se te lo chiede e fai ripartire il pilota.");
     }
     sessionSince = 0;
     if (core.isLoginPath(path())) {
       loginSince ||= Date.now();
       if (Date.now() - loginSince < timing.loginGrace) return null;
-      return stop("Non hai effettuato l'accesso a Vinted. Accedi, poi fai ripartire il pilota.");
+      return interrupt(state, "Non hai effettuato l'accesso a Vinted. Accedi, poi fai ripartire il pilota.");
     }
     loginSince = 0;
 
     if (state.phase === "submitting") {
       // La pagina è stata ricaricata dopo «Carica».
-      if (core.isSuccessPath(path())) return succeed(state, state.key);
+      if (state.submittedAt && Date.now() - state.submittedAt < timing.afterSubmit) return null;
       await markItem(state.key, { autoError: UNCERTAIN });
       return stop(`${UNCERTAIN}.`);
     }
@@ -446,8 +481,9 @@
     const index = core.nextIndex(queue, state);
     // «Prova» finita: che sia chiaro che non è stato pubblicato niente.
     const end = state.mode === "check" ? "Prova finita: non ho pubblicato niente. Per pubblicare davvero scegli «Pubblica» nelle impostazioni di Duo AI." : "";
-    if (state.done >= state.limit) return stop(end);
-    if (index < 0) return stop(end);
+    if (state.done >= state.limit || index < 0) {
+      return stop(end, { resumable: state.done < state.limit && Boolean(state.blocked?.length), paused: false });
+    }
     if (!core.isNewListingPath(path())) return go("https://www.vinted.it/items/new");
     // Un modulo già usato (pagina non ricaricata, o ricaricata a metà) si riapre pulito.
     if (state.phase === "filling" || (!state.fresh && state.seen?.length)) {
@@ -473,6 +509,7 @@
     }
     const now = await readState();
     if (!now?.running || now.runId !== state.runId) return null;
+    if (await pauseRequested(now)) return pauseRun();
     const stillBlocked = blockedByVinted();
     if (stillBlocked) return stop(stillBlocked);
     // Dati mancanti nell'annuncio non dicono nulla sulla pagina di Vinted.
@@ -508,13 +545,23 @@
       document.documentElement.append(panel);
       lastHtml = "";
       panel.addEventListener("click", async event => {
-        const action = event.target.closest("[data-cbap]")?.dataset.cbap;
-        if (action === "stop") await stop("Fermato da te.");
+        const button = event.target.closest("[data-cbap]");
+        const action = button?.dataset.cbap;
         if (action === "close") { dismissedRun = (await readState())?.runId || ""; panel.remove(); }
+        const type = { pause: "cbAutoPause", resume: "cbAutoResume", stop: "cbAutoStop" }[action];
+        if (!type) return;
+        button.disabled = true;
+        try {
+          const result = await chrome.runtime.sendMessage({ type });
+          if (result?.error) throw new Error(result.error);
+        } catch (error) {
+          panel.querySelector("[data-cbap-feedback]").textContent = error.message || "Comando non riuscito.";
+        } finally { button.disabled = false; }
       });
     }
     const seconds = Math.max(0, Math.ceil(((state.nextAt || 0) - Date.now()) / 1000));
-    const doing = !state.running ? (state.reason || "Finito.")
+    const doing = state.pausing ? "Metto in pausa dopo aver verificato l’annuncio in corso."
+      : !state.running ? (state.reason || "Finito.")
       : state.phase === "waiting" ? `Prossimo annuncio fra ${seconds} s`
         : state.phase === "submitting" ? "Aspetto la risposta di Vinted…"
           : state.phase === "filling" ? "Compilo il modulo…" : "Preparo il prossimo…";
@@ -528,7 +575,9 @@
       ${state.running && state.trustedNote ? `<p class="cbap-note">${escapeHtml(state.trustedNote)}</p>` : ""}
       ${state.running && state.mode === "check" ?`<p class="cbap-note"><b>Modalità Prova:</b> compilo e controllo ogni annuncio, ma non premo «Carica». Per pubblicare scegli «Pubblica» in Duo AI.</p>` : ""}
       ${blocked.length ? `<ul>${blocked.slice(-4).map(b => `<li><span>${escapeHtml(b.title.slice(0, 50))}</span><small>${escapeHtml(b.reason)}</small></li>`).join("")}</ul>` : ""}
-      ${state.running ? `<p class="cbap-note">Lascia aperta questa scheda e non scrivere nel modulo.</p><button type="button" data-cbap="stop">Ferma</button>` : `<button type="button" data-cbap="close">Chiudi</button>`}`;
+      <p data-cbap-feedback role="status"></p>
+      ${state.running ? `<button type="button" data-cbap="pause"${state.pausing ? " disabled" : ""}>Metti in pausa</button><button type="button" data-cbap="stop">Ferma</button>`
+        : `${(state.resumable ?? Boolean(state.reason)) && state.done < state.limit ? `<button type="button" data-cbap="resume">Riprendi il lotto</button>` : ""}<button type="button" data-cbap="close">Chiudi</button>`}`;
     if (html !== lastHtml) { panel.innerHTML = html; lastHtml = html; }
   }
 
@@ -537,17 +586,21 @@
   async function tick() {
     if (!globalThis.chrome?.runtime?.id) return clearInterval(timer);
     const state = await readState();
+    if (state?.running) state.pausing = await pauseRequested(state);
     if (state?.running && ownerRun !== state.runId) await hello(state);
     render(state);
     if (!state?.running || ownerRun !== state.runId || working || leaving) return null;
     working = true;
+    activeRun = state.runId;
     try {
       await step(state);
     } catch (error) {
       console.warn("Pilota automatico:", error);
-      await stop(`Errore del pilota: ${error?.message || error}`);
+      const current = await readState();
+      if (current?.runId === activeRun && current.running) await interrupt(current, `Errore del pilota: ${error?.message || error}`);
     } finally {
       working = false;
+      activeRun = "";
       render(await readState());
     }
     return null;

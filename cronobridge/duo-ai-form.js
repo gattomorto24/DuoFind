@@ -220,5 +220,24 @@
   /** Il testo del tasto di avvio: dice subito se pubblicherà davvero. */
   const startLabel = mode => ({ check: "Avvia la prova (non pubblica)", draft: "Avvia: salva bozze", publish: "Avvia e pubblica" }[mode] || "Avvia la prova (non pubblica)");
 
-  globalThis.DuoAiForm = { render, read, describe, startLabel, MODES };
+  function publicationReviewHtml(review) {
+    if (!review) return "";
+    const row = item => {
+      const text = esc(item.title || "Annuncio");
+      const url = /^https:\/\/(?:www\.)?vinted\.[a-z.]+\/items\/\d+(?:[-/][^\s]*)?$/i.test(item.url || "") ? item.url : "";
+      return `<li>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${text}</a>` : text}</li>`;
+    };
+    const published = review.published || [];
+    const possible = review.possible || [];
+    return `
+      <p>${review.pages ? `Verifica su Vinted · ${review.scanned} articoli recenti letti.` : "Verifica locale dello storico."} ${esc(review.warning || "")}</p>
+      ${published.length ? `<details><summary>Pubblicati nello storico (${review.count})</summary>
+        ${review.count > published.length ? `<p>Ultimi ${published.length}. Lo storico completo è nell’Archivio di CronoBridge.</p>` : ""}
+        <ul class="duoai-publication-list">${published.map(row).join("")}</ul></details>` : "<p>Nessun annuncio nello storico delle pubblicazioni.</p>"}
+      ${possible.length ? `<details open><summary>Possibili duplicati trovati su Vinted (${possible.length})</summary>
+        <p>Duo AI li esclude dal lotto. Apri i link per controllarli.</p>
+        <ul class="duoai-publication-list">${possible.map(row).join("")}</ul></details>` : ""}`;
+  }
+
+  globalThis.DuoAiForm = { render, read, describe, startLabel, publicationReviewHtml, MODES };
 })();

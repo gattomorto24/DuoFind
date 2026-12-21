@@ -1,5 +1,6 @@
 import { describe, assert } from '../lib/harness.js';
 import { collectVintedBatch, batchCandidates, duplicateQueueKeys, prepareVintedBatch } from '../../app/js/services/vinted-batch.js';
+import { recentVintedPublications, reviewPublications } from '../../app/js/services/vinted-publications.js';
 import { readEbayProfile, syncProfiles } from '../../app/js/services/profile-sync.js';
 import { startStatusCheck } from '../../app/js/services/status-check.js';
 import { needsEnrichment, queueItemFromListing } from '../../app/js/services/vinted-package.js';
@@ -231,5 +232,33 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     assert.equal(core.nextIndex(queue, { onlyKeys: ['a', 'b'], exclude: ['a'] }), 2);
     assert.equal(core.nextIndex(queue, { onlyKeys: ['a', 'b'], exclude: ['a'], seen: ['b'] }), -1);
     assert.equal(core.nextIndex(queue, { onlyKeys: [] }), -1);
+  });
+});
+describe('Verifica pubblicazioni di Duo AI', (it) => {
+  it('recupera un pubblicato dallo storico e segnala le omonimie online senza risolvere gli esiti incerti', () => {
+    const book = { key: 'nuova-importazione', status: 'pending', ebayUrl: 'https://www.ebay.it/itm/300000000042', title: 'Volume già pubblicato' };
+    const uncertain = { key: 'incerto', status: 'pending', title: 'Studio Sex 2004 (codice 793)', autoError: 'Esito incerto' };
+    const knownVintedUrl = 'https://www.vinted.it/items/100-studio';
+    const result = reviewPublications([book, uncertain],
+      [{ platform: 'vinted', status: 'published', title: book.title, metadata: { key: 'duofind:ebay:300000000042' }, listing_url: 'https://www.vinted.it/items/43' }],
+      [{ title: 'Studio sex 2004', url: knownVintedUrl }]);
+    assert.equal(result.changes.get(book.key).status, 'published');
+    assert.equal(result.changes.has(uncertain.key), false);
+    assert.deepEqual(result.possible, [{ key: uncertain.key, title: uncertain.title, url: knownVintedUrl }]);
+  });
+  it('legge al massimo tre pagine recenti e si ferma se Vinted chiede di rallentare', async () => {
+    const pages = [];
+    const report = await recentVintedPublications(settings(), '', async ({ page }) => {
+      pages.push(page);
+      return wardrobe(Array.from({ length: 20 }, (_, i) => vItem(page * 20 + i, 'Volume ' + i)), 100, page);
+    }, {});
+    assert.deepEqual(pages, [1, 2, 3]);
+    assert.equal(report.items.length, 60);
+    const attempts = [];
+    await assert.rejects(recentVintedPublications(settings(), '', async ({ page }) => {
+      attempts.push(page);
+      return { status: 429 };
+    }, {}), /interrotta/i);
+    assert.deepEqual(attempts, [1]);
   });
 });
