@@ -6,14 +6,14 @@ import { state, loadState } from './services/state.js';
 import { detectExtension, inExtension, request } from './services/extension-client.js';
 import { runAnalysis, isRunning, analysisDue } from './services/analysis.js';
 import { CONTEXT_ID } from './db/db.js';
-import { renderDashboard } from './ui/views/dashboard.js';
 import { renderListings } from './ui/views/listings.js';
 import { renderMatches } from './ui/views/matches.js';
 import { renderImport } from './ui/views/import.js';
 import { renderSettings } from './ui/views/settings.js';
 import { renderReleaseNotes } from './ui/views/release-notes.js';
 import { renderVinted } from './ui/views/vinted.js';
-import { renderCleanup } from './ui/views/cleanup.js';
+import { renderMigration } from './ui/views/migration.js';
+import { renderSales } from './ui/views/sales.js';
 import { checkStatusUI, scheduleAutoStatusCheck, setStatusHooks, backgroundRunning } from './ui/status-runner.js';
 import { statusCheckRunning } from './services/status-check.js';
 import { updateRunning } from './services/auto-update.js';
@@ -28,8 +28,9 @@ import { renderModernShell, updateModernChrome, maybeShowIntro } from './ui/shel
 import { renderHome } from './ui/views/home.js';
 
 const ROUTES = {
-  dashboard: { title: 'Home', icon: 'home', render: (m, c) => (isModern() ? renderHome(m, c) : renderDashboard(m, c)) },
-  'da-cancellare': { title: 'Da cancellare', icon: 'trash', render: (m, c) => renderCleanup(m, c), count: () => state.view.cleanup?.items.length || 0, alert: true },
+  dashboard: { title: 'Home', icon: 'home', render: renderHome },
+  migrazione: { title: 'Migrazione eBay → Vinted', icon: 'folder', render: renderMigration },
+  venduti: { title: 'Venduti', icon: 'review', render: renderSales },
   duplicati: { title: 'Doppi', icon: 'copy', render: (m, c) => renderMatches(m, c, { mode: 'dup' }), count: () => state.view.accepted.length },
   verificare: { title: 'Da controllare', icon: 'review', render: (m, c) => renderMatches(m, c, { mode: 'review' }), count: () => state.view.review.length },
   'solo-ebay': { title: 'Solo eBay', icon: 'single', render: (m, c, p) => renderListings(m, c, { fixedPlatform: 'ebay', onlySingles: true, params: p }), count: () => state.view.soloEbay.length },
@@ -40,7 +41,7 @@ const ROUTES = {
   impostazioni: { title: 'Impostazioni', icon: 'settings', render: (m, c, p) => renderSettings(m, c, p) },
   novita: { title: 'Note di rilascio', icon: 'sparkle', render: (m) => renderReleaseNotes(m) },
 };
-const NAV = [['', ['dashboard', 'da-cancellare', 'duplicati', 'verificare', 'solo-ebay', 'solo-vinted', 'annunci']], ['Strumenti', ['vinted', 'importa', 'impostazioni', 'novita']]];
+const NAV = [['', ['dashboard', 'migrazione', 'venduti']], ['Strumenti', ['vinted', 'importa', 'impostazioni', 'novita']]];
 
 let current = { name: 'dashboard', params: {} };
 
@@ -48,7 +49,7 @@ function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [name, query = ''] = raw.split('?');
   const params = Object.fromEntries(new URLSearchParams(query));
-  return { name: ROUTES[name] ? name : 'dashboard', params };
+  return { name: name === 'da-cancellare' ? 'venduti' : ROUTES[name] ? name : 'dashboard', params };
 }
 
 // ---------------------------------------------------------------- Tema
@@ -270,7 +271,7 @@ window.addEventListener('hashchange', () => {
   render();
   $('#view')?.focus({ preventScroll: true });
   window.scrollTo({ top: 0 });
-  if (['vinted', 'solo-ebay', 'dashboard'].includes(current.name)) loadVintedQueue().then(() => updateChrome());});
+  if (['vinted', 'migrazione', 'solo-ebay', 'dashboard'].includes(current.name)) loadVintedQueue().then(() => updateChrome());});
 
 // Aggiorna quando altri contesti (es. l'estensione) modificano i dati.
 const reloadFromOutside = debounce(() => { if (!isRunning()) refresh(); }, 600);
@@ -282,7 +283,7 @@ try {
 // La coda di CronoBridge cambia quando pubblichi su Vinted.
 if (inExtension && chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.queue) loadVintedQueue().then(() => { updateChrome(); if (['vinted', 'dashboard'].includes(current.name) && !$('#modal-root')?.innerHTML) render(); });
+    if (area === 'local' && (changes.queue || changes.cronoBridgeArchiveItems)) loadVintedQueue().then(() => { updateChrome(); if (['vinted', 'migrazione', 'dashboard'].includes(current.name) && !$('#modal-root')?.innerHTML) render(); });
     // Nuova versione trovata su GitHub: l'avviso nella Home si aggiorna.
     if (area === 'local' && changes.duofindUpdate) loadUpdateState().then(() => { if (current.name === 'dashboard' && !$('#modal-root')?.innerHTML) render(); });
   });

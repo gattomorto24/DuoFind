@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.5.0",
+        "publishedAt":  null,
+        "notes":  "**Migrazione per categorie del negozio eBay e controllo dei venduti.**\n\n- Apri una categoria personale del negozio e aggiorna gli elenchi eBay e Vinted. La vista «Da fare» esclude gli annunci già abbinati, pubblicati o in coda.\n- «Venduti» mostra le coppie che richiedono un controllo e prende il posto di «Da cancellare». Gli aggiornamenti conservano anche gli annunci chiusi nell’archivio.\n- «Vai avanti» salta la pausa tra due annunci soltanto su richiesta. Se Vinted segnala insieme ISBN e prezzo mancanti, Duo AI prova a riscrivere entrambi e verifica l’esito prima di riprovare l’invio."
+    },
+    {
         "version":  "2.4.4",
         "publishedAt":  null,
         "notes":  "**Pausa, ripresa e verifica delle pubblicazioni.**\n\n- Metti in pausa e riprendi lo stesso lotto, con l'avanzamento conservato. Se un invio è in corso, Duo AI ne attende l'esito.\n- Usa «Verifica pubblicati» per vedere lo storico e controllare gli articoli recenti del profilo Vinted. Duo AI applica il controllo prima di avviare o riprendere una pubblicazione.\n- La conferma «Articolo caricato» vale come esito positivo. Un invio incerto resta da controllare."

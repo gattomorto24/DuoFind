@@ -41,7 +41,7 @@ export async function compareForBatch(settings, { match = matchInWorker } = {}) 
   return { listings, matches: result.matches };
 }
 
-async function importBatchPage(items, category) {
+export async function importBatchPage(items, category) {
   const old = new Map((await repo.getAllListings()).map((l) => [l.id, l]));
   const records = items.map((it) => {
     const b = buildRecord({ ...it, platform: 'ebay', category: category.id ? category.label : '' }, mapping, { platform: 'ebay', source: 'ebay-seller' });
@@ -60,6 +60,7 @@ async function importBatchPage(items, category) {
   if (category.id) await repo.patchListings(records.map((l) => [l.id, {
     ebayCategoryIds: [...new Set([...(old.get(l.id)?.ebayCategoryIds || []), category.id])],
   }]));
+  return records.map(r => r.id);
 }
 
 /**

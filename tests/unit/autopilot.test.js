@@ -515,6 +515,29 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(result.done, 0);
     assert.ok(/incerto/i.test(win.mock.store.queue[0].autoError));
   }));
+  it('Duo AI: Vai avanti salta soltanto il conto alla rovescia fra due pubblicazioni', () => withPage('?pausa=1', async win => {
+    win.start([item(1), item(2)], { limit: 2, pauseSec: 90 });
+    const until = Date.now() + 15000;
+    let advance;
+    while (!(advance = win.document.querySelector('[data-cbap="advance"]')) && Date.now() < until) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.ok(advance, 'il tasto appare durante la pausa dopo il primo risultato');
+    assert.equal(win.mock.clicks, 1);
+    advance.click();
+    const result = await finished(win, 15000);
+    assert.equal(result.done, 2);
+    assert.equal(win.mock.clicks, 2);
+    assert.ok(!win.document.querySelector('[data-cbap="advance"]'));
+  }));
+  it('Duo AI: ricompila prezzo e ISBN insieme e riprova dopo la scomparsa degli errori', () => withPage('?esito=ricompila-campi', async win => {
+    win.start([item(1)], { isbn: '0000000000000', forceIsbn: true });
+    const result = await finished(win);
+    assert.equal(result.done, 1, JSON.stringify(result.blocked));
+    assert.equal(win.mock.clicks, 2);
+    assert.equal(win.mock.published[0].isbn, '0000000000000');
+    assert.equal(win.mock.published[0].price, '12');
+  }));
   it('pubblica in fila e salta quello senza condizione', () => withPage('', async (win) => {
     win.start([item(1), item(2, { sourceCondition: '' }), item(3)]);
     const s = await finished(win);

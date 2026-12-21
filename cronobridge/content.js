@@ -2254,14 +2254,17 @@
     return true;
   }
 
-  async function repairVintedIsbn(forceItalian) {
+  let lastBookIsbn = "";
+  async function repairVintedIsbn(forceItalian, reenter = false) {
     const input = isbnInput();
-    const value = input && globalThis.CronoBridgeAutopilotCore?.equivalentIsbn13(input.value);
+    const value = input && (reenter ? lastBookIsbn : globalThis.CronoBridgeAutopilotCore?.equivalentIsbn13(input.value));
     if (!value) return false;
     writeInputLikeUser(input, value);
     await wait(window.__cronoBridgeAutopilotTiming?.isbnSettle ?? 1200);
     const language = await completeBookLanguage({ forceItalian, waitForField: true });
-    return language !== false && cleanIsbn(isbnInput()?.value || "") === value && await restoreListingTexts() !== false;
+    const ok = language !== false && cleanIsbn(isbnInput()?.value || "").toUpperCase() === value && await restoreListingTexts() !== false;
+    if (ok) lastBookIsbn = value;
+    return ok;
   }
 
   function titleContainsValue(expected) {
@@ -3845,6 +3848,7 @@
     const isbn = isbnInput();
     const core = globalThis.CronoBridgeAutopilotCore;
     const bookIsbn = isbn && (core.vintedIsbn(params.isbn) || core.isbnFor(item, { category: categoryText }) || core.NO_ISBN);
+    lastBookIsbn = bookIsbn || "";
     const isNewIsbn = bookIsbn && cleanIsbn(isbn.value).toUpperCase() !== bookIsbn;
     if (isNewIsbn) {
       writeInputLikeUser(isbn, bookIsbn);

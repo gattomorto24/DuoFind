@@ -14,7 +14,7 @@
 
 import * as repo from '../db/repo.js';
 import { request as extensionRequest } from './extension-client.js';
-import { parseSellerInput, parseSellerSearchHtml, sellerFromStoreHtml, SELLER_MAX_PAGES, SELLER_PAGE_SIZE } from '../import/ebay-seller.js';
+import { parseSellerInput, parseSellerSearchHtml, sellerFromStoreHtml, SELLER_MAX_PAGES, SELLER_PAGE_SIZE, STORE_CATEGORY_MAX_PAGES } from '../import/ebay-seller.js';
 import { parseVintedProfileInput, parseWardrobePage, WARDROBE_MAX_PAGES } from '../import/vinted-profile.js';
 import { buildRecord } from '../import/records.js';
 import { challengeOf, checkTarget, FINAL_STATES } from './listing-status.js';
@@ -123,9 +123,11 @@ export async function resolveEbaySeller(who, { request = extensionRequest } = {}
  * Tutte le inserzioni in vendita di un venditore eBay.
  * @returns {Promise<{items: object[], total: number|null, complete: boolean, pages: number, otherSellers: number, error?: string, blocked?: boolean}>}
  */
-export async function readEbayProfile(whoIn, { request = extensionRequest, sleep = sleepMs, delayMs = 3000, onProgress = () => {}, ctl = {}, categoryId = "", onPage = null, parallel = 1 } = {}) {
+export async function readEbayProfile(whoIn, { request = extensionRequest, sleep = sleepMs, delayMs = 3000, onProgress = () => {}, ctl = {}, categoryId = "", storeCategory = null, onPage = null, parallel = 1 } = {}) {
   const found = new Map();
   let total = null; let page = 1; let otherSellers = 0;
+  const maxPages = storeCategory ? STORE_CATEGORY_MAX_PAGES : SELLER_MAX_PAGES;
+  let pageSize = SELLER_PAGE_SIZE;
   let who = whoIn;
   let ahead = [];
   if (!who.user && who.store) {
@@ -136,15 +138,15 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
     await sleep(delayMs);
   }
   const fetchPage = (page) => Promise.resolve().then(() => request('sellerPage', {
-    user: who.user, domain: who.domain, page, ...(categoryId ? { categoryId } : {}), ...(parallel > 1 ? { delayMs } : {}),
+    user: who.user, domain: who.domain, page, ...(categoryId ? { categoryId } : {}), ...(storeCategory ? { storeCategory } : {}), ...(parallel > 1 ? { delayMs } : {}),
   }, 120000));
-  while (page <= SELLER_MAX_PAGES) {
+  while (page <= maxPages) {
     if (ctl.stopped) return finish(found, total, false, { pages: page, otherSellers, stopped: true });
     onProgress(`eBay ${who.user}: pagina ${page}${total !== null ? ` · ${found.size} di ${total} inserzioni` : ''}`);
     let r;
     try {
       if (!ahead.length && parallel > 1 && page > 1 && total > 0) {
-        const last = Math.min(SELLER_MAX_PAGES, page + parallel - 1, Math.max(page, Math.ceil(total / SELLER_PAGE_SIZE)));
+        const last = Math.min(maxPages, page + parallel - 1, Math.max(page, Math.ceil(total / pageSize)));
         ahead = await pageWindow(page, last, { fetchPage, sleep, delayMs, ctl });
         if (ctl.stopped) return finish(found, total, false, { pages: page - 1, otherSellers, stopped: true });
       }
@@ -162,7 +164,15 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
     const problem = challengeOf(r.status, r.html || '', r.finalUrl || '');
     if (problem) return finish(found, total, false, { pages: page, otherSellers, blocked: true, error: `eBay: ${problem}. DuoFind non la aggira: apri eBay nel browser, completa l'eventuale verifica e riprova.` });
     if (r.status >= 400 || !r.status) return finish(found, total, false, { pages: page, otherSellers, error: `eBay ha risposto con un errore (HTTP ${r.status || 'nessuna risposta'})` });
+    if (storeCategory) {
+      let actual = '';
+      try { actual = new URL(r.finalUrl || r.url).searchParams.get('store_cat'); } catch { /* manca la URL verificabile */ }
+      if (actual !== String(storeCategory.id)) {
+        return finish(found, total, false, { pages: page, otherSellers, error: 'eBay ha aperto una pagina senza il filtro della categoria del negozio.' });
+      }
+    }
     const parsed = parseSellerSearchHtml(r.html, who);
+    if (storeCategory && page === 1 && parsed.hasNext && parsed.items.length) pageSize = parsed.items.length;
     if (total === null) total = parsed.total;
     otherSellers += parsed.otherSellers;
     let fresh = 0;
@@ -179,7 +189,7 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
     page++;
     if (!ahead.length) await sleep(delayMs);
   }
-  return finish(found, total, false, { pages: page - 1, otherSellers, error: `elenco troppo lungo (oltre ${SELLER_MAX_PAGES} pagine)` });
+  return finish(found, total, false, { pages: page - 1, otherSellers, error: `elenco troppo lungo (oltre ${maxPages} pagine)` });
 }
 
 /**

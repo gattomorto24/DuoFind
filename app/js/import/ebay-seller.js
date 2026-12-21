@@ -23,6 +23,7 @@ const STORE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const FEEDBACK_RE = /\d{1,3}(?:[.,]\d+)?\s?%[^%]{0,40}?(positiv|feedback|valutazion|évaluation|bewertung)/i;
 export const SELLER_PAGE_SIZE = 240;
 export const SELLER_MAX_PAGES = 50;
+export const STORE_CATEGORY_MAX_PAGES = 250;
 
 function ebayDomainOf(host) {
   const h = String(host || '').toLowerCase();
@@ -69,6 +70,59 @@ export function storeUrl(store, domain = 'ebay.it') {
   return `https://www.${d}/str/${encodeURIComponent(store)}`;
 }
 
+export function storeCategoryFromUrl(href, base) {
+  try {
+    const url = new URL(href, base);
+    const domain = ebayDomainOf(url.hostname);
+    const [, store] = /^\/str\/([a-z0-9._-]+)(?:\/|$)/i.exec(url.pathname) || [];
+    const id = url.searchParams.get('store_cat');
+    return domain && store && /^\d{1,15}$/.test(id || '') ? { domain, store, id } : null;
+  } catch { return null; }
+}
+
+/** Reparti personalizzati visibili nella vetrina eBay, con la loro gerarchia. */
+export function storeCategoriesFromHtml(html, store, domain) {
+  const base = storeUrl(store, domain);
+  if (!base) return [];
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  const categories = new Map();
+  const categoryOf = (anchor) => {
+    const data = storeCategoryFromUrl(anchor?.getAttribute('href'), base);
+    return data?.store.toLowerCase() === store.toLowerCase() && data.domain === domain ? data : null;
+  };
+  for (const anchor of doc.querySelectorAll('a[href*="store_cat="]')) {
+    const data = categoryOf(anchor);
+    const label = clean(anchor.textContent);
+    if (!data || !label || /^\d+$/.test(label)) continue;
+    const row = anchor.closest('li');
+    let parentId = '';
+    for (let parent = row?.parentElement?.closest('li'); parent && !parentId; parent = parent.parentElement?.closest('li')) {
+      const owner = [...parent.querySelectorAll('a[href*="store_cat="]')].find(a => a.closest('li') === parent && categoryOf(a));
+      const id = categoryOf(owner)?.id;
+      if (id && id !== data.id) parentId = id;
+    }
+    if (!categories.has(data.id) || (parentId && !categories.get(data.id).parentId)) {
+      categories.set(data.id, { id: data.id, label, parentId, url: new URL(anchor.getAttribute('href'), base).href });
+    }
+  }
+  return [...categories.values()];
+}
+
+export function storeFromSellerHtml(html, domain = 'ebay.it') {
+  const base = `https://www.${domain}`;
+  const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  for (const anchor of doc.querySelectorAll('h1 a[href*="/str/"], a[href*="/str/"]')) {
+    if (!anchor.closest('h1') && !/visita (?:il )?negozio|visit (?:the )?store/i.test(anchor.textContent)) continue;
+    try {
+      const url = new URL(anchor.getAttribute('href'), base);
+      if (ebayDomainOf(url.hostname) !== domain) continue;
+      const found = /^\/str\/([a-z0-9._-]+)\/?$/i.exec(url.pathname);
+      if (found) return found[1];
+    } catch { /* Link senza indirizzo valido. */ }
+  }
+  return '';
+}
+
 /**
  * Nome utente del venditore dalla pagina del suo negozio. La pagina contiene
  * il link "Articoli in vendita" del negozio:
@@ -90,10 +144,16 @@ export function sellerFromStoreHtml(html, store = '') {
 }
 
 /** Indirizzo della pagina N degli articoli in vendita del venditore. */
-export function sellerSearchUrl(user, domain = 'ebay.it', page = 1, categoryId = '') {
+export function sellerSearchUrl(user, domain = 'ebay.it', page = 1, categoryId = '', storeCategory = null) {
   if (!USER_RE.test(String(user || ''))) return null;
   const d = EBAY_DOMAINS.includes(domain) ? domain : 'ebay.it';
-  const p = Math.max(1, Math.min(SELLER_MAX_PAGES, Math.floor(Number(page)) || 1));
+  const p = Math.max(1, Math.min(storeCategory ? STORE_CATEGORY_MAX_PAGES : SELLER_MAX_PAGES, Math.floor(Number(page)) || 1));
+  if (storeCategory) {
+    const { store, id } = storeCategory;
+    if (!STORE_RE.test(String(store || '')) || !/^\d{1,15}$/.test(String(id || ''))) return null;
+    const query = new URLSearchParams({ _blrs: 'recall_filtering', _dkr: '1', _oac: '1', _ssn: user, iconV2Request: 'true', store_cat: id, store_name: store, _ipg: String(SELLER_PAGE_SIZE), _pgn: String(p) });
+    return `https://www.${d}/sch/i.html?${query}`;
+  }
   const category = /^\d{1,10}$/.test(String(categoryId)) ? `&_sacat=${categoryId}` : '';
   return `https://www.${d}/sch/i.html?_ssn=${encodeURIComponent(user)}&_ipg=${SELLER_PAGE_SIZE}&_pgn=${p}&rt=nc${category}`;
 }

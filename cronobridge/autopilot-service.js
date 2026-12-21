@@ -163,6 +163,15 @@ export async function pause() {
   return state();
 }
 
+export async function advance() {
+  const current = await read();
+  const pause = (await chrome.storage.local.get(core.PAUSE_KEY))[core.PAUSE_KEY];
+  if (current?.running && current.phase === 'waiting' && current.afterSuccess && current.done < current.limit && pause !== current.runId) {
+    await chrome.storage.local.set({ [core.ADVANCE_KEY]: { runId: current.runId, nextAt: current.nextAt } });
+  }
+  return state();
+}
+
 export async function resume(exclude, ctl, previousRunId) {
   const current = await read();
   const { queue = [], [MOVED_KEY]: moved } = await chrome.storage.local.get(['queue', MOVED_KEY]);

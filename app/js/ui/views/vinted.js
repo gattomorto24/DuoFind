@@ -6,7 +6,7 @@ import * as repo from '../../db/repo.js';
 import { state } from '../../services/state.js';
 import { request, inExtension } from '../../services/extension-client.js';
 import { packageCandidates } from '../../services/vinted-package.js';
-import { openVintedPackage, publishOnVinted, openQueue, loadVintedQueue } from '../vinted-package-ui.js';
+import { publishOnVinted, openQueue, loadVintedQueue } from '../vinted-package-ui.js';
 import { openAutopilot, wireAutopilotStatus } from '../autopilot-ui.js';
 
 const TOOLS = [
@@ -48,7 +48,7 @@ export function renderVinted(main, ctx) {
         <button class="btn primary" data-auto>${ICONS.sparkle}Duo AI · Pilota automatico</button>
         <button class="btn" data-publish ${q?.pending ? '' : 'disabled'}>${ICONS.send}Pubblica a mano</button>
         <button class="btn" data-sync-archive>${ICONS.play}Aggiorna annunci</button>
-        <button class="btn" data-prepare>${ICONS.plus}Prepara da eBay per categoria</button>
+        <a class="btn" href="#/migrazione">${ICONS.folder}Categorie del negozio eBay</a>
         <button class="btn ghost" data-queue>${ICONS.list}Vedi la coda</button>
       </div>
       <ol class="steps">
@@ -69,7 +69,6 @@ export function renderVinted(main, ctx) {
   main.querySelector('[data-auto]').addEventListener('click', () => openAutopilot(ctx));
   main.querySelector('[data-publish]').addEventListener('click', () => publishOnVinted());
   main.querySelector('[data-sync-archive]').addEventListener('click', () => guard(() => ctx.checkStatus()));
-  main.querySelector('[data-prepare]').addEventListener('click', () => openVintedPackage());
   main.querySelector('[data-queue]').addEventListener('click', () => openQueue());
   main.querySelector('[data-side]').addEventListener('click', () => openSidePanel());
   main.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => guard(() => request('openTool', { page: b.dataset.tool }))));

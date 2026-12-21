@@ -129,7 +129,7 @@ export async function openAutopilot(ctx) {
         progress({ phase: 'Apro il modulo Vinted…' });
         const currentQueue = await request('cbQueue', {}, 8000);
         const exclude = excludedKeys(currentQueue.keys, state.byId, state.view);
-        const sourceCategoryId = source.kind === 'ebay' ? source.category.id : '';
+        const sourceCategoryId = source.kind === 'ebay' ? source.category.id : ctx?.bookSource ? '267' : '';
         await request('cbAutoStart', { options, exclude, onlyKeys, sourceCategoryId }, 120000);
         starting = false;
         closeModal();

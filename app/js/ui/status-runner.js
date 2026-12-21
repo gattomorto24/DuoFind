@@ -65,23 +65,13 @@ export function updateSummary(sum) {
   return { parts, stops, held };
 }
 
-const cleanupCount = () => state.view.cleanup?.items.length || 0;
-
-function toastUpdate(sum, { auto, cleanupBefore = 0 }) {
+function toastUpdate(sum, { auto }) {
   const { parts, stops, held } = updateSummary(sum);
   const text = parts.length ? parts.join(' · ') : 'Tutto già aggiornato';
   if (sum.cancelled) toast(`Aggiornamento fermato. ${text}`, '', 7000);
   else if (stops.length) toast(`${text}. ${stops.join(' ')}`, 'err', 14000);
   else if (!auto || parts.length) toast(text, 'ok', 7000);
   if (held.length) toast(held.join(' · '), 'err', 12000);
-  if (!sum.checks?.done && !sum.sync) return;
-  // Venduti da una parte e ancora in vendita dall'altra: avviso quando aumentano (o a ogni aggiornamento chiesto da te).
-  const toDelete = cleanupCount();
-  if (toDelete && (!auto || toDelete > cleanupBefore)) {
-    const c = state.view.cleanup;
-    const where = [c.vinted ? `${fmtNum(c.vinted)} su Vinted` : '', c.ebay ? `${fmtNum(c.ebay)} su eBay` : ''].filter(Boolean).join(' e ');
-    toast(`${toDelete === 1 ? 'Un annuncio da cancellare' : `${fmtNum(toDelete)} annunci da cancellare`} (${where}): in vendita da una parte e non dall'altra. Guarda «Da cancellare»`, 'err', 10000);
-  }
 }
 
 // ---------------------------------------------------------------- Giri dell'estensione (in background)
@@ -103,13 +93,13 @@ function showBackground(d) {
 async function endBackground() {
   const was = bg;
   if (!was && !bgUpdate && !bgAnalysis) return; // giro senza lavoro: niente da mostrare
-  const before = { dup: state.view.accepted?.length || 0, review: state.view.review?.length || 0, cleanup: cleanupCount() };
+  const before = { dup: state.view.accepted?.length || 0, review: state.view.review?.length || 0 };
   bg?.card.remove();
   bg = null;
   onChange();
   await refresh();
   const manual = !!was?.manual;
-  if (bgUpdate) toastUpdate(bgUpdate, { auto: !manual, cleanupBefore: before.cleanup });
+  if (bgUpdate) toastUpdate(bgUpdate, { auto: !manual });
   if (bgAnalysis) {
     const dup = state.view.accepted.length; const review = state.view.review.length;
     if (manual || dup !== before.dup || review !== before.review) toast(`Doppi aggiornati: ${fmtNum(dup)} doppi, ${fmtNum(review)} da controllare`, 'ok', 6000);
@@ -212,7 +202,6 @@ export async function checkStatusUI(listings, { auto = false } = {}) {
 // ---------------------------------------------------------------- Aggiornamento nella pagina (localhost)
 
 async function runUpdate({ auto }) {
-  const cleanupBefore = cleanupCount();
   const card = progressCard();
   let job;
   const draw = (p = {}) => drawUpdate(card, p, { auto, onStop: () => job?.stop() });
@@ -227,7 +216,7 @@ async function runUpdate({ auto }) {
     onChange();
   }
   await refresh();
-  toastUpdate(sum, { auto, cleanupBefore });
+  toastUpdate(sum, { auto });
   return sum;
 }
 

@@ -16,7 +16,7 @@
   if (document.documentElement.dataset.app !== 'duofind') return;
   const ALLOWED = new Set(['ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
     'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool',
-    'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'cbAutoPause', 'cbAutoResume', 'cbAutoVerify']);
+    'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'cbAutoPause', 'cbAutoResume', 'cbAutoVerify', 'cbAutoAdvance']);
   const version = chrome.runtime.getManifest().version;
 
   const reply = (id, payload) => window.postMessage({ source: 'duofind-ext', id, ...payload }, location.origin);

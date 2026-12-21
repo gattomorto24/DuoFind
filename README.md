@@ -2,7 +2,7 @@
 
 Trova i tuoi annunci presenti sia su **eBay** sia su **Vinted**, controlla se sono ancora in vendita e prepara su Vinted quelli che hai solo su eBay (con **CronoBridge**, incluso).
 
-**Da cancellare** elenca quello che adesso è in vendita da una parte e non dall'altra, in due elenchi: da cancellare su Vinted e da cancellare su eBay. DuoFind non cerca i venduti, ricorda gli annunci che ha visto nei tuoi profili. Se uno non c'è più, il suo stato diventa «Forse venduto» e il suo doppio dall'altra parte va in cima all'elenco ([`app/js/services/to-delete.js`](app/js/services/to-delete.js)). Sotto ci sono gli annunci che dall'altra parte non ci sono mai stati. La cancellazione la fai tu.
+**Venduti** mostra le inserzioni collegate che risultano ancora online su un portale quando l’articolo è venduto o manca dall’altro. DuoFind conserva gli annunci chiusi nell’archivio per controllare questi casi.
 
 Tutto resta sul tuo computer: nessun account, nessun server, nessuna password. DuoFind legge solo le pagine pubbliche dei tuoi annunci e dei tuoi profili; davanti a una verifica anti-robot o a un «troppe richieste» si ferma e te lo dice.
 
@@ -14,8 +14,8 @@ Tutto resta sul tuo computer: nessun account, nessun server, nessuna password. D
 
 Dalla 2.0 DuoFind ha un'interfaccia nuova:
 
-- **barra delle sezioni** a sinistra (in fondo allo schermo sulle finestre strette): Home, Da fare, Annunci, Vinted, Importa, Impostazioni. Ogni sezione ha le sue schede: per esempio Da fare contiene «Da cancellare» e «Da controllare»;
-- **Home** con «Da fare adesso»: una scheda per ogni cosa da sistemare, con il suo tasto;
+- **barra delle sezioni** a sinistra (in fondo allo schermo sulle finestre strette) con Migrazione, Venduti, Vinted, Importa e Impostazioni;
+- **Home** con accesso alla migrazione per categorie, ai venduti e all’aggiornamento;
 - **menu Strumenti** in alto: i comandi meno frequenti, divisi in gruppi con icona e spiegazione;
 - **Ctrl+K**: cerca annunci, sezioni e comandi;
 - **barra della selezione** con il numero dei selezionati e le azioni possibili.
@@ -37,6 +37,8 @@ Si usa con Chrome o Edge aggiornati. Non è un programma da eseguire facendo dop
 5. In **Duo AI** scegli **Origine degli annunci › Scegli una categoria dal mio eBay**, la categoria (per esempio Libri e riviste) e la quantità. Per il primo controllo usa **Prova**, che compila senza pubblicare; **Pubblica** avvia invece la messa in vendita.
 
 Puoi leggere il primo lotto oppure tutta la categoria, anche 4.000 articoli. La quantità scelta limita la preparazione e le pubblicazioni del lotto. In **Duo AI › Descrizione e foto** puoi scegliere **Sostituisci la descrizione con questa** e scrivere il testo da usare per tutti gli articoli del giro.
+
+Da **Migrazione eBay → Vinted** carica le categorie pubbliche del tuo negozio. Apri una categoria e scegli **Aggiorna categoria e Vinted** per confrontare gli elenchi. **Da fare** propone gli articoli ancora da preparare. Con **Venduti** controlli gli articoli collegati che risultano ancora online su un altro portale.
 
 Duo AI normalizza automaticamente i titoli destinati a Vinted e rispetta la lunghezza esposta dal modulo. Un rifiuto esplicito di formato permette un solo tentativo con un titolo più semplice. L’ISBN-10 si può riprovare come ISBN-13 della stessa edizione quando il codice è valido.
 

@@ -200,6 +200,9 @@
       $('form').addEventListener('input', (event) => {
         if (event.target.name === 'title' && window.mock.outcome.startsWith('formato-titolo')) $('#errors').replaceChildren();
         if (event.target.name === 'isbn' && window.mock.outcome === 'formato-isbn') $('#errors').replaceChildren();
+        if (window.mock.outcome === 'ricompila-campi' && event.target.value) {
+          $('#errors').querySelector(`[data-campo="${event.target.name}"]`)?.remove();
+        }
       });
       $('[name="title"]').addEventListener('input', (e) => {
         const guess = /telefono/i.test(e.target.value) ? ['Telefoni fissi', 'Elettronica > Telefoni fissi']
@@ -243,6 +246,10 @@
           boost: $('[data-testid="bump-checkbox--input"]').checked,
         };
         setTimeout(() => {
+          if (window.mock.outcome === 'ricompila-campi' && window.mock.clicks === 1) {
+            $('#errors').innerHTML = '<div role="alert" data-campo="isbn">Inserisci un codice ISBN per continuare</div><div role="alert" data-campo="price">Il campo prezzo deve essere maggiore o uguale a 1.0</div>';
+            return;
+          }
           if (query.get('lingua') && record.isbn && !['Italiano', 'Francese'].includes(record.language)) {
             showBookLanguage();
             $('#errors').innerHTML = '<div role="alert">Seleziona una lingua</div>';
@@ -260,7 +267,7 @@
             $('#errors').innerHTML = '<div role="alert">Il titolo contiene troppi simboli consecutivi</div>';
             return;
           }
-          if (window.mock.outcome === 'ok' || window.mock.outcome.startsWith('formato-')) {
+          if (['ok', 'ricompila-campi'].includes(window.mock.outcome) || window.mock.outcome.startsWith('formato-')) {
             window.mock.published.push(record); window.__path = `/items/${1000 + window.mock.clicks}-prova`;
           }
           if (window.mock.outcome === 'conferma') {
@@ -302,6 +309,11 @@
         onMessage: { addListener() {} },
         async sendMessage(msg) {
           if (msg.type === 'CB_AUTO_HELLO') return { owner: true };
+          if (msg.type === 'cbAutoAdvance') {
+            const state = window.mock.store.cronoBridgeAutopilot;
+            window.mock.store.cronoBridgeAutopilotAdvance = { runId: state.runId, nextAt: state.nextAt };
+            return { ok: true };
+          }
           if (msg.type === 'REFRESH_EBAY_DESCRIPTION') {
             window.mock.descriptionRequests = (window.mock.descriptionRequests || 0) + 1;
             return { ok: false };
@@ -320,7 +332,7 @@
     window.__cronoBridgeAutopilotTiming = {
       tick: 50, afterSubmit: 2500, errorGrace: 200, settle: 20, buttonWait: 500, loginGrace: 600,
       sessionWait: 20000, categoryWait: 1500, uploadWait: 4000, photoTick: 100, photoStable: 5,
-      prepareSettle: 20, detailWait: 3500, isbnSettle: 20, bookLanguageWait: 450,
+      prepareSettle: 20, detailWait: 3500, isbnSettle: 20, bookLanguageWait: 450, pauseMultiplier: query.get('pausa') ? 1000 : 0,
       searchMin: 40, searchWait: Math.max(900, (Number(query.get('searchDelay')) || 0) + 600),
       searchEmptyWait: Math.max(400, (Number(query.get('searchDelay')) || 0) + 400)
     };

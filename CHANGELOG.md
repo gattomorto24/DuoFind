@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.5.0
+
+**Migrazione per categorie del negozio eBay e controllo dei venduti.**
+
+- Apri una categoria personale del negozio e aggiorna gli elenchi eBay e Vinted. La vista «Da fare» esclude gli annunci già abbinati, pubblicati o in coda.
+- «Venduti» mostra le coppie che richiedono un controllo e prende il posto di «Da cancellare». Gli aggiornamenti conservano anche gli annunci chiusi nell’archivio.
+- «Vai avanti» salta la pausa tra due annunci soltanto su richiesta. Se Vinted segnala insieme ISBN e prezzo mancanti, Duo AI prova a riscrivere entrambi e verifica l’esito prima di riprovare l’invio.
+
 ## 2.4.4
 
 **Pausa, ripresa e verifica delle pubblicazioni.**

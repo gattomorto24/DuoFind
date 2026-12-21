@@ -13,7 +13,7 @@ import * as repo from '../db/repo.js';
 import { notifyChange } from '../db/db.js';
 import { request as extensionRequest } from './extension-client.js';
 import { startStatusCheck, dueForCheck, RETRY_AFTER_STOP_MS } from './status-check.js';
-import { syncProfiles, syncDue, profilesOf, closedToDelete, deleteClosedListings } from './profile-sync.js';
+import { syncProfiles, syncDue, profilesOf } from './profile-sync.js';
 import { needsPhotoVisit, archiveTargets, archivePhotos } from './photo-archive.js';
 import { syncIntervalHours } from '../engine/defaults.js';
 
@@ -111,15 +111,7 @@ export function startUpdate({
           for (const [k, v] of Object.entries(sum.checks.stops || {})) sum.stops[k] = [sum.stops[k], v].filter(Boolean).join(' · ');
         }
       }
-      // 3. Pulizia degli annunci chiusi
-      if (!ctl.stopped && settings?.sync?.deleteClosed !== false) {
-        const [listings, matches] = await Promise.all([repo.getAllListings(), repo.getAllMatches()]);
-        const c = closedToDelete({ listings, matches, settings });
-        sum.deleted = await deleteClosedListings(c.del);
-        sum.kept = c.kept.length;
-        sum.held = c.held;
-      }
-      // 4. Foto sul computer
+      // I record chiusi restano disponibili per confrontare i venduti.
       if (!ctl.stopped && settings?.photos?.archive !== false) {
         const targets = archiveTargets(await repo.getAllListings(), settings).slice(0, ARCHIVE_BATCH);
         if (targets.length) {

@@ -536,3 +536,16 @@ input[type="checkbox"].switch:focus-visible { outline: 2px solid var(--accent); 
 .rel-body h4 { margin: 10px 0 6px; }
 .badge.rel-new { background: var(--accent-soft); color: var(--accent); }
 .badge.rel-installed { background: var(--good-soft); color: var(--good-text); }
+
+.migration-panel { margin-bottom: 16px; }
+.migration-panel h2 { margin: 0 0 8px; }
+.migration-panel .row-actions { flex-wrap: wrap; }
+.migration-categories, .migration-categories ul, .migration-items { list-style: none; padding: 0; }
+.migration-categories ul { margin-left: 22px; }
+.migration-categories a { display: flex; align-items: center; gap: 10px; padding: 9px 5px; border-bottom: 1px solid var(--border); }
+.migration-categories span { flex: 1; }
+.migration-categories small { color: var(--text-2); }
+.migration-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.migration-tabs a { padding: 7px 10px; border-radius: 6px; }
+.migration-tabs a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
+.migration-items li { padding: 9px 4px; border-bottom: 1px solid var(--border); }

@@ -59,6 +59,7 @@
   const stop = (reason, patch = {}) => writeState({ running: false, resumable: true, reason, phase: "idle", finishedAt: new Date().toISOString(), ...patch });
   const pauseRequested = async state => (await chrome.storage.local.get(core.PAUSE_KEY))[core.PAUSE_KEY] === state.runId;
   const pauseRun = () => stop("Lotto in pausa.", { paused: true, key: "", trusted: false });
+  const endMessage = mode => mode === "check" ? "Prova finita: non ho pubblicato niente. Per pubblicare davvero scegli «Pubblica» nelle impostazioni di Duo AI." : "";
 
   // ------------------------------------------------------------ La pagina
 
@@ -269,6 +270,7 @@
       tries,
       retrying: { key: item.key, title: item.title || item.itemId || "", reason, attempt: done + 1, of: max },
       phase: "waiting",
+      afterSuccess: false,
       key: "",
       nextAt: Date.now() + (window.__cronoBridgeAutopilotTiming ? 0 : 4000)
     });
@@ -295,6 +297,7 @@
       blocked: [...(state.blocked || []), { key: item.key, title: item.title || item.itemId || "", reason }],
       retrying: null,
       phase: "waiting",
+      afterSuccess: false,
       key: "",
       nextAt: Date.now() + (window.__cronoBridgeAutopilotTiming ? 0 : 5000)
     };
@@ -320,8 +323,9 @@
       seen: [...(state.seen || []), key],
       retrying: null,
       phase: "waiting",
+      afterSuccess: true,
       key: "",
-      nextAt: Date.now() + (state.mode === "check" ? 5 : state.pauseSec) * (window.__cronoBridgeAutopilotTiming ? 0 : 1000)
+      nextAt: Date.now() + (state.mode === "check" ? 5 : state.pauseSec) * (window.__cronoBridgeAutopilotTiming?.pauseMultiplier ?? (window.__cronoBridgeAutopilotTiming ? 0 : 1000))
     });
   }
 
@@ -344,18 +348,23 @@
   async function repairValidation(errors, state, tried) {
     if (!core.isNewListingPath(path()) || openDialog() || blockedByVinted()) return false;
     const fields = new Set(errors.map(text => core.formattingError(text) || (/\bprezzo\b/i.test(text) ? "price" : "")));
-    if (fields.size !== 1) return false;
-    const [field] = fields;
-    if (!field || tried.has(field)) return false;
+    if (fields.has("") || [...fields].some(field => tried.has(field))) return false;
+    const combined = fields.size === 2 && fields.has("isbn-required") && fields.has("price");
+    if (fields.size !== 1 && !combined) return false;
     const form = window.CronoBridgeForm;
-    tried.add(field);
+    for (const field of fields) tried.add(field);
+    if (fields.has("isbn-required")) {
+      if (!await form?.repairIsbn?.(state.forceItalian, true)) return false;
+      if (!combined) return true;
+    }
+    const field = combined ? "price" : [...fields][0];
     if (field === "title") return Boolean(await form?.repairTitle?.());
     if (field === "isbn") return !state.forceIsbn && Boolean(await form?.repairIsbn?.(state.forceItalian));
     if (field === "language") return Boolean(await form?.completeBookLanguage?.({ forceItalian: state.forceItalian, waitForField: true }));
     if (!form?.refreshPrice) return false;
-    await form.refreshPrice();
+    const repaired = await form.refreshPrice();
     await wait(Math.min(1500, timing.settle));
-    return true;
+    return repaired;
   }
 
   async function submit(state, item) {
@@ -366,8 +375,8 @@
     // Prezzo e pacco si rimettono subito prima di «Carica»: Vinted può averli
     // cambiati ridisegnando il modulo (succedeva col pacco dei vasi).
     if (window.CronoBridgeForm?.refreshPrice) {
-      await window.CronoBridgeForm.refreshPrice();
       await window.CronoBridgeForm.parcel?.(state.parcel);
+      await window.CronoBridgeForm.refreshPrice();
       await wait(Math.min(800, timing.settle));
     }
     // Promozioni a pagamento («Vendi prima con un boost»): Duo AI non le compra mai.
@@ -381,7 +390,7 @@
       return block(state, item, "Vinted ha cambiato il titolo o la descrizione prima dell’invio.");
     }
     const triedFields = new Set();
-    const localErrors = errorTexts().filter(core.formattingError);
+    const localErrors = errorTexts().filter(text => core.formattingError(text) || /\bprezzo\b/i.test(text));
     if (localErrors.length && !await repairValidation(localErrors, state, triedFields)) {
       return rejectedByForm(state, item, localErrors);
     }
@@ -471,18 +480,21 @@
       return stop(`${UNCERTAIN}.`);
     }
     if (state.phase === "waiting") {
-      if (Date.now() < (state.nextAt || 0)) return null;
+      if (state.done >= state.limit) return stop(endMessage(state.mode), { resumable: false, paused: false });
+      if (Date.now() < (state.nextAt || 0)) {
+        const advance = (await chrome.storage.local.get(core.ADVANCE_KEY))[core.ADVANCE_KEY];
+        if (!state.afterSuccess || advance?.runId !== state.runId || advance.nextAt !== state.nextAt) return null;
+      }
       // Modulo nuovo e pulito per il prossimo annuncio.
-      await writeState({ phase: "idle", fresh: true });
+      await writeState({ phase: "idle", fresh: true, afterSuccess: false });
       return go("https://www.vinted.it/items/new");
     }
 
     const { queue = [] } = await chrome.storage.local.get("queue");
     const index = core.nextIndex(queue, state);
     // «Prova» finita: che sia chiaro che non è stato pubblicato niente.
-    const end = state.mode === "check" ? "Prova finita: non ho pubblicato niente. Per pubblicare davvero scegli «Pubblica» nelle impostazioni di Duo AI." : "";
     if (state.done >= state.limit || index < 0) {
-      return stop(end, { resumable: state.done < state.limit && Boolean(state.blocked?.length), paused: false });
+      return stop(endMessage(state.mode), { resumable: state.done < state.limit && Boolean(state.blocked?.length), paused: false });
     }
     if (!core.isNewListingPath(path())) return go("https://www.vinted.it/items/new");
     // Un modulo già usato (pagina non ricaricata, o ricaricata a metà) si riapre pulito.
@@ -548,7 +560,7 @@
         const button = event.target.closest("[data-cbap]");
         const action = button?.dataset.cbap;
         if (action === "close") { dismissedRun = (await readState())?.runId || ""; panel.remove(); }
-        const type = { pause: "cbAutoPause", resume: "cbAutoResume", stop: "cbAutoStop" }[action];
+        const type = { pause: "cbAutoPause", resume: "cbAutoResume", stop: "cbAutoStop", advance: "cbAutoAdvance" }[action];
         if (!type) return;
         button.disabled = true;
         try {
@@ -576,7 +588,7 @@
       ${state.running && state.mode === "check" ?`<p class="cbap-note"><b>Modalità Prova:</b> compilo e controllo ogni annuncio, ma non premo «Carica». Per pubblicare scegli «Pubblica» in Duo AI.</p>` : ""}
       ${blocked.length ? `<ul>${blocked.slice(-4).map(b => `<li><span>${escapeHtml(b.title.slice(0, 50))}</span><small>${escapeHtml(b.reason)}</small></li>`).join("")}</ul>` : ""}
       <p data-cbap-feedback role="status"></p>
-      ${state.running ? `<button type="button" data-cbap="pause"${state.pausing ? " disabled" : ""}>Metti in pausa</button><button type="button" data-cbap="stop">Ferma</button>`
+      ${state.running ? `${state.phase === "waiting" && state.afterSuccess && !state.pausing && seconds > 0 && state.done < state.limit ? `<button type="button" data-cbap="advance">Vai avanti</button>` : ""}<button type="button" data-cbap="pause"${state.pausing ? " disabled" : ""}>Metti in pausa</button><button type="button" data-cbap="stop">Ferma</button>`
         : `${(state.resumable ?? Boolean(state.reason)) && state.done < state.limit ? `<button type="button" data-cbap="resume">Riprendi il lotto</button>` : ""}<button type="button" data-cbap="close">Chiudi</button>`}`;
     if (html !== lastHtml) { panel.innerHTML = html; lastHtml = html; }
   }

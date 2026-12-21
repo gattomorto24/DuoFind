@@ -204,14 +204,15 @@ describe('Comandi e sezioni della 2.0', (it) => {
     assert.ok(pub.disabled && /estensione/i.test(pub.disabled));
   });
   it('ogni pagina sta in una sola sezione e ha titolo e descrizione', () => {
-    const routes = ['dashboard', 'da-cancellare', 'duplicati', 'verificare', 'solo-ebay', 'solo-vinted', 'annunci', 'vinted', 'importa', 'impostazioni'];
+    const routes = ['dashboard', 'migrazione', 'venduti', 'vinted', 'importa', 'impostazioni', 'novita'];
     for (const r of routes) {
       assert.equal(SECTIONS.filter((s) => s.routes.includes(r)).length, 1, `pagina ${r}`);
       assert.ok(PAGES[r]?.tab && PAGES[r]?.sub, `titolo di ${r}`);
       assert.ok(ICONS[sectionOf(r).icon]);
     }
-    assert.equal(sectionOf('verificare').key, 'todo');
-    assert.equal(sectionOf('solo-ebay').key, 'items');
+    assert.equal(sectionOf('migrazione').key, 'migration');
+    assert.equal(sectionOf('venduti').key, 'sales');
+    assert.ok(!PAGES['da-cancellare'] && !PAGES['solo-vinted']);
     assert.equal(sectionOf('sconosciuta').key, 'home');
   });
 });

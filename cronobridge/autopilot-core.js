@@ -5,6 +5,7 @@
 (() => {
   const STATE_KEY = "cronoBridgeAutopilot";
   const PAUSE_KEY = "cronoBridgeAutopilotPause";
+  const ADVANCE_KEY = "cronoBridgeAutopilotAdvance";
   const UNCERTAIN = "Esito incerto: controlla sul tuo profilo Vinted se è stato pubblicato";
   const PRICE_RULES = ["queue", "original", "percent"];
   const PRICE_ROUNDS = ["0", "0.5", "1", "5"];
@@ -267,6 +268,7 @@
 
   function formattingError(text) {
     const words = normalize(text);
+    if (/\bisbn\b/.test(words) && /\b(inserisc\w*|obbligatori\w*|richiest\w*|enter|required)\b/.test(words)) return "isbn-required";
     if (/\bisbn\b/.test(words) && /\b(format[oa]?|invalid\w*|non (?:valid\w*|corrett\w*)|cifr\w*|digits?)\b/.test(words)) return "isbn";
     if (/\b(titolo|title)\b/.test(words) && /\b(simbol\w*|symbols?|caratter\w*|characters?|maiuscol\w*|uppercase|capital\w*|cort[oa]|short|lunghezza|length|lung[oa]|long|punteggiatur\w*|punctuation|emoj\w*)\b/.test(words)) return "title";
     if (/\b(lingua|language)\b/.test(words) && /\b(selezion\w*|scegli\w*|specific\w*|obbligatori\w*|richiest\w*|select|choose|required)\b/.test(words)) return "language";
@@ -491,7 +493,7 @@
   const isSessionPath = path => /^\/session/i.test(path);
 
   globalThis.CronoBridgeAutopilotCore = {
-    STATE_KEY, PAUSE_KEY, UNCERTAIN, OPTIONS_KEY, MODES, PARCELS, CONDITIONS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
+    STATE_KEY, PAUSE_KEY, ADVANCE_KEY, UNCERTAIN, OPTIONS_KEY, MODES, PARCELS, CONDITIONS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
     vintedTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, isNoIsbn, vintedIsbn, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,

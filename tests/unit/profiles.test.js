@@ -444,7 +444,7 @@ describe('Aggiornamento automatico dell\'archivio', async (it) => {
     assert.ok(w.sync && w.checks >= 1);
   });
 
-  it('un giro completo: profilo, annuncio sparito, eliminazione, foto sul computer', async () => {
+  it('un giro completo conserva la vendita nello storico e salva le foto', async () => {
     await repo.upsertListings([L('ebay', '300000000001', { source: 'csv' }), L('ebay', '300000000050')]);
     await repo.setAvailability([['ebay:300000000050', { state: 'active', checkedAt: hoursAgo(10), method: 'profile' }]], { notify: false });
     const settings = SET({ profiles: { ebay: 'venditore_finto', skip: { vinted: true } }, photos: { perListing: 2 } });
@@ -460,15 +460,14 @@ describe('Aggiornamento automatico dell\'archivio', async (it) => {
     assert.deepEqual(sum.stops, {});
     assert.equal(sum.sync.platforms.ebay.found, 2);
     assert.deepEqual(calls.filter((c) => c.startsWith('checkListing')), ['checkListing:300000000050'], 'si apre solo l\'annuncio sparito');
-    assert.equal(sum.deleted, 1);
-    assert.ok(!(await repo.getListing('ebay:300000000050')));
-    assert.equal((await repo.getMeta('deletedLog'))[0].id, 'ebay:300000000050');
+    assert.equal(sum.deleted, 0);
+    assert.equal((await repo.getListing('ebay:300000000050')).availability.state, 'sold');
     assert.equal(sum.archive.saved, 2, 'foto principale dei due annunci in vendita');
     const kept = await repo.getListing('ebay:300000000001');
     assert.ok(kept.photos[0].fileId);
     assert.equal(kept.source, 'csv', 'l\'origine resta quella dell\'importazione');
     const meta = await repo.getMeta('lastUpdate');
-    assert.ok(meta.manual && !meta.interrupted && meta.deleted === 1 && meta.archive.saved === 2, JSON.stringify(meta));
+    assert.ok(meta.manual && !meta.interrupted && meta.deleted === 0 && meta.archive.saved === 2, JSON.stringify(meta));
     assert.ok(calls.includes('closeChecker'));
   });
 });

@@ -26,12 +26,11 @@ import { HASH_VERSION } from '../app/js/engine/imagehash.js';
 import { pairKey } from '../app/js/engine/defaults.js';
 import { challengeOf, checkTarget, classifyListingPage, VINTED_DOMAINS } from '../app/js/services/listing-status.js';
 import { sellerSearchUrl, storeUrl } from '../app/js/import/ebay-seller.js';
-import { toDeleteFromData } from '../app/js/services/to-delete.js';
 import { vintedProfileUrl } from '../app/js/import/vinted-profile.js';
 import * as autopilot from '../cronobridge/autopilot-service.js';
 import { mergeQueue, queueSummary, EBAY_PHOTO } from '../app/js/services/vinted-package.js';
 import { duplicateQueueKeys } from '../app/js/services/vinted-batch.js';
-import { PUBLICATION_REVIEW, recentVintedPublications, reviewPublications } from '../app/js/services/vinted-publications.js';
+import { PUBLICATION_REVIEW, publishedEbayHistory, recentVintedPublications, reviewPublications } from '../app/js/services/vinted-publications.js';
 import { STORE_NAMES, putMany, notifyChange } from '../app/js/db/db.js';
 import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, sorterItemId, listingRowFromSorter, publishedLinks, firstVintedProfile } from '../app/js/services/wardrobe-link.js';
 import { fetchLatestRelease, normalizeRepo, compareVersions, CHECK_EVERY_MS } from '../app/js/services/update-check.js';
@@ -190,21 +189,14 @@ async function saveCaptured(raw, { partial = false, withPreview = true } = {}) {
 }
 
 async function setProgress(text) {
-  if (!text) return refreshActionBadge(); // a lavoro finito torna il numero degli annunci da cancellare
+  if (!text) return refreshActionBadge();
   try { await chrome.action.setBadgeText({ text }); await chrome.action.setBadgeBackgroundColor({ color: '#257de0' }); } catch { /* non critico */ }
 }
 
-/** Numero rosso sull'icona: annunci da cancellare (venduti da una parte, in vendita dall'altra). */
-async function refreshActionBadge(count) {
+async function refreshActionBadge() {
   try {
-    let n = count;
-    if (n === undefined) {
-      const [matches, settings] = await Promise.all([repo.getAllMatches(), repo.loadSettings()]);
-      n = (await cleanupCount(matches, settings)).total;
-    }
-    await chrome.action.setBadgeText({ text: n ? String(n > 999 ? '999+' : n) : '' });
-    await chrome.action.setBadgeBackgroundColor({ color: '#c62828' });
-    await chrome.action.setTitle({ title: n ? `DuoFind · ${n} ${n === 1 ? 'annuncio' : 'annunci'} da cancellare: in vendita da una parte e non dall'altra` : 'DuoFind' });
+    await chrome.action.setBadgeText({ text: '' });
+    await chrome.action.setTitle({ title: 'DuoFind' });
   } catch { /* non critico */ }
 }
 
@@ -242,28 +234,15 @@ async function captureTab(tabId, mode) {
   });
 }
 
-/** Annunci da cancellare, su Vinted e su eBay (lo stesso calcolo della pagina dell'app). */
-async function cleanupCount(matches, settings) {
-  const [listings, keep, legacyKeep] = await Promise.all([repo.getAllListings(), repo.getMeta('keep'), repo.getMeta('vintedKeep')]);
-  const r = toDeleteFromData({
-    listings, matches, thresholds: settings.thresholds,
-    keep: [...(Array.isArray(keep) ? keep : []), ...(Array.isArray(legacyKeep) ? legacyKeep : [])],
-  });
-  return { total: r.items.length, sure: r.sure, vinted: r.vinted, ebay: r.ebay, gone: r.gone };
-}
-
 async function status() {
   const [ebay, vinted, matches, settings, last, lastUpdate, cb] = await Promise.all([
     repo.countListings('ebay'), repo.countListings('vinted'), repo.getAllMatches(), repo.loadSettings(), repo.getMeta('lastAnalysis'),
     repo.getMeta('lastUpdate'), chrome.storage.local.get({ queue: [] }),
   ]);
   const up = await updateState().catch(() => null);
-  const toDelete = await cleanupCount(matches, settings).catch(() => null);
-  if (toDelete) refreshActionBadge(toDelete.total);
   const t = settings.thresholds;
   const live = matches.filter((m) => m.status !== 'rejected');
   return {
-    toDelete,
     ebay, vinted,
     duplicates: live.filter((m) => m.status === 'confirmed' || m.score >= t.probable).length,
     review: live.filter((m) => m.status !== 'confirmed' && m.score >= t.possible && m.score < t.probable).length,
@@ -563,7 +542,7 @@ async function ebayDescription(itemId) {
 // risultati di ricerca "_ssn"). L'HTML viene interpretato dall'app.
 async function sellerPage(msg) {
   // Con `store`: la pagina del negozio, per leggerne il nome utente del venditore.
-  const url = msg.store ? storeUrl(msg.store, msg.domain) : sellerSearchUrl(msg.user, msg.domain, Number(msg.page) || 1, msg.categoryId);
+  const url = msg.store ? storeUrl(msg.store, msg.domain) : sellerSearchUrl(msg.user, msg.domain, Number(msg.page) || 1, msg.categoryId, msg.storeCategory);
   if (!url) throw new Error(msg.store ? 'Nome del negozio eBay non valido' : 'Nome utente eBay non valido');
   const host = new URL(url).hostname;
   const page = await loadPage(url, host, pageMethod('ebay'), msg.delayMs);
@@ -629,7 +608,7 @@ async function openApp(hash = '') {
 const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'bgRunNow', 'bgDone', 'bgState',
   'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen']);
-const PILOT_ACTIONS = new Set(['cbAutoPause', 'cbAutoResume', 'cbAutoStop']);
+const PILOT_ACTIONS = new Set(['cbAutoPause', 'cbAutoResume', 'cbAutoStop', 'cbAutoAdvance']);
 for (const type of [...PILOT_ACTIONS, 'cbAutoVerify']) FROM_EXTENSION.add(type);
 const FROM_PLATFORM_PAGE = new Set(['prefs', 'lookup', 'captureRecord', 'openApp']);
 const FROM_BRIDGE = new Set(['ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
@@ -696,6 +675,7 @@ async function handle(msg, sender) {
     case 'cbAutoStart': return startCheckedAutopilot(msg);
     case 'cbAutoResume': return startCheckedAutopilot(msg, true);
     case 'cbAutoPause': return autopilot.pause();
+    case 'cbAutoAdvance': return autopilot.advance();
     case 'cbAutoVerify': return checkAutopilotPublications();
     case 'cbAutoOptions': return autopilot.options(msg.options);
     case 'cbAutoStop':
@@ -736,8 +716,8 @@ async function handle(msg, sender) {
 const QUEUE_KEYS = ['queue', 'cursor'];
 
 async function cbQueue() {
-  const { queue = [] } = await chrome.storage.local.get('queue');
-  return queueSummary(queue);
+  const { queue = [], [ARCHIVE_KEY]: archive } = await chrome.storage.local.get(['queue', ARCHIVE_KEY]);
+  return { ...queueSummary(queue), history: publishedEbayHistory(archive) };
 }
 
 // Aggiunge alla coda di CronoBridge gli annunci preparati da DuoFind.

@@ -19,8 +19,8 @@ import { setUiLegacy } from './ui-mode.js';
 /** Sezioni (barra a sinistra) e le pagine che contengono, come schede. */
 export const SECTIONS = [
   { key: 'home', title: 'Home', icon: 'home', routes: ['dashboard'] },
-  { key: 'todo', title: 'Da fare', icon: 'inbox', routes: ['da-cancellare', 'verificare'] },
-  { key: 'items', title: 'Annunci', icon: 'grid', routes: ['annunci', 'duplicati', 'solo-ebay', 'solo-vinted'] },
+  { key: 'migration', title: 'Migrazione', icon: 'folder', routes: ['migrazione'] },
+  { key: 'sales', title: 'Venduti', icon: 'review', routes: ['venduti'] },
   { key: 'vinted', title: 'Vinted', icon: 'send', routes: ['vinted'] },
   { key: 'import', title: 'Importa', icon: 'upload', routes: ['importa'], bottom: true },
   { key: 'settings', title: 'Impostazioni', icon: 'settings', routes: ['impostazioni', 'novita'], bottom: true },
@@ -29,12 +29,12 @@ export const SECTIONS = [
 /** Titolo della scheda e riga sotto il titolo, per ogni pagina. */
 export const PAGES = {
   dashboard: { tab: 'Home', sub: 'Cosa fare adesso e come stanno i tuoi annunci' },
-  'da-cancellare': { tab: 'Da cancellare', sub: 'In vendita da una parte e non dall\'altra: cancellali dove sono ancora online' },
+  migrazione: { tab: 'Migrazione eBay → Vinted', sub: 'Categorie del negozio e annunci ancora da pubblicare' },
+  venduti: { tab: 'Venduti', sub: 'Disponibilità degli articoli collegati fra eBay e Vinted' },
   verificare: { tab: 'Da controllare', sub: 'Potrebbero essere lo stesso oggetto: guarda le foto e decidi tu' },
   annunci: { tab: 'Tutti', sub: 'Tutti i tuoi annunci eBay e Vinted, con filtri e ricerca' },
   duplicati: { tab: 'Doppi', sub: 'Lo stesso oggetto su eBay e su Vinted' },
   'solo-ebay': { tab: 'Solo eBay', sub: 'Non ancora su Vinted: preparali e pubblicali' },
-  'solo-vinted': { tab: 'Solo Vinted', sub: 'Non ancora su eBay' },
   vinted: { tab: 'Vinted', sub: 'Prepara gli annunci da eBay e pubblicali con CronoBridge' },
   importa: { tab: 'Importa', sub: 'Aggiungi annunci da file, link o dai tuoi profili' },
   impostazioni: { tab: 'Impostazioni', sub: 'Aggiornamento automatico, foto, dati, aspetto e versione' },
@@ -146,18 +146,9 @@ export function updateModernChrome(current) {
     a.classList.toggle('active', s === sec);
     a.setAttribute('aria-current', s === sec ? 'page' : 'false');
     const badge = $('[data-badge]', a);
-    let n = 0; let alert = false;
-    if (s.key === 'todo') {
-      const del = countOf('da-cancellare') || 0;
-      n = del + (countOf('verificare') || 0);
-      alert = del > 0;
-      // «Da fare» apre la scheda che ha qualcosa da fare.
-      a.href = `#/${del || !countOf('verificare') ? 'da-cancellare' : 'verificare'}`;
-    }
-    if (s.key === 'vinted') n = Number(countOf('vinted')) || 0;
+    const n = s.key === 'vinted' ? Number(countOf('vinted')) || 0 : 0;
     badge.hidden = !n;
     badge.textContent = n > 999 ? '999+' : fmtNum(n);
-    badge.classList.toggle('alert', alert);
   });
   // Intestazione della pagina e schede della sezione.
   const page = PAGES[current.name] || { tab: routesRef[current.name]?.title || '', sub: '' };
@@ -199,8 +190,8 @@ export async function maybeShowIntro() {
     <div class="modal-body">
       <p style="margin-top:0">Stessi dati e stesse funzioni, organizzati meglio:</p>
       <ul class="intro-list">
-        ${point('inbox', 'Da fare', 'Quello che aspetta te: annunci da cancellare e coppie da controllare.')}
-        ${point('grid', 'Annunci', 'Tutti, Doppi, Solo eBay e Solo Vinted in un posto, con schede.')}
+        ${point('folder', 'Migrazione', 'Scegli una categoria del negozio eBay e prepara gli annunci che mancano su Vinted.')}
+        ${point('review', 'Venduti', 'Controlla gli articoli collegati che risultano ancora online su un altro portale.')}
         ${point('tool', 'Strumenti', 'In alto a destra: tutti i comandi (Vinted, backup, esportazioni, versione) raggruppati.')}
         ${point('search', 'Ctrl + K', 'Cerca un annuncio, una pagina o un comando e premi Invio.')}
         ${point('layout', 'UI Legacy', 'Preferisci quella di prima? Impostazioni › Aspetto › UI Legacy.')}

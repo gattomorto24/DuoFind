@@ -110,7 +110,6 @@ export function renderSettings(main, ctx, params = {}) {
       <div class="check-list">
         <label class="check"><input type="checkbox" id="sync-auto" ${s.sync.auto ? 'checked' : ''}> Aggiorna da solo${inExtension ? ', anche con DuoFind chiuso (finché Chrome è aperto)' : ' mentre DuoFind è aperto'}</label>
         <label class="check"><input type="checkbox" id="auto-analysis" ${s.autoAnalysis !== false ? 'checked' : ''}> Cerca i doppi da solo quando arrivano annunci o foto nuove</label>
-        <label class="check"><input type="checkbox" id="sync-delete" ${s.sync.deleteClosed ? 'checked' : ''}> Togli dall'archivio gli annunci venduti, terminati o rimossi</label>
         <label class="check"><input type="checkbox" id="sc-fill" ${s.statusCheck.fillMissing ? 'checked' : ''}> Completa titolo, prezzo e descrizione mancanti con i dati della pagina</label>
       </div>
       <details class="more" style="margin-top:10px"><summary>Tempi e pause</summary>
@@ -120,7 +119,6 @@ export function renderSettings(main, ctx, params = {}) {
           ${num('sc-every', 'Ricontrolla gli annunci senza profilo ogni (ore)', s.statusCheck.everyHours, 1, 720)}
           ${num('sc-ebay', 'Pausa fra due pagine eBay (secondi)', s.statusCheck.delaySec.ebay, 2, 120)}
           ${num('sc-vinted', 'Pausa fra due pagine Vinted (secondi)', s.statusCheck.delaySec.vinted, 2, 120, 'Vinted risponde «troppe richieste» già con una pagina al secondo')}
-          ${num('sync-safety', 'Chiedi conferma se da togliere più del (%)', s.sync.safetyMax, 1, 100)}
         </div>
       </details>
     </section>`)}
@@ -257,7 +255,7 @@ export function renderSettings(main, ctx, params = {}) {
       ebayTabs: clamp(n('sc-tabs'), 1, 30, 30),
       fillMissing: on('sc-fill'),
     };
-    next.sync = { ...next.sync, auto: on('sync-auto'), everyHours: clamp(n('sync-every'), 1, 24, 24), scheduleVersion: 1, deleteClosed: on('sync-delete'), safetyMax: clamp(n('sync-safety'), 1, 100, 20) };
+    next.sync = { ...next.sync, auto: on('sync-auto'), everyHours: clamp(n('sync-every'), 1, 24, 24), scheduleVersion: 1 };
     next.photos = { ...next.photos, collect: on('ph-collect'), archive: on('ph-archive'), batch: clamp(n('ph-batch'), 10, 1000, 120), perListing: clamp(n('ph-per'), 1, 12, 4), maxSide: clamp(n('ph-side'), 400, 1600, 800) };
     next.autoAnalysis = on('auto-analysis');
     return next;

@@ -24,6 +24,13 @@ function itemLink(url) {
 
 const titleKey = (title) => core.normalize(core.vintedTitle(title, { plain: true }));
 
+export function publishedEbayHistory(archive) {
+  return [...new Set((Array.isArray(archive) ? archive : [])
+    .filter(entry => entry.platform === 'vinted' && entry.status === 'published')
+    .map(entry => sourceKey(entry.metadata?.key, entry.source_url))
+    .filter(key => key.startsWith('ebay:')))];
+}
+
 export function reviewPublications(queue, archive, recent) {
   const completed = new Map();
   for (const entry of Array.isArray(archive) ? archive : []) {

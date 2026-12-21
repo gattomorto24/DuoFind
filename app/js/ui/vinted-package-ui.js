@@ -38,7 +38,7 @@ export async function openQueue() {
  * Finestra "Prepara per Vinted".
  * @param {{ids?: string[]}} opts ids: annunci scelti nella tabella (altrimenti i più recenti)
  */
-export async function openVintedPackage({ ids = null } = {}) {
+export async function openVintedPackage({ ids = null, bookSource = false, initialCount } = {}) {
   if (!state.extension.available) { toast('Serve l\'estensione DuoFind attiva in questo browser', 'err'); return; }
   await loadVintedQueue();
   const chosen = ids?.length ? ids : null;
@@ -52,7 +52,7 @@ export async function openVintedPackage({ ids = null } = {}) {
       </label>
       <label id="pkg-custom-wrap" hidden>ID categoria eBay <input id="pkg-custom" inputmode="numeric" placeholder="Numero presente nell'indirizzo della categoria eBay"></label>`}
       <label>Numero massimo di nuovi annunci nel lotto
-        <input id="pkg-count" type="number" min="1" max="${Number.MAX_SAFE_INTEGER}" step="1" required value="${chosen?.length || 50}">
+        <input id="pkg-count" type="number" min="1" max="${Number.MAX_SAFE_INTEGER}" step="1" required value="${initialCount || chosen?.length || 50}">
       </label>
       <label class="check"><input type="checkbox" id="pkg-zip"> Scarica anche un file ZIP con foto e testi</label>
       <p class="tiny muted">Escludo annunci già presenti su Vinted, possibili duplicati e articoli già in coda o pubblicati. Leggo eBay una pagina alla volta e mi fermo alla quantità che hai scelto. Foto, testi e prezzo arrivano da eBay.</p>
@@ -86,7 +86,7 @@ export async function openVintedPackage({ ids = null } = {}) {
         if (ctl.stopped) return;
         await loadState();
         if (!batch.picked.length) throw new Error('Nessun nuovo annuncio: gli articoli letti sono già presenti, dubbi, chiusi o già lavorati.');
-        await prepare(batch.picked, { wantZip, m, ctl, setCheck: (c) => { check = c; } });
+        await prepare(batch.picked, { wantZip, m, ctl, bookSource, setCheck: (c) => { check = c; } });
       };
       if (navigator.locks?.request) await navigator.locks.request('duofind-status-check', { ifAvailable: true }, async (lock) => {
         if (!lock) throw new Error('Una lettura degli annunci è già in corso in un’altra scheda di DuoFind.');
@@ -110,7 +110,7 @@ function progressHtml(label, done = 0, total = 0) {
     <div class="progress${pct === null ? ' indet' : ''}"><span style="width:${pct ?? 0}%"></span></div></div>`;
 }
 
-async function prepare(picked, { wantZip, m, ctl, setCheck }) {
+async function prepare(picked, { wantZip, m, ctl, setCheck, bookSource }) {
   const box = m.querySelector('#pkg-progress');
   const show = (html) => { if (box.isConnected) box.innerHTML = html; };
 
@@ -149,7 +149,7 @@ async function prepare(picked, { wantZip, m, ctl, setCheck }) {
     <div class="modal-foot"><button class="btn" id="pkg-queue">${ICONS.list}Vedi la coda</button><button class="btn" id="pkg-publish">${ICONS.send}Pubblica a mano</button><button class="btn primary" id="pkg-auto">${ICONS.sparkle}Duo AI · Pilota automatico</button></div>`;
   m.querySelector('#pkg-queue').addEventListener('click', () => { closeModal(); openQueue(); });
   m.querySelector('#pkg-publish').addEventListener('click', () => { closeModal(); publishOnVinted(); });
-  m.querySelector('#pkg-auto').addEventListener('click', () => { closeModal(); openAutopilot({ keys: items.map((i) => i.key), limit: items.length }); });
+  m.querySelector('#pkg-auto').addEventListener('click', () => { closeModal(); openAutopilot({ keys: items.map((i) => i.key), limit: items.length, bookSource }); });
   await hooks.refresh();
   if ($('#modal-root')?.innerHTML === '') toast(`${fmtNum(r.added + r.updated)} annunci pronti per Vinted`, 'ok');
 }

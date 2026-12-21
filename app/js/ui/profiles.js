@@ -149,7 +149,7 @@ function syncRow(k) {
 export function missingProfilesBanner() {
   const missing = missingProfiles(state.settings);
   if (!missing.length) return '';
-  return `<div class="banner err">${ICONS.alert}<div class="grow"><b>Collega ${missing.map((k) => `il tuo profilo ${NAME[k]}`).join(' e ')}</b>: senza, DuoFind non può tenere l'archivio aggiornato da solo (annunci nuovi, venduti, eliminati, foto).</div><button class="btn primary sm" data-profiles>${ICONS.link}Collega</button></div>`;
+  return `<div class="banner info">${ICONS.info}<div class="grow"><b>Collega ${missing.map((k) => `il tuo profilo ${NAME[k]}`).join(' e ')}</b> per aggiornare gli annunci e rilevare le vendite.</div><button class="btn primary sm" data-profiles>${ICONS.link}Collega</button></div>`;
 }
 
 export function profilesPanelHtml() {
@@ -169,9 +169,7 @@ export function profilesPanelHtml() {
     <p class="small" style="margin:0">${fmtNum(a.complete)} annunci su ${fmtNum(a.eligible)} hanno l'elenco completo delle foto${a.toVisit ? ` · <b>${fmtNum(a.toVisit)}</b> da leggere dalle pagine (${eta} di aggiornamenti automatici, a gruppi di ${fmtNum(s.photos.batch)})` : ''}.<br>
       ${fmtNum(a.saved)} foto salvate sul computer (${fmtMb(a.bytes)})${a.pending ? ` · ${fmtNum(a.pending)} da scaricare` : ''}${a.failed ? ` · <span style="color:var(--critical-text)">${fmtNum(a.failed)} non scaricabili</span>` : ''}.</p>
     ${!s.photos.collect || !s.photos.archive ? `<p class="tiny muted">${!s.photos.collect ? 'Lettura delle foto dalle pagine disattivata. ' : ''}${!s.photos.archive ? 'Copia delle foto sul computer disattivata.' : ''} (Impostazioni)</p>` : ''}
-    <h3 style="margin:14px 0 6px">Pulizia</h3>
-    <p class="small" style="margin:0">${s.sync.deleteClosed ? 'Gli annunci venduti, terminati o rimossi vengono eliminati dall\'archivio; i duplicati ancora in vendita sull\'altra piattaforma restano finché non chiudi anche quello.' : 'Eliminazione automatica degli annunci chiusi disattivata (Impostazioni).'}
-      ${deleted ? ` <a href="#" data-deleted-log>${plural(deleted, 'annuncio eliminato', 'annunci eliminati')} finora</a>` : ''}</p>
+    ${deleted ? `<p class="small"><a href="#" data-deleted-log>Storico delle rimozioni dall’archivio delle versioni precedenti</a></p>` : ''}
   </section>`;
 }
 

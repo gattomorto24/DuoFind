@@ -42,15 +42,6 @@ async function loadStatus() {
     $('#last').textContent = s.lastUpdate ? `Aggiornato ${rel(s.lastUpdate)} · si aggiorna da solo` : 'Si aggiorna da solo';
     $('#v-pending').textContent = s.vintedPending;
     $('#v-publish').disabled = !s.vintedPending;
-    // In vendita da una parte e non dall'altra.
-    const del = s.toDelete;
-    $('#del').hidden = !del?.total;
-    if (del?.total) {
-      $('#del-n').textContent = del.total;
-      $('#del-text').textContent = del.total === 1 ? 'annuncio da cancellare' : 'annunci da cancellare';
-      const where = [del.vinted ? `${del.vinted} su Vinted` : '', del.ebay ? `${del.ebay} su eBay` : ''].filter(Boolean).join(' · ');
-      $('#del-sub').textContent = `${where}: in vendita da una parte e non dall'altra${del.gone ? ` · ${del.gone} con il doppio sparito o venduto` : ''}.`;
-    }
   } catch (e) {
     $('#last').innerHTML = `<span class="pill err">Errore</span> ${esc(e.message)}`;
   }
@@ -148,7 +139,8 @@ async function loadDuoAi() {
   });
 }
 loadDuoAi();
-$('#del-open').addEventListener('click', () => send({ type: 'openApp', hash: '#/da-cancellare' }).then(() => window.close()));
+$('#migration-open').addEventListener('click', () => send({ type: 'openApp', hash: '#/migrazione' }).then(() => window.close()));
+$('#sales-open').addEventListener('click', () => send({ type: 'openApp', hash: '#/venduti' }).then(() => window.close()));
 $('#v-publish').addEventListener('click', () => send({ type: 'openTool', page: 'vinted' }).then(() => window.close(), (e) => { $('#last').textContent = e.message; }));
 $('#v-tools').addEventListener('click', () => send({ type: 'openApp', hash: '#/vinted' }).then(() => window.close()));
 send({ type: 'prefs' }).then((p) => { $('#badge').checked = p.showBadge !== false; }).catch(() => {});
