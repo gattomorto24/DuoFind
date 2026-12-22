@@ -38,7 +38,7 @@ export async function openQueue() {
  * Finestra "Prepara per Vinted".
  * @param {{ids?: string[]}} opts ids: annunci scelti nella tabella (altrimenti i più recenti)
  */
-export async function openVintedPackage({ ids = null, bookSource = false, initialCount } = {}) {
+export async function openVintedPackage({ ids = null, bookSource = false, initialCount, auto = null } = {}) {
   if (!state.extension.available) { toast('Serve l\'estensione DuoFind attiva in questo browser', 'err'); return; }
   await loadVintedQueue();
   const chosen = ids?.length ? ids : null;
@@ -51,10 +51,10 @@ export async function openVintedPackage({ ids = null, bookSource = false, initia
         <select id="pkg-category">${SOURCE_CATEGORIES.map((c) => `<option value="${c.id}">${esc(c.label)}</option>`).join('')}<option value="custom">Altra categoria eBay (ID)</option></select>
       </label>
       <label id="pkg-custom-wrap" hidden>ID categoria eBay <input id="pkg-custom" inputmode="numeric" placeholder="Numero presente nell'indirizzo della categoria eBay"></label>`}
-      <label>Numero massimo di nuovi annunci nel lotto
+      <label${auto ? ' hidden' : ''}>Numero massimo di nuovi annunci nel lotto
         <input id="pkg-count" type="number" min="1" max="${Number.MAX_SAFE_INTEGER}" step="1" required value="${initialCount || chosen?.length || 50}">
       </label>
-      <label class="check"><input type="checkbox" id="pkg-zip"> Scarica anche un file ZIP con foto e testi</label>
+      <label class="check"${auto ? ' hidden' : ''}><input type="checkbox" id="pkg-zip"> Scarica anche un file ZIP con foto e testi</label>
       <p class="tiny muted">Escludo annunci già presenti su Vinted, possibili duplicati e articoli già in coda o pubblicati. Leggo eBay una pagina alla volta e mi fermo alla quantità che hai scelto. Foto, testi e prezzo arrivano da eBay.</p>
       <div id="pkg-progress"></div>
     </div>
@@ -86,7 +86,7 @@ export async function openVintedPackage({ ids = null, bookSource = false, initia
         if (ctl.stopped) return;
         await loadState();
         if (!batch.picked.length) throw new Error('Nessun nuovo annuncio: gli articoli letti sono già presenti, dubbi, chiusi o già lavorati.');
-        await prepare(batch.picked, { wantZip, m, ctl, bookSource, setCheck: (c) => { check = c; } });
+        await prepare(batch.picked, { wantZip, m, ctl, bookSource, auto, setCheck: (c) => { check = c; } });
       };
       if (navigator.locks?.request) await navigator.locks.request('duofind-status-check', { ifAvailable: true }, async (lock) => {
         if (!lock) throw new Error('Una lettura degli annunci è già in corso in un’altra scheda di DuoFind.');
@@ -102,6 +102,8 @@ export async function openVintedPackage({ ids = null, bookSource = false, initia
       }
     }).finally(() => { go.disabled = false; });
   });
+  // Dalla lista della categoria: si parte subito, senza chiedere altro.
+  if (auto) go.click();
 }
 
 function progressHtml(label, done = 0, total = 0) {
@@ -110,12 +112,12 @@ function progressHtml(label, done = 0, total = 0) {
     <div class="progress${pct === null ? ' indet' : ''}"><span style="width:${pct ?? 0}%"></span></div></div>`;
 }
 
-async function prepare(picked, { wantZip, m, ctl, setCheck, bookSource }) {
+async function prepare(picked, { wantZip, m, ctl, setCheck, bookSource, auto = null }) {
   const box = m.querySelector('#pkg-progress');
   const show = (html) => { if (box.isConnected) box.innerHTML = html; };
 
   // Il chiamante mantiene il lock dei lettori per l'intero lotto.
-  const { items, result: r } = await enqueueVintedBatch(picked, {
+  const { items, keys: batchKeys, result: r } = await enqueueVintedBatch(picked, {
     settings: state.settings, ctl, setCheck, onProgress: (p) => show(progressHtml(p.phase)),
   });
   state.vintedQueue = { ...(state.vintedQueue || {}), ...r, keys: { ...(state.vintedQueue?.keys || {}), ...Object.fromEntries(items.map((i) => [i.key, 'pending'])) } };
@@ -135,6 +137,15 @@ async function prepare(picked, { wantZip, m, ctl, setCheck, bookSource }) {
     }
   }
   if (ctl.stopped || !m.isConnected) return;
+
+  // Dalla lista della categoria: i selezionati vanno dritti al pilota automatico.
+  if (auto) {
+    await hooks.refresh();
+    const keys = [...new Set([...batchKeys, ...(auto.extraKeys || [])])];
+    closeModal();
+    await openAutopilot({ refresh: hooks.refresh, keys, limit: keys.length, bookSource });
+    return;
+  }
 
   // 4. Fatto.
   const pending = r.pending ?? items.length;

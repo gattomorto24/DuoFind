@@ -2,6 +2,11 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
+        "version":  "2.6.0",
+        "publishedAt":  null,
+        "notes":  "**Annunci con foto e prezzo nelle categorie del negozio, da scegliere e mandare al pilota automatico.**\n\n- Aprendo una categoria in «Migrazione» vedi una tabella con foto, titolo, numero oggetto e prezzo.\n- Puoi ordinare per prezzo o per titolo e cercare nel titolo o nel numero oggetto. L'elenco è a pagine da 100 annunci.\n- Seleziona gli annunci uno a uno, tutta la pagina o tutti quelli dell'elenco.\n- «Manda al pilota automatico» prepara i selezionati, li mette in coda e apre Duo AI con quella lista. Quelli già in coda vanno direttamente al pilota."
+    },
+    {
         "version":  "2.5.1",
         "publishedAt":  null,
         "notes":  "**Categorie compatte e ripresa dei lotti Vinted.**\n\n- Le categorie del negozio sono in righe compatte, con le sottocategorie indentate.\n- «Pubblica su Vinted» avvia gli annunci pronti della coda esistente. Gli annunci da sistemare o verificare hanno un contatore dedicato.\n- «Riprendi il lotto» conserva l’avanzamento. «Riprova i saltati e riprendi» reinserisce nello stesso lotto gli annunci recuperabili. I possibili doppioni e gli invii con esito incerto restano da verificare."

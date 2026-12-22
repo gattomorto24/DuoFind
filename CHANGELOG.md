@@ -2,6 +2,15 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.6.0
+
+**Annunci con foto e prezzo nelle categorie del negozio, da scegliere e mandare al pilota automatico.**
+
+- Aprendo una categoria in «Migrazione» vedi una tabella con foto, titolo, numero oggetto e prezzo.
+- Puoi ordinare per prezzo o per titolo e cercare nel titolo o nel numero oggetto. L'elenco è a pagine da 100 annunci.
+- Seleziona gli annunci uno a uno, tutta la pagina o tutti quelli dell'elenco.
+- «Manda al pilota automatico» prepara i selezionati, li mette in coda e apre Duo AI con quella lista. Quelli già in coda vanno direttamente al pilota.
+
 ## 2.5.1
 
 **Categorie compatte e ripresa dei lotti Vinted.**
