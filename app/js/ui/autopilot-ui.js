@@ -33,7 +33,7 @@ const legacyOptions = () => {
 
 /**
  * Chiavi della coda da non pubblicare: DuoFind sa che l'annuncio è già su
- * Vinted (o forse lo è), oppure non è più in vendita su eBay.
+ * Vinted (o forse lo è), l'utente l'ha escluso, oppure non è più in vendita su eBay.
  */
 export function excludedKeys(queueKeys, listingsById, view) {
   return Object.entries(queueKeys || {})
@@ -42,7 +42,7 @@ export function excludedKeys(queueKeys, listingsById, view) {
     .filter((key) => {
       const id = key.slice(KEY_PREFIX.length);
       const listing = listingsById?.get(id);
-      return view?.matchOf?.has(id) || view?.reviewOf?.has(id) || (listing && isClosed(listing));
+      return view?.matchOf?.has(id) || view?.reviewOf?.has(id) || !!listing?.vintedExcluded || (listing && isClosed(listing));
     });
 }
 

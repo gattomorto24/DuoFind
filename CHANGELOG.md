@@ -10,6 +10,8 @@ Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa
 - Puoi ordinare per prezzo o per titolo e cercare nel titolo o nel numero oggetto. L'elenco è a pagine da 100 annunci.
 - Seleziona gli annunci uno a uno, tutta la pagina o tutti quelli dell'elenco.
 - «Manda al pilota automatico» prepara i selezionati, li mette in coda e apre Duo AI con quella lista. Quelli già in coda vanno direttamente al pilota.
+- «Escludi da Vinted», accanto al prezzo, toglie un annuncio da quelli da pubblicare. Resta escluso anche dopo gli aggiornamenti e anche il pilota lo salta.
+- Gli esclusi stanno nella cartella «Esclusi da Vinted» e nella scheda «Esclusi» della categoria, da cui puoi ripristinarli.
 
 ## 2.5.1
 

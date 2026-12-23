@@ -72,6 +72,16 @@ export async function refreshMigrationCategory(catalog, category, {
   return { compared: true };
 }
 
+/**
+ * Annuncio da non portare mai su Vinted (o da rimetterci). Il segno resta
+ * sull'annuncio: gli aggiornamenti da eBay non lo cancellano.
+ */
+export async function setVintedExcluded(listing, excluded) {
+  const vintedExcluded = excluded ? new Date().toISOString() : null;
+  await repo.patchListings([[listing.id, { vintedExcluded }]]);
+  listing.vintedExcluded = vintedExcluded;
+}
+
 export function migrationIndex(listings, view, queue = {}) {
   const targets = new Set(listings.filter(l => l.platform === 'vinted' && !isClosed(l)).map(l => comparisonTitle(l.title)).filter(Boolean));
   const historical = new Set(queue.history || []);
@@ -81,6 +91,7 @@ export function migrationIndex(listings, view, queue = {}) {
     const key = `${KEY_PREFIX}${listing.id}`;
     const status = queue.keys?.[key];
     if (status === 'published' || historical.has(listing.id) || view.matchOf?.has(listing.id)) return 'done';
+    if (listing.vintedExcluded) return 'excluded';
     if (pendingErrors.has(key) || status === 'skipped' || view.reviewOf?.has(listing.id) || targets.has(comparisonTitle(listing.title))) return 'review';
     return status === 'pending' ? 'queued' : 'todo';
   };

@@ -4,7 +4,7 @@ export const RELEASE_NOTES = [
     {
         "version":  "2.6.0",
         "publishedAt":  null,
-        "notes":  "**Annunci con foto e prezzo nelle categorie del negozio, da scegliere e mandare al pilota automatico.**\n\n- Aprendo una categoria in «Migrazione» vedi una tabella con foto, titolo, numero oggetto e prezzo.\n- Puoi ordinare per prezzo o per titolo e cercare nel titolo o nel numero oggetto. L'elenco è a pagine da 100 annunci.\n- Seleziona gli annunci uno a uno, tutta la pagina o tutti quelli dell'elenco.\n- «Manda al pilota automatico» prepara i selezionati, li mette in coda e apre Duo AI con quella lista. Quelli già in coda vanno direttamente al pilota."
+        "notes":  "**Annunci con foto e prezzo nelle categorie del negozio, da scegliere e mandare al pilota automatico.**\n\n- Aprendo una categoria in «Migrazione» vedi una tabella con foto, titolo, numero oggetto e prezzo.\n- Puoi ordinare per prezzo o per titolo e cercare nel titolo o nel numero oggetto. L'elenco è a pagine da 100 annunci.\n- Seleziona gli annunci uno a uno, tutta la pagina o tutti quelli dell'elenco.\n- «Manda al pilota automatico» prepara i selezionati, li mette in coda e apre Duo AI con quella lista. Quelli già in coda vanno direttamente al pilota.\n- «Escludi da Vinted», accanto al prezzo, toglie un annuncio da quelli da pubblicare. Resta escluso anche dopo gli aggiornamenti e anche il pilota lo salta.\n- Gli esclusi stanno nella cartella «Esclusi da Vinted» e nella scheda «Esclusi» della categoria, da cui puoi ripristinarli."
     },
     {
         "version":  "2.5.1",

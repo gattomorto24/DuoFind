@@ -1,6 +1,8 @@
 import { assert, describe } from '../lib/harness.js';
 import { sellerSearchUrl, storeCategoriesFromHtml } from '../../app/js/import/ebay-seller.js';
-import { SHOP_CATALOG, discoverStore, migrationIndex, refreshMigrationCategory, crossPlatformSales } from '../../app/js/services/migration.js';
+import { SHOP_CATALOG, discoverStore, migrationIndex, refreshMigrationCategory, crossPlatformSales, setVintedExcluded } from '../../app/js/services/migration.js';
+import { packageCandidates } from '../../app/js/services/vinted-package.js';
+import { excludedKeys } from '../../app/js/ui/autopilot-ui.js';
 import { deleteDatabase, useDatabase } from '../../app/js/db/db.js';
 import * as repo from '../../app/js/db/repo.js';
 import { ebaySellerPage } from '../lib/listing-pages.js';
@@ -60,6 +62,24 @@ describe('Migrazione per categorie del negozio', (it) => {
     badRedirect = true;
     await assert.rejects(refreshMigrationCategory(shop, shop.categories[0], options), /senza il filtro/i);
     assert.deepEqual((await repo.getMeta(SHOP_CATALOG)).snapshots[BOOKS], snapshot);
+  });
+
+  it('tiene gli esclusi fuori da Vinted anche dopo un nuovo aggiornamento da eBay', async () => {
+    const database = 'duofind-test-excluded';
+    await deleteDatabase(database);
+    useDatabase(database);
+    const record = { id: 'ebay:1', platform: 'ebay', externalId: '1', title: 'Armadio grande', price: 100 };
+    await repo.upsertListings([record]);
+    const listing = await repo.getListing(record.id);
+    await setVintedExcluded(listing, true);
+    await repo.upsertListings([{ ...record, price: 200 }]);
+    const after = await repo.getListing(record.id);
+    assert.ok(after.vintedExcluded);
+    assert.equal(migrationIndex([after], {})(after), 'excluded');
+    assert.equal(packageCandidates([after], {}).length, 0);
+    assert.deepEqual(excludedKeys({ 'duofind:ebay:1': 'pending' }, new Map([[after.id, after]]), {}), ['duofind:ebay:1']);
+    await setVintedExcluded(after, false);
+    assert.equal(packageCandidates([await repo.getListing(record.id)], {}).length, 1);
   });
 
   it('esclude pubblicati, pendenti e incerti dal lavoro nuovo e controlla i venduti solo fra coppie', () => {

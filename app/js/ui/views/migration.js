@@ -1,10 +1,10 @@
-import { esc, fmtNum, fmtDateTime, guard, ICONS, debounce } from '../../lib/dom.js';
+import { esc, fmtNum, fmtDateTime, guard, ICONS, debounce, toast } from '../../lib/dom.js';
 import { coverHtml, hydrateThumbs, money } from '../components.js';
 import { getMeta } from '../../db/repo.js';
 import { state } from '../../services/state.js';
 import { storeUrl } from '../../import/ebay-seller.js';
 import { KEY_PREFIX } from '../../services/vinted-package.js';
-import { SHOP_CATALOG, discoverStore, migrationIndex, refreshMigrationCategory } from '../../services/migration.js';
+import { SHOP_CATALOG, discoverStore, migrationIndex, refreshMigrationCategory, setVintedExcluded } from '../../services/migration.js';
 import { profilesOf } from '../../services/profile-sync.js';
 import { statusCheckRunning } from '../../services/status-check.js';
 import { updateRunning } from '../../services/auto-update.js';
@@ -13,7 +13,7 @@ import { openVintedPackage, loadVintedQueue } from '../vinted-package-ui.js';
 import { openAutopilot } from '../autopilot-ui.js';
 import { openProfilesDialog } from '../profiles.js';
 
-const LABELS = { todo: 'Da fare', done: 'Già su Vinted', queued: 'In coda', review: 'Da verificare' };
+const LABELS = { todo: 'Da fare', done: 'Già su Vinted', queued: 'In coda', review: 'Da verificare', excluded: 'Esclusi' };
 const PAGE_SIZE = 100;
 // Si può scegliere solo ciò che non è già su Vinted e non richiede verifica.
 const SELECTABLE = new Set(['todo', 'queued']);
@@ -58,7 +58,7 @@ const SORTS = {
  * Elenco della categoria come su eBay: foto, titolo, prezzo, casella di scelta.
  * I selezionati vanno al pilota automatico dalla barra in fondo.
  */
-function wireItemList(root, { items, tab, category, domain, ready, classify, books, ctx }) {
+function wireItemList(root, { items, tab, category, domain, ready, classify, books, ctx, onChange = () => {} }) {
   const holder = root.querySelector('[data-list]');
   if (!holder) return;
   const scope = `${category.id}|${tab}`;
@@ -66,6 +66,9 @@ function wireItemList(root, { items, tab, category, domain, ready, classify, boo
   if (!selections.has(category.id)) selections.set(category.id, new Set());
   const selected = selections.get(category.id);
   const selectable = SELECTABLE.has(tab);
+  const action = item => tab === 'done' ? ''
+    : tab === 'excluded' ? `<button class="btn sm" data-restore aria-label="Ripristina ${esc(item.title)}">Ripristina</button>`
+      : `<button class="btn sm ghost" data-exclude title="Non proporlo più per Vinted" aria-label="Escludi da Vinted ${esc(item.title)}">${ICONS.x}Escludi da Vinted</button>`;
   const view = () => {
     const q = ui.q.trim().toLowerCase();
     const list = q ? items.filter(item => `${item.title || ''} ${item.externalId || ''}`.toLowerCase().includes(q)) : items.slice();
@@ -122,6 +125,7 @@ function wireItemList(root, { items, tab, category, domain, ready, classify, boo
           <th class="mig-photo"></th>
           <th><button data-th="title">Oggetto${arrow('title')}</button></th>
           <th class="r"><button data-th="price">Prezzo${arrow('price')}</button></th>
+          <th class="mig-act"></th>
         </tr></thead>
         <tbody>${slice.map(item => `<tr data-id="${esc(item.id)}"${selectable ? ' class="click"' : ''}>
           <td class="mig-check">${selectable ? `<input type="checkbox" data-pick="${esc(item.id)}" ${selected.has(item.id) ? 'checked' : ''} aria-label="Seleziona">` : ''}</td>
@@ -129,6 +133,7 @@ function wireItemList(root, { items, tab, category, domain, ready, classify, boo
           <td class="t-title"><a href="https://www.${esc(domain)}/itm/${esc(item.externalId)}" target="_blank" rel="noopener" data-stop>${esc(item.title)}</a>
             <small class="num">#${esc(item.externalId)}${classify(item) === 'queued' ? ' · in coda' : ''}</small></td>
           <td class="r num nowrap">${money(item)}</td>
+          <td class="mig-act">${action(item)}</td>
         </tr>`).join('')}</tbody></table></div>
       ${pages > 1 ? `<nav class="row-actions mig-pages" aria-label="Pagine annunci">
         <button class="btn sm" data-go="${ui.page - 1}" ${ui.page <= 0 ? 'disabled' : ''}>Precedente</button>
@@ -143,6 +148,23 @@ function wireItemList(root, { items, tab, category, domain, ready, classify, boo
   const toggle = (ids, on) => { for (const id of ids) { if (on) selected.add(id); else selected.delete(id); } };
   holder.addEventListener('click', event => {
     if (event.target.closest('[data-stop]')) return;
+    const button = event.target.closest('[data-exclude], [data-restore]');
+    if (button) {
+      const id = button.closest('tr').dataset.id;
+      const exclude = button.hasAttribute('data-exclude');
+      button.disabled = true;
+      // Si ridisegna solo l'elenco: la pagina resta dove stavi lavorando.
+      guard(async () => {
+        await setVintedExcluded(state.byId.get(id), exclude);
+        selected.delete(id);
+        const index = items.findIndex(item => item.id === id);
+        if (index >= 0) items.splice(index, 1);
+        draw();
+        onChange();
+        toast(exclude ? 'Escluso da Vinted: lo trovi in «Esclusi»' : 'Ripristinato: torna fra quelli da fare', 'ok');
+      }).finally(() => { button.disabled = false; });
+      return;
+    }
     const th = event.target.closest('[data-th]');
     if (th) {
       const key = th.dataset.th;
@@ -189,7 +211,7 @@ function wireItemList(root, { items, tab, category, domain, ready, classify, boo
 }
 
 function countSnapshot(snapshot, classify) {
-  const counts = { todo: 0, done: 0, queued: 0, review: 0 };
+  const counts = { todo: 0, done: 0, queued: 0, review: 0, excluded: 0 };
   for (const id of snapshot.ids) {
     const status = classify(state.byId.get(id));
     if (status in counts) counts[status]++;
@@ -219,11 +241,22 @@ export async function renderMigration(main, ctx, params = {}) {
     const queue = state.vintedQueue || await loadVintedQueue();
     if (!root.isConnected) return;
     const classify = migrationIndex(state.listings, state.view, queue || {});
-    if (!category) {
+    if (params.categoria === 'esclusi') {
+      // La cartella di tutti gli esclusi, di qualunque categoria.
+      const items = state.listings.filter(item => classify(item) === 'excluded');
+      root.innerHTML = `<section class="panel migration-panel">
+        <a href="#/migrazione">Tutte le categorie</a>
+        <div class="panel-head"><div><h2>Esclusi da Vinted</h2><p>Annunci che vendi solo su eBay: non vengono più proposti. «Ripristina» li rimette fra quelli da fare.</p></div></div>
+        <div data-list></div>
+      </section>`;
+      wireItemList(root, { items, tab: 'excluded', category: { id: 'esclusi' }, domain: catalog?.domain || 'ebay.it', classify, ctx });
+    } else if (!category) {
+      const excluded = state.listings.filter(item => classify(item) === 'excluded').length;
       const counts = new Map(Object.entries(snapshots).map(([id, snapshot]) => [id, countSnapshot(snapshot, classify)]));
       root.innerHTML = `<section class="panel migration-panel"><div class="panel-head"><div><h2>Categorie del negozio eBay</h2>
         <p>Apri una categoria per aggiornare e preparare gli annunci che mancano su Vinted.</p></div></div>
-        ${catalog ? `<ul class="migration-categories">${categoryList(catalog.categories, snapshots, counts)}</ul><details><summary>Negozio eBay</summary>${storeForm(catalog, state.settings)}</details>` : storeForm(null, state.settings)}
+        ${catalog ? `<ul class="migration-categories">${categoryList(catalog.categories, snapshots, counts)}
+          <li><a href="${esc(route('esclusi', 'excluded'))}">${ICONS.folder}<span>Esclusi da Vinted</span><small>${fmtNum(excluded)}</small></a></li></ul><details><summary>Negozio eBay</summary>${storeForm(catalog, state.settings)}</details>` : storeForm(null, state.settings)}
       </section>`;
     } else {
       const snapshot = snapshots[category.id];
@@ -250,7 +283,14 @@ export async function renderMigration(main, ctx, params = {}) {
           <button class="icon-btn" data-clear title="Deseleziona tutti" aria-label="Deseleziona tutti">${ICONS.x}</button>
         </div>
       </section>`;
-      wireItemList(root, { items, tab, category, domain: catalog.domain, ready, classify, books, ctx });
+      const onChange = () => {
+        const now = countSnapshot(snapshot, classify);
+        const links = root.querySelectorAll('.migration-tabs a b');
+        Object.keys(LABELS).forEach((key, i) => { links[i].textContent = fmtNum(now[key]); });
+        root.querySelector('[data-prepare]').disabled = !ready || !now.todo;
+        root.querySelector('[data-run]').disabled = !ready || !now.queued;
+      };
+      wireItemList(root, { items, tab, category, domain: catalog.domain, ready, classify, books, ctx, onChange });
       root.querySelector('[data-profiles]').addEventListener('click', () => openProfilesDialog());
       root.querySelector('[data-prepare]').addEventListener('click', () => {
         const remaining = ids.filter(id => classify(state.byId.get(id)) === 'todo');

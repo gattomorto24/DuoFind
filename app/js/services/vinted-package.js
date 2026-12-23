@@ -94,7 +94,7 @@ export const isClosed = (l) => FINAL_STATES.has(l.availability?.state) || l.avai
 export function packageCandidates(listings, view, inQueue = new Set()) {
   return listings.filter((l) => l.platform === 'ebay' && l.title
     && !view.matchOf?.has(l.id) && !view.reviewOf?.has(l.id)
-    && !isClosed(l) && !inQueue.has(`${KEY_PREFIX}${l.id}`));
+    && !l.vintedExcluded && !isClosed(l) && !inQueue.has(`${KEY_PREFIX}${l.id}`));
 }
 
 /** Mancano descrizione o foto: prima di prepararlo conviene aprire la pagina eBay. */
