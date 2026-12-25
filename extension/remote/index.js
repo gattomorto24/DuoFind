@@ -4,7 +4,7 @@
   configurazione non parte nessuna richiesta e nessuna sveglia.
 */
 import '../../cronobridge/autopilot-core.js';
-import { COMMANDS, CONFIG_KEY, JOB_TYPES, createAgent } from './agent.js';
+import { COMMANDS, CONFIG_KEY, JOB_TYPES, UPDATE_COMMANDS, createAgent } from './agent.js';
 import { checkProject, createClient, createDoorbell } from './client.js';
 import { createEngine } from './engine.js';
 
@@ -13,12 +13,12 @@ const ALARM = 'duofind-remote';
 export const PROTOCOL = 1;
 export const REMOTE_MESSAGES = ['remoteState', 'remotePair', 'remoteSet', 'remoteUnpair', 'remoteSync', 'remoteTask', 'remoteTaskProgress', 'remoteTaskDone'];
 
-async function describeComputer(config) {
+async function describeComputer(config, update = null) {
   const [platform, version] = [await chrome.runtime.getPlatformInfo().catch(() => ({})), chrome.runtime.getManifest().version];
   const brand = (navigator.userAgentData?.brands || []).find((b) => !/not.?a.?brand|chromium/i.test(b.brand));
   return {
     name: config.name, os: { win: 'Windows', mac: 'macOS', linux: 'Linux', cros: 'ChromeOS' }[platform.os] || platform.os || '', browser: brand ? `${brand.brand} ${brand.version}` : 'Chrome', app_version: version,
-    capabilities: { protocol: PROTOCOL, commands: COMMANDS, jobs: JOB_TYPES, screenshots: Boolean(config.screenshots), sources: ['selection', 'filter', 'ebay_category', 'queue'], marketplaces: { from: ['ebay'], to: ['vinted'] } },
+    capabilities: { protocol: PROTOCOL, commands: COMMANDS.filter((c) => config.updates !== false || !UPDATE_COMMANDS.includes(c)), jobs: JOB_TYPES, screenshots: Boolean(config.screenshots), sources: ['selection', 'filter', 'ebay_category', 'queue'], marketplaces: { from: ['ebay'], to: ['vinted'] }, ...(update ? { update } : {}) },
   };
 }
 
@@ -31,7 +31,7 @@ export function createRemote(hooks) {
   const agent = createAgent({
     store: { get: (k) => chrome.storage.local.get(k), set: (v) => chrome.storage.local.set(v), remove: (k) => chrome.storage.local.remove(k) },
     api, engine,
-    info: async () => describeComputer(await agent.config()),
+    info: async () => describeComputer(await agent.config(), await hooks.updateInfo()),
     schedule(ms) { clearTimeout(timer); timer = setTimeout(() => agent.tick(), ms); },
     log: (...a) => console.warn('[DuoFind Remote]', ...a),
   });
@@ -70,7 +70,7 @@ export function createRemote(hooks) {
     backgroundDone: safely(async (report) => { engine.workerClosed(); await agent.backgroundDone(report); }),
     async handle(msg) {
       switch (msg.type) {
-        case 'remoteState': return { ...await agent.view(), live, defaultName: await suggestedName() };
+        case 'remoteState': return { ...await agent.view(), live, defaultName: await suggestedName(), update: await hooks.updateInfo() };
         case 'remotePair': {
           const project = checkProject(msg.url, msg.key);
           const name = String(msg.name || '').trim().slice(0, 60) || await suggestedName();
@@ -89,7 +89,7 @@ export function createRemote(hooks) {
           const p = {};
           if ('enabled' in msg) p.enabled = Boolean(msg.enabled);
           if ('heartbeat' in msg) p.heartbeat = Math.min(60, Math.max(15, Number(msg.heartbeat) || 30));
-          for (const k of ['screenshots', 'screenshotOnError', 'autoResume']) if (k in msg) p[k] = Boolean(msg[k]);
+          for (const k of ['screenshots', 'screenshotOnError', 'autoResume', 'updates']) if (k in msg) p[k] = Boolean(msg[k]);
           if ('siteUrl' in msg) p.siteUrl = siteUrl(msg.siteUrl);
           await agent.configure(p); await resume();
           return this.handle({ type: 'remoteState' });

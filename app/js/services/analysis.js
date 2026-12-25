@@ -4,6 +4,7 @@
 import * as repo from '../db/repo.js';
 import { hashListings } from './hashing.js';
 import { goneInfo, isGone, saveRenewals } from './disappeared.js';
+import { ownListings } from './accounts.js';
 
 let matchWorker = null;
 let seq = 0;
@@ -42,7 +43,8 @@ export const slim = (l) => ({
 });
 
 /** Annunci pronti per il motore, con ciò che serve a riconoscere quelli rinnovati. */
-export async function matchInput(listings, settings) {
+export async function matchInput(all, settings) {
+  const listings = ownListings(all);
   const extra = goneInfo(listings, await repo.getAllMatches(), settings.thresholds);
   return listings.map((l) => ({ ...slim(l), ...extra(l) }));
 }
@@ -50,7 +52,7 @@ export async function matchInput(listings, settings) {
 /** Salva doppi, articoli e annunci rinnovati trovati dal motore. */
 export async function saveMatchResult(listings, result, settings) {
   await repo.replaceMatches(result.matches);
-  await repo.replaceItems(repo.buildItems(listings, result.matches, settings.thresholds));
+  await repo.replaceItems(repo.buildItems(ownListings(listings), result.matches, settings.thresholds));
   if (result.renewals) await saveRenewals(listings, result);
 }
 
@@ -60,7 +62,8 @@ export async function saveMatchResult(listings, result, settings) {
  * Impronta dei dati che il confronto usa (titoli, prezzi, descrizioni, foto):
  * se non cambia, rifare il confronto darebbe lo stesso risultato.
  */
-export function analysisSignature(listings) {
+export function analysisSignature(all) {
+  const listings = ownListings(all);
   let h = 0x811c9dc5;
   const mix = (s) => {
     const str = String(s ?? '');
@@ -87,7 +90,8 @@ export const AUTO_ANALYSIS_GAP_MS = 30 * 60 * 1000;
  * @param {object[]} listings
  * @param {object|null} last riepilogo dell'ultima analisi (meta lastAnalysis)
  */
-export function analysisDue(listings, last, { now = Date.now(), auto = true } = {}) {
+export function analysisDue(all, last, { now = Date.now(), auto = true } = {}) {
+  const listings = ownListings(all);
   if (!listings.length) return false;
   if (!last) return true;
   if (last.sig === analysisSignature(listings) && !listings.some((l) => l.hashStatus === 'pending')) return false;
@@ -107,7 +111,7 @@ export function runAnalysis(opts = {}) {
     const onProgress = opts.onProgress || (() => {});
     const t0 = performance.now();
     const settings = await repo.loadSettings();
-    let listings = await repo.getAllListings();
+    let listings = ownListings(await repo.getAllListings());
     if (!listings.length) throw new Error('Non ci sono annunci da analizzare: importa prima i tuoi annunci eBay e Vinted');
 
     const pending = listings.filter((l) => l.hashStatus === 'pending');
@@ -117,7 +121,7 @@ export function runAnalysis(opts = {}) {
         settings, extension: opts.extension, files: opts.files,
         onProgress: (p) => onProgress({ phase: 'foto', label: `Analisi foto ${p.done}/${p.total}`, done: p.done, total: p.total }),
       });
-      listings = await repo.getAllListings();
+      listings = ownListings(await repo.getAllListings());
     }
     const tHash = performance.now() - t0;
 

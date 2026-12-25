@@ -2,6 +2,7 @@
 // lo segui e lo comandi dal telefono. Facoltativo: senza, DuoFind non manda
 // niente a nessuno e funziona come sempre.
 import { confirmDialog, esc, fmtNum, guard, ICONS, relTime, toast } from '../lib/dom.js';
+import { folderReady } from './update-ui.js';
 import { inExtension, request } from '../services/extension-client.js';
 
 export const PAIR_PREFIX = 'duofind-remote:';
@@ -50,6 +51,16 @@ function setupHtml(r) {
     <p class="muted small" style="margin-bottom:0">Al sito arrivano stato, titoli, prezzi, categorie e miniature degli annunci eBay. Password, cookie, descrizioni e sessioni di eBay e Vinted restano qui.</p>`;
 }
 
+// Il telefono può solo chiedere: per scrivere i file nuovi serve il permesso dato qui.
+function updateHtml(r) {
+  const on = r.updates !== false; const ready = r.update?.folder === 'ready';
+  return `${toggle('updates', on, 'Aggiorna DuoFind dal telefono', 'Dal sito puoi installare l’ultima versione pubblicata su GitHub. Se c’è un lotto al lavoro, aspetta che finisca.')}
+    ${on ? `<div class="banner ${ready ? '' : 'warn'}" id="remote-folder" style="margin-top:8px">${ready ? ICONS.check : ICONS.alert}<span class="grow">${ready
+    ? 'DuoFind può scrivere nella sua cartella. <span class="muted small">Se dal telefono risulta di nuovo «serve un permesso», torna qui e scegli «Consenti a ogni visita».</span>'
+    : `<b>Serve un permesso, una volta sola.</b><br><span class="small">Premi il tasto${r.update?.folder === 'none' ? ', indica la cartella di DuoFind' : ''} e rispondi al browser <b>«Consenti a ogni visita»</b>. Se propone solo «Consenti», accetta, chiudi le schede di DuoFind, riaprilo e premi di nuovo qui.</span>`}</span>
+      ${ready ? '' : '<button class="btn sm primary" type="button" data-remote="folder">Dai il permesso</button>'}</div>` : ''}`;
+}
+
 function pairedHtml(r) {
   const [kind, title, text] = connectionText(r);
   const a = r.active;
@@ -62,6 +73,7 @@ function pairedHtml(r) {
     ${toggle('autoResume', r.autoResume !== false, 'Riprendi dopo un riavvio', 'Se Chrome o DuoFind ripartono a metà, i lotti chiesti dal sito riprendono da soli.')}
     ${toggle('screenshots', r.screenshots, 'Schermate su richiesta', 'Dal sito puoi chiedere un’immagine della sola scheda di Vinted usata da Duo AI, mai del desktop. Si cancella da sola dopo la scadenza.')}
     ${toggle('screenshotOnError', r.screenshotOnError, 'Schermata quando un annuncio non riesce', 'Solo se le schermate sono accese.', !r.screenshots)}
+    ${updateHtml(r)}
     <div class="settings-grid" style="margin-top:16px"><label class="field">Segnale di presenza<select data-remote-heartbeat>${[15, 30, 60].map((s) => `<option value="${s}" ${Number(r.heartbeat || 30) === s ? 'selected' : ''}>ogni ${s} secondi</option>`).join('')}</select></label>
       ${field('remote-site', 'Indirizzo del sito', r.siteUrl, 'placeholder="https://…" inputmode="url"')}</div>
     <p class="muted small">Chrome deve restare aperto e il computer non deve andare in sospensione.</p>
@@ -110,6 +122,7 @@ export function wireRemotePanel(main) {
   panel.addEventListener('click', async (e) => {
     const action = e.target.closest('[data-remote]')?.dataset.remote;
     if (action === 'sync') { await ask('remoteSync'); toast('Aggiornato'); }
+    if (action === 'folder') { if (await folderReady({ why: 'Per aggiornarsi quando lo chiedi dal telefono, DuoFind deve poter scrivere i file nuovi nella cartella da cui il browser lo carica.' })) { await request('folderChanged', {}); toast('Permesso ricevuto', 'ok'); } await ask('remoteSync'); }
     if (action === 'unpair') {
       const ok = await confirmDialog('Scollegare questo computer?', 'Il sito non potrà più vederlo né comandarlo e le operazioni in coda dal sito vengono annullate. Il lavoro già avviato su questo computer continua.',
         [{ label: 'Annulla', value: false }, { label: 'Scollega', value: true, kind: 'bad' }]);

@@ -12,6 +12,7 @@
 // La cancellazione la fai tu; DuoFind apre la pagina e poi ricontrolla.
 
 import { FINAL_STATES } from './listing-status.js';
+import { isOther, ownListings } from './accounts.js';
 
 export const FRESH_HOURS = 24;
 const HOUR = 3600 * 1000;
@@ -38,7 +39,7 @@ export const REASONS = {
 };
 
 /** Annuncio ancora in vendita (o non ancora verificato) sulla sua piattaforma. */
-export const isLive = (l) => !!GONE[l?.platform] && !GONE[l.platform].has(l.availability?.state);
+export const isLive = (l) => !!GONE[l?.platform] && !isOther(l) && !GONE[l.platform].has(l.availability?.state);
 
 const time = (iso) => (iso ? Date.parse(iso) || 0 : 0);
 const twinOf = (m, id) => (m.aId === id ? m.bId : m.aId);
@@ -117,7 +118,8 @@ export function toDelete({ listings, view, keep = new Set(), now = Date.now(), h
   };
 }
 /** Lo stesso calcolo dell'app (state.js), partendo dai dati dell'archivio: serve all'estensione. */
-export function toDeleteFromData({ listings, matches, thresholds, keep = [], now = Date.now() }) {
+export function toDeleteFromData({ listings: all, matches, thresholds, keep = [], now = Date.now() }) {
+  const listings = ownListings(all);
   const ids = new Set(listings.map((l) => l.id));
   const accepted = []; const review = [];
   for (const m of matches) {

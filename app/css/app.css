@@ -381,6 +381,7 @@ table.data td.r, table.data th.r { text-align: right; }
 .toast.ok { background: var(--good-text); color: #fff; }
 
 .progress-card { position: fixed; left: calc(var(--sidebar) + 24px); bottom: 20px; z-index: 40; width: 340px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 12px 14px; animation: rise 0.2s ease; }
+.folder-tree { margin: 0 0 12px; padding: 10px 12px; font-size: 0.8rem; line-height: 1.6; background: var(--surface-2); border-radius: var(--radius); white-space: pre-wrap; }
 .progress-card .label { font-size: 0.85rem; font-weight: 600; margin-bottom: 8px; display: flex; justify-content: space-between; gap: 8px; }
 .progress { height: 6px; border-radius: 999px; background: var(--accent-soft); overflow: hidden; }
 .progress > span { display: block; height: 100%; background: var(--accent); width: 0; transition: width 0.2s; }
@@ -510,6 +511,7 @@ input[type="checkbox"].switch:focus-visible { outline: 2px solid var(--accent); 
   .match-body, .match-foot { grid-template-columns: 1fr; }
   .side + .side { border-left: 0; border-top: 1px solid var(--border); }
   .progress-card { left: 20px; }
+  .topbar { flex-wrap: wrap; }
   .search input { width: 100%; }
 }
 @media (forced-colors: active) {

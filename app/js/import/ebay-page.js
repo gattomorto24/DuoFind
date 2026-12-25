@@ -195,6 +195,26 @@ export function repairStoredDescription(value) {
   return text.replace(/^ebay\b[\s:–—-]*(?:(?:div|p)\s*>+[\s:–—-]*)?/i, '').trim();
 }
 
+// ---------------------------------------------------------------- Categoria
+
+/**
+ * Percorso della categoria mostrato nella pagina («Casa › Vasi»), dal generale
+ * al particolare. Vinted aggiunge in fondo la marca: non è una categoria.
+ * @param {string} page HTML
+ * @param {'ebay'|'vinted'} platform
+ */
+export function categoryPath(page, platform) {
+  const mark = platform === 'vinted' ? /data-testid="?breadcrumb\b(?!s)/i : /\bseo-breadcrumb-text\b/i;
+  const link = new RegExp(`<a\\b(${TAG_REST})>([\\s\\S]{0,600}?)</a>`, 'gi');
+  const out = [];
+  for (const m of String(page || '').matchAll(link)) {
+    if (!mark.test(m[1]) || (platform === 'vinted' && /\/brand\//.test(m[1]))) continue;
+    const name = decodeEntities(m[2].replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out.slice(0, 6);
+}
+
 // ---------------------------------------------------------------- Foto
 
 const ATTR = (name) => new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i');

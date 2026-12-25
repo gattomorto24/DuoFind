@@ -17,6 +17,7 @@ const FRESH = 'duofindRemoteFresh';
  *  - workerInfo(): { open, ... }
  *  - stopWorker(): chiede al documento nascosto di fermarsi
  *  - catalog(): { items, meta }
+ *  - checkUpdate(), restart(): ultima release di GitHub; riavvio sui file nuovi
  */
 export function createEngine(hooks) {
   const waitingTasks = new Map();
@@ -59,6 +60,11 @@ export function createEngine(hooks) {
 
     /** Aggiornamento dell'archivio, come «Aggiorna ora». */
     async sync() { return (await hooks.openWorker('manual=1', { manual: true })) ? {} : { busy: true }; },
+
+    checkUpdate: () => hooks.checkUpdate(),
+    restart: () => hooks.restart(),
+    /** Scarica e scrive la versione nuova (app/js/services/remote-update.js). */
+    update: (id, onProgress) => engine.prepare({ id, kind: 'update' }, onProgress),
 
     /** Scelta e preparazione degli annunci nel documento nascosto (serve il DOM). */
     async prepare(task, onProgress) {

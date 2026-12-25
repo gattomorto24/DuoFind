@@ -15,22 +15,41 @@ import { request as extensionRequest } from './extension-client.js';
 import { startStatusCheck, dueForCheck, RETRY_AFTER_STOP_MS } from './status-check.js';
 import { syncProfiles, syncDue, profilesOf } from './profile-sync.js';
 import { needsPhotoVisit, archiveTargets, archivePhotos } from './photo-archive.js';
+import { ownListings } from './accounts.js';
 import { syncIntervalHours } from '../engine/defaults.js';
 
 const ARCHIVE_BATCH = 400;
+// Annunci spariti da aprire in un giro. Il profilo ha già detto che non ci sono
+// più: la pagina serve solo a sapere perché, e può aspettare il giro dopo.
+export const MISSING_BATCH = { ebay: 120, vinted: 40 };
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let current = null;
 export const updateRunning = () => current;
 
+/**
+ * Annunci spariti dal profilo da aprire adesso e quanti restano per i giri
+ * successivi. Prima quelli mai aperti da quando sono spariti, poi, al massimo
+ * una volta ogni N ore, gli altri (es. inserzioni esaurite), dal più vecchio.
+ */
+export function missingChecks({ missing = [], settings, now = Date.now() }) {
+  const hours = Number(settings?.statusCheck?.everyHours) || 24;
+  const due = new Set(dueForCheck(missing, hours, now).map((l) => l.id));
+  const never = (a) => a?.method === 'profile' || (a?.method === 'profile-missing' && !a.lastCheck && !a.lastError);
+  const last = (a) => Math.max(...[a?.checkedAt, a?.lastCheck?.at, a?.lastError?.at].map((t) => Date.parse(t || '') || 0));
+  const list = missing.filter((l) => never(l.availability) || due.has(l.id))
+    .sort((x, y) => never(y.availability) - never(x.availability) || last(x.availability) - last(y.availability));
+  const taken = {};
+  const batch = list.filter((l) => { taken[l.platform] = (taken[l.platform] || 0) + 1; return taken[l.platform] <= (MISSING_BATCH[l.platform] ?? 40); });
+  return { list: batch, later: list.length - batch.length };
+}
+
 /** Annunci di cui si verifica lo stato pagina per pagina in questo giro. */
-export function pageChecksFor({ listings, missing = [], settings, auto, now = Date.now() }) {
+export function pageChecksFor({ listings: all, missing = [], settings, auto, now = Date.now() }) {
+  const listings = ownListings(all);
   const out = new Map();
   const hours = Number(settings?.statusCheck?.everyHours) || 24;
-  // Spariti dal profilo: subito se l'ultimo stato veniva dal profilo,
-  // altrimenti al massimo una volta ogni N ore (es. inserzioni esaurite).
-  const dueMissing = new Set(dueForCheck(missing, hours, now).map((l) => l.id));
-  for (const l of missing) if (l.availability?.method === 'profile' || dueMissing.has(l.id)) out.set(l.id, l);
+  for (const l of missingChecks({ missing, settings, now }).list) out.set(l.id, l);
   // Piattaforme senza profilo: verifica periodica di tutti gli annunci.
   const p = profilesOf(settings);
   const noProfile = ['ebay', 'vinted'].filter((k) => !p[k].length);
@@ -107,6 +126,7 @@ export function startUpdate({
             onProgress: (p) => emit({ step: 'pagine', ...p }),
           });
           sum.checks = await check.done;
+          sum.checks.later = missingChecks({ missing: sum.sync?.missing || [], settings, now }).later;
           check = null;
           for (const [k, v] of Object.entries(sum.checks.stops || {})) sum.stops[k] = [sum.stops[k], v].filter(Boolean).join(' · ');
         }
@@ -127,7 +147,7 @@ export function startUpdate({
           at: sum.at, durationMs: sum.durationMs, manual, interrupted: sum.interrupted, cancelled: sum.cancelled, stops: sum.stops,
           deleted: sum.deleted, kept: sum.kept, held: sum.held,
           sync: sum.sync ? { platforms: sum.sync.platforms, missing: sum.sync.missing.length } : null,
-          checks: sum.checks ? { done: sum.checks.done, total: sum.checks.total, counts: sum.checks.counts, filled: sum.checks.filled } : null,
+          checks: sum.checks ? { done: sum.checks.done, total: sum.checks.total, counts: sum.checks.counts, filled: sum.checks.filled, later: sum.checks.later || 0 } : null,
           archive: sum.archive ? { saved: sum.archive.saved, failed: sum.archive.failed, bytes: sum.archive.bytes } : null,
         });
       } catch { /* non critico */ }

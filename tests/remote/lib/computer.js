@@ -47,7 +47,7 @@ export function createComputer(d, { name = 'PC di casa', archive = [] } = {}) {
   };
   const run = (fn) => als.run({ chrome }, fn);
   const c = {
-    name, local, net, tabs, time, verify: { count: 0, possible: [] }, startError: null, prepareError: null, holdStart: null,
+    name, local, net, tabs, time, version: '2.7.0', update: { latest: '2.7.0', newer: false, folder: 'ready' }, updateResult: null, restarts: 0, verify: { count: 0, possible: [] }, startError: null, prepareError: null, holdStart: null,
     get agent() { return agent; },
   };
 
@@ -60,11 +60,18 @@ export function createComputer(d, { name = 'PC di casa', archive = [] } = {}) {
         return resume ? autopilot.resume([], {}, st.runId, msg.retryFailed === true) : autopilot.start(msg.options, c.duplicates || [], msg.onlyKeys, { jobId: msg.jobId }, false);
       },
       async verify() { return c.verify; },
+      checkUpdate: async () => ({ current: c.version, info: { version: c.update.latest, newer: c.update.newer } }),
+      async restart() { c.restarts++; },
       async openWorker(query) {
         if (worker) return false;
         worker = query;
         if (query === 'task=1') setTimeout(() => run(async () => {
           const task = await engine.taskSpec();
+          if (task.kind === 'update') {
+            engine.taskProgress({ id: task.id, phase: `Scarica DuoFind ${c.update.latest}` });
+            worker = null; c.onUpdate?.();
+            return engine.taskDone({ id: task.id, result: c.updateResult || (c.update.newer ? { from: c.version, to: c.update.latest } : { latest: c.version }) });
+          }
           engine.taskProgress({ id: task.id, phase: 'Leggo descrizioni e foto da eBay: 1/2' });
           // La scelta vera la fa app/js/services/remote-task.js: qui basta l'archivio finto.
           const done = new Set((await local.get('queue')).queue.filter((q) => q.status === 'published').map((q) => q.key));
@@ -94,7 +101,7 @@ export function createComputer(d, { name = 'PC di casa', archive = [] } = {}) {
         },
         async upload(bucket, path, blob) { await d.select(null, 'insert into storage.objects (bucket_id, name) values ($1, $2)', [bucket, path]); net.uploads.push({ path, size: blob.size }); },
       }),
-      info: async () => ({ name, os: 'Windows', browser: 'Chrome', app_version: '2.7.0', capabilities: { commands: ['START_JOB', 'PAUSE_JOB', 'RESUME_JOB', 'CANCEL_JOB', 'SKIP_ITEM', 'RETRY_ITEM', 'RETRY_FAILED_ITEMS', 'UPDATE_ITEM', 'REQUEST_STATUS', 'REQUEST_SCREENSHOT', 'REFRESH_CATALOG'], jobs: ['publish', 'prepare', 'sync', 'verify'], screenshots: true } }),
+      info: async () => ({ name, os: 'Windows', browser: 'Chrome', app_version: c.version, capabilities: { update: c.update, commands: ['START_JOB', 'PAUSE_JOB', 'RESUME_JOB', 'CANCEL_JOB', 'SKIP_ITEM', 'RETRY_ITEM', 'RETRY_FAILED_ITEMS', 'UPDATE_ITEM', 'REQUEST_STATUS', 'REQUEST_SCREENSHOT', 'REFRESH_CATALOG', 'CHECK_UPDATE', 'INSTALL_UPDATE'], jobs: ['publish', 'prepare', 'sync', 'verify'], screenshots: true } }),
       log: (...a) => { if (process.env.LOG) console.log(name, ...a); },
     });
   }

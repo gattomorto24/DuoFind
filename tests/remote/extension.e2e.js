@@ -7,7 +7,7 @@
     npm run e2e          (serve Chrome o Edge installato; CHROME=percorso per sceglierlo)
 */
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,6 +21,7 @@ const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const until = async (what, fn, ms = 12000) => { const end = Date.now() + ms; let last; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch (e) { last = e; } await sleep(250); } throw new Error(`${what}: non è successo in ${ms / 1000} s${last ? ` (${last.message})` : ''}`); };
 
+let copy = ''; // l'estensione gira da una copia: la prova dell'aggiornamento cambia i suoi file
 async function openChrome(profile) {
   const child = spawn(CHROME, ['--headless=new', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   let n = 0; let buffer = ''; const wait = new Map(); const logs = [];
@@ -29,7 +30,11 @@ async function openChrome(profile) {
     while ((i = buffer.indexOf('\0')) >= 0) { const m = JSON.parse(buffer.slice(0, i)); buffer = buffer.slice(i + 1); if (m.id) { const w = wait.get(m.id); wait.delete(m.id); if (m.error) w?.no(new Error(m.error.message)); else w?.ok(m.result); } else if (m.method === 'Runtime.exceptionThrown') logs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); }
   });
   const send = (method, params = {}, sessionId) => new Promise((ok, no) => { const id = ++n; wait.set(id, { ok, no }); child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
-  const { id } = await send('Extensions.loadUnpacked', { path: ROOT });
+  // Come nel Chrome di chi installa DuoFind: senza Modalità sviluppatore, dopo un riavvio l'estensione resta spenta.
+  const { targetId } = await send('Target.createTarget', { url: 'chrome://extensions' }); const { sessionId: dev } = await send('Target.attachToTarget', { targetId, flatten: true });
+  await until('Modalità sviluppatore', async () => (await send('Runtime.evaluate', { expression: 'chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }).then(() => chrome.developerPrivate.getProfileConfiguration()).then((c) => c.inDeveloperMode)', awaitPromise: true, returnByValue: true }, dev)).result.value === true);
+  await send('Target.closeTarget', { targetId });
+  const { id } = await send('Extensions.loadUnpacked', { path: copy });
   return {
     id, logs, send,
     async page(path) {
@@ -55,6 +60,8 @@ const step = async (name, fn) => { const t = Date.now(); await fn(); passed++; c
 if (!CHROME) { console.log('Chrome non trovato: prova non eseguita.'); process.exit(2); }
 const s = await startServer({ port: Number(process.env.PORT) || 8791 });
 const profile = await mkdtemp(join(tmpdir(), 'duofind-e2e-'));
+copy = await mkdtemp(join(tmpdir(), 'duofind-e2e-copia-'));
+for (const f of ['app', 'extension', 'cronobridge', 'manifest.json', 'update.json']) await cp(join(ROOT, f), join(copy, f), { recursive: true });
 const shots = process.env.SHOTS;
 let chrome;
 try {
@@ -119,6 +126,17 @@ try {
     assert.equal((await s.d.select(owner, 'select id from public.devices')).length, 1);
     assert.ok(await app.eval('chrome.storage.local.get(null).then((r) => JSON.stringify(r).includes("Più tardi"))'));
   });
+  await step('aggiornamento chiesto dal telefono: si riavvia davvero sulla versione nuova', async () => {
+    // I file nuovi sono già nella cartella: qui si prova tutto tranne la scrittura, che vuole il permesso dell'utente.
+    const file = join(copy, 'manifest.json'); const m = JSON.parse(await readFile(file, 'utf8')); const from = m.version; const to = `${from}.1`;
+    assert.ok((await row('devices')).capabilities.commands.includes('INSTALL_UPDATE'));
+    await writeFile(file, JSON.stringify({ ...m, version: to }));
+    const c = await s.d.rpc(owner, 'send_command', { p_id: randomUUID(), p_device: device.id, p_type: 'INSTALL_UPDATE', p_job: null, p_payload: {} });
+    const d = await until('versione nuova', async () => { const x = await row('devices'); return x.app_version === to && x.capabilities.update?.job?.status === 'done' && x; }, 40000);
+    assert.match(d.capabilities.update.job.message, new RegExp(`dalla versione ${from} alla ${to}`)); assert.equal((await row('commands', 'where id = $1', [c.id])).status, 'completed');
+    app = await chrome.page('app/index.html'); assert.ok(await app.eval('chrome.storage.local.get(null).then((r) => JSON.stringify(r).includes("Più tardi"))'), 'la coda resta');
+    console.log(`      ${d.capabilities.update.job.message}`);
+  });
   await step('19 · revocato dal sito: il computer dimentica il segreto', async () => {
     await s.d.rpc(owner, 'revoke_device', { p_device: device.id }); await msg({ type: 'remoteSync' }).catch(() => {});
     await until('dimenticato', () => app.eval('chrome.storage.local.get("duofindRemote").then((r) => !r.duofindRemote.secret)'), 20000);
@@ -126,5 +144,5 @@ try {
   assert.deepEqual(chrome.logs, [], 'errori nelle pagine');
   console.log(`\n${passed} prove con l’estensione vera: passate.`);
 } catch (e) { console.error(`\nNON passata: ${e.stack}`); if (chrome?.logs.length) console.error(chrome.logs); process.exitCode = 1; } finally {
-  await chrome?.close().catch(() => {}); await s.close(); await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {});
+  await chrome?.close().catch(() => {}); await s.close(); await rm(copy, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {}); await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 }).catch(() => {});
 }

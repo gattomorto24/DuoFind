@@ -13,6 +13,7 @@ import * as repo from '../db/repo.js';
 import { fetchImageBlob } from '../engine/image-features.js';
 import { fetchImageViaExtension } from './extension-client.js';
 import { checkTarget, FINAL_STATES } from './listing-status.js';
+import { isOther } from './accounts.js';
 
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 const RETRY_AFTER_MS = 24 * 3600 * 1000; // un download non riuscito si ritenta il giorno dopo
@@ -20,7 +21,7 @@ const VISIT_RETRY_MS = 6 * 3600 * 1000;
 
 /** L'annuncio va aperto per leggerne tutte le foto? */
 export function needsPhotoVisit(l, now = Date.now()) {
-  if (!checkTarget(l) || l.photosCheckedAt) return false;
+  if (!checkTarget(l) || l.photosCheckedAt || isOther(l)) return false;
   if (FINAL_STATES.has(l.availability?.state)) return false;
   const photos = l.photos || [];
   if (photos.some((p) => p.name)) return false; // foto dai file dell'utente (es. archivio Vinted)
@@ -36,7 +37,7 @@ export function archiveTargets(listings, settings, now = Date.now()) {
   const max = Math.max(1, Number(settings?.photos?.perListing) || 4);
   const out = [];
   for (const l of listings) {
-    if (FINAL_STATES.has(l.availability?.state)) continue; // verrà eliminato
+    if (FINAL_STATES.has(l.availability?.state) || isOther(l)) continue;
     (l.photos || []).slice(0, max).forEach((p, i) => {
       if (!p.url || p.fileId) return;
       if (p.ferr && p.fat && now - Date.parse(p.fat) < RETRY_AFTER_MS) return;
@@ -69,7 +70,7 @@ export async function shrinkImage(blob, maxSide = 800, quality = 0.82) {
   } finally { bmp.close(); }
 }
 
-async function defaultFetch(url, extension) {
+export async function defaultFetch(url, extension) {
   try {
     return await fetchImageBlob(url);
   } catch (err) {
@@ -113,7 +114,7 @@ export async function archivePhotos(targets, { settings, extension = { available
 export function archiveStats(listings, settings) {
   const max = Math.max(1, Number(settings?.photos?.perListing) || 4);
   let saved = 0; let bytes = 0; let pending = 0; let failed = 0; let toVisit = 0; let complete = 0;
-  const eligible = listings.filter((l) => checkTarget(l) && !FINAL_STATES.has(l.availability?.state));
+  const eligible = listings.filter((l) => checkTarget(l) && !isOther(l) && !FINAL_STATES.has(l.availability?.state));
   for (const l of eligible) {
     if (needsPhotoVisit(l)) toVisit++; else complete++;
     (l.photos || []).slice(0, max).forEach((p) => {

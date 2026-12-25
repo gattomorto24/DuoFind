@@ -69,8 +69,25 @@ export const remaining = (j) => Math.max(0, (j.total || 0) - (j.done || 0) - (j.
 
 export const COMMANDS = {
   START_JOB: 'Avvia ora', PAUSE_JOB: 'Pausa', RESUME_JOB: 'Riprendi', CANCEL_JOB: 'Annulla', SKIP_ITEM: 'Salta annuncio', RETRY_ITEM: 'Riprova annuncio', RETRY_FAILED_ITEMS: 'Riprova i falliti',
-  UPDATE_ITEM: 'Correggi annuncio', REQUEST_STATUS: 'Aggiorna stato', REQUEST_SCREENSHOT: 'Schermata', REFRESH_CATALOG: 'Aggiorna annunci',
+  UPDATE_ITEM: 'Correggi annuncio', REQUEST_STATUS: 'Aggiorna stato', REQUEST_SCREENSHOT: 'Schermata', REFRESH_CATALOG: 'Aggiorna annunci', CHECK_UPDATE: 'Cerca aggiornamenti', INSTALL_UPDATE: 'Aggiorna DuoFind',
 };
+/**
+ * L'aggiornamento di DuoFind su un computer: cosa dire e se si può chiedere.
+ * @returns {null|{state: string, title: string, text: string, version?: string}} null: quel DuoFind non lo sa fare
+ */
+export function updateState(device, now) {
+  const caps = device.capabilities || {}; const u = caps.update; const j = u?.job;
+  if (!u || !caps.commands?.includes('INSTALL_UPDATE')) return null;
+  if (j?.status === 'waiting') return { state: 'busy', title: 'Aggiornamento in attesa', text: 'Parte appena il computer ha finito il lavoro in corso.' };
+  if (j?.status === 'running' || j?.status === 'restarting') return { state: 'busy', title: j.to ? `Passa a DuoFind ${j.to}` : 'Aggiorna DuoFind', text: `${j.phase || 'In corso'}…` };
+  const recent = j?.message && now - t(j.at) < 24 * 3600e3;
+  if (u.newer) {
+    const failed = recent && j.status === 'failed';
+    return { state: 'new', version: u.latest, failed, title: failed ? 'Aggiornamento non riuscito' : `C’è DuoFind ${u.latest}`,
+      text: failed ? j.message.replace(/^Aggiornamento non riuscito: /, '') : u.folder === 'ready' ? 'Dopo si riavvia da solo. Annunci, coda e lotti in pausa restano.' : 'Serve prima un permesso, una volta sola, dal computer: DuoFind, Impostazioni, DuoFind Remote, «Dai il permesso».' };
+  }
+  return { state: 'latest', failed: recent && j.status === 'failed', title: '', text: recent ? j.message : '' };
+}
 export const COMMAND_STATES = {
   pending: ['Inviato', 'off'], acknowledged: ['Ricevuto', 'run'], executing: ['In esecuzione', 'run'], completed: ['Fatto', 'good'], failed: ['Non riuscito', 'bad'], expired: ['Scaduto', 'warn'], cancelled: ['Annullato', 'off'],
 };

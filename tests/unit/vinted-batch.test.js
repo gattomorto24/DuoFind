@@ -226,6 +226,25 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     const item = queueItemFromListing(saved);
     assert.equal(globalThis.CronoBridgeAutopilotCore.isbnFor(item, {}), '9788804668237');
   });
+  it('eBay si ferma a metà lettura: il lotto parte con gli annunci già completi', async () => {
+    await fresh();
+    const list = [61, 62, 63].map((i) => E(i, { photos: [] }));
+    await repo.upsertListings(list);
+    const queued = [];
+    const make = (good) => async (type, p) => {
+      if (type === 'cbQueue') return { keys: {}, failedKeys: [] };
+      if (type === 'cbQueueAdd') { queued.push(...p.items.map((x) => x.key)); return { added: p.items.length, keys: {} }; }
+      if (type !== 'checkListing') return {};
+      return good.includes(p.externalId) ? { state: 'active', evidence: [], data: { description: 'Testo', images: [] } }
+        : { state: 'blocked', denied: true, detail: 'eBay: accesso negato dal sito (HTTP 403)', evidence: [] };
+    };
+    const opts = { settings: mergeSettings({ ...settings(), statusCheck: { ebayTabs: 1 } }), sleep: noSleep, match: noMatch, ids: list.map((l) => l.id), limit: 50 };
+    await assert.rejects(prepareVintedBatch({ ...opts, request: make([]) }), /HTTP 403/);
+    assert.equal(queued.length, 0);
+    const r = await prepareVintedBatch({ ...opts, request: make([eId(61), eId(62)]) });
+    assert.deepEqual(r.keys.sort(), [`duofind:${E(61).id}`, `duofind:${E(62).id}`]);
+    assert.ok(/1 annuncio rimandato/.test(r.warning) && /HTTP 403/.test(r.warning), r.warning);
+  });
   it('il pilota lavora solo le chiavi del lotto e rispetta esclusioni e storico', () => {
     const core = globalThis.CronoBridgeAutopilotCore;
     const queue = ['vecchio', 'a', 'b', 'c'].map((key) => ({ key, status: 'pending' }));

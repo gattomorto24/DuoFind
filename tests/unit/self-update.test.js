@@ -7,6 +7,7 @@ import {
   LEGACY, safePath, readChecked, planInstall, readBytes, writeBytes, listFiles,
   checkFolder, installPackage, downloadRelease,
 } from '../../app/js/services/self-update.js';
+import { folderState, installLatest, NEEDS_FOLDER } from '../../app/js/services/remote-update.js';
 import { releaseInfo } from '../../app/js/services/update-check.js';
 
 const NAME = 'DuoFind prova';
@@ -211,5 +212,62 @@ describe('Aggiornamento dal browser: download', (it) => {
     const none = releaseInfo({ tag_name: 'v1.1.0', assets: [{ ...asset, digest: null, size: undefined }] }, '1.0.0');
     assert.equal(none.assetDigest, '');
     assert.equal(none.assetSize, 0);
+  });
+});
+
+// ---------------------------------------------------------------- Chiesto dal telefono
+
+describe('Aggiornamento chiesto dal telefono', (it) => {
+  const zip = () => writeZip([{ name: 'manifest.json', data: man('1.1.0') }, { name: 'extension/background.js', data: '// sw 1.1.0' }, { name: 'cronobridge/x.js', data: '//' }, { name: 'app/a.js', data: '// a 1.1.0' }]);
+  const info = { version: '1.1.0', newer: true, assetUrl: 'https://github.com/x/y.zip', assetDigest: 'a'.repeat(64) };
+  const setup = async (update = {}, io = {}) => {
+    const root = await tempDir(); const asked = []; const phases = [];
+    await fill(root, { ...installed(), 'Annunci/eBay/Vasi/Vaso/descrizione.txt': 'mia' });
+    return {
+      root, asked, phases,
+      run: () => installLatest({
+        onProgress: (p) => phases.push(p), request: async (type) => { asked.push(type); return { name: NAME, current: '1.0.0', disk: '1.0.0', restartNeeded: false, lastError: null, info, ...update }; },
+        io: { savedFolder: async () => root, folderPermission: async (h, ask) => { assert.equal(ask, false, 'da solo non chiede mai permessi'); return true; }, checkFolder: async () => {}, downloadRelease: async () => zip(), backupFolder: async () => null, ...io },
+      }),
+    };
+  };
+
+  it('installa l\'ultima release senza chiedere niente e senza toccare gli annunci salvati', async () => {
+    const t = await setup();
+    assert.deepEqual(await t.run(), { from: '1.0.0', to: '1.1.0' });
+    assert.equal(await text(t.root, 'app/a.js'), '// a 1.1.0');
+    assert.equal(await text(t.root, 'Annunci/eBay/Vasi/Vaso/descrizione.txt'), 'mia');
+    assert.deepEqual(t.asked, ['checkUpdate'], 'il riavvio lo decide il service worker');
+    assert.ok(t.phases.some((p) => /Scarica DuoFind 1\.1\.0/.test(p)));
+  });
+
+  it('non tocca niente senza permesso, impronta, rete o novità', async () => {
+    const same = async (t, re) => { await assert.rejects(t.run(), re); assert.equal(await text(t.root, 'app/a.js'), '// a 1.0.0'); };
+    await same(await setup({}, { savedFolder: async () => null }), /Dai il permesso/);
+    await same(await setup({}, { folderPermission: async () => false }), /Dai il permesso/);
+    await same(await setup({ info: { ...info, assetDigest: '' } }), /impronta/);
+    await same(await setup({ lastError: 'GitHub non raggiungibile' }), /non raggiungibile/);
+    await same(await setup({}, { checkFolder: async () => { throw new Error('un\'altra cartella'); } }), /altra cartella/);
+    assert.deepEqual(await (await setup({ info: { ...info, newer: false } })).run(), { latest: '1.0.0' });
+    assert.deepEqual(await (await setup({ restartNeeded: true, disk: '1.1.0' })).run(), { from: '1.0.0', to: '1.1.0' }, 'file già al loro posto: basta il riavvio');
+    assert.includes(NEEDS_FOLDER, 'una volta sola');
+  });
+
+  it('due installazioni insieme: la seconda si ferma', async () => {
+    let open; const gate = new Promise((r) => { open = r; });
+    const held = navigator.locks.request('duofind-installazione', () => gate);
+    await new Promise((r) => setTimeout(r));
+    await assert.rejects((await setup()).run(), /già in corso/);
+    open(); await held;
+    assert.equal((await (await setup()).run()).to, '1.1.0');
+  });
+
+  it('stato del permesso', async () => {
+    const of = (saved, permission) => folderState({ saved: async () => saved, permission });
+    assert.equal(await of(null), 'none');
+    assert.equal(await of({}, async () => true), 'ready');
+    assert.equal(await of({}, async () => false), 'ask');
+    assert.equal(await of({}, async () => { throw new Error('x'); }), 'ask');
+    await cleanup();
   });
 });

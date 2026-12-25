@@ -70,6 +70,7 @@ export const ICON = {
   play: svg('<path d="m7 4 13 8-13 8z"/>'),
   x: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
   check: svg('<path d="M20 6 9 17l-5-5"/>'),
+  download: svg('<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>'),
   retry: svg('<path d="M12 3a9 9 0 1 0 9 9"/><path d="M21 3v6h-6"/>'),
   skip: svg('<path d="m5 4 10 8-10 8zM19 5v14"/>'),
   edit: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),

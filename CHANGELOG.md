@@ -2,6 +2,26 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.7.1
+
+**Tutti i tuoi annunci in cartelle sul computer, aggiornamento di DuoFind dal telefono, e niente più blocchi se cambi account o se eBay rallenta.**
+
+- Quando colleghi un altro profilo, gli annunci dell'account vecchio vengono riconosciuti e messi da parte in un colpo solo. Prima DuoFind li credeva spariti e li apriva uno per uno, anche per ore.
+- Quelli messi da parte restano nell'archivio con lo stato «Altro account», ma non compaiono in «Verifiche», fra i doppi e fra i venduti. Li trovi in «Tutti gli annunci» con il filtro «Di un altro account».
+- Vale anche se hai già cambiato account con una versione precedente: si sistema al primo «Aggiorna ora».
+- Un oggetto eBay che era in vendita solo sull'account Vinted vecchio torna fra quelli da pubblicare.
+- Se ricolleghi l'account di prima, i suoi annunci tornano da soli. Per seguire due account insieme scrivi i profili uno per riga.
+- Se spariscono molti annunci tutti insieme, DuoFind ne apre al massimo 40 di Vinted e 120 di eBay per aggiornamento. Gli altri restano «Forse venduto» e vengono controllati nei giri successivi.
+- Nuovo tasto «Sincronizzazione completa», in alto accanto ad «Aggiorna». Ogni annuncio online diventa una cartella col suo titolo, con tutte le foto e `descrizione.txt`. Le trovi nella cartella di DuoFind, dentro «Annunci», divise per sito e per categoria. C'è anche `elenco.csv`, da aprire con Excel.
+- Prima di partire dice quante pagine deve aprire e quanto ci vuole. La scheda deve restare aperta. Se ti fermi, la volta dopo riparte da dove era e scarica solo le novità.
+- I file che modifichi tu non vengono sovrascritti. Le cartelle degli annunci venduti o chiusi si spostano in «Non più in vendita», non si cancellano.
+- Le foto eBay arrivano fino a 1600 pixel, quelle Vinted fino a 800: è la misura più grande che Vinted mostra.
+- Se eBay rifiuta altre letture (errore 403), DuoFind aspetta qualche minuto e riprende con una pagina alla volta. Prima annullava tutto il lotto, anche dal telefono.
+- Se eBay continua a rifiutare, il lotto parte con gli annunci già letti e gli altri restano per la volta dopo. Le verifiche anti-robot fermano sempre la lettura: DuoFind non le aggira.
+- **DuoFind Remote:** dalla 2.7.1 in poi puoi aggiornare DuoFind dal telefono, in «Dispositivi». Il computer scarica la versione ufficiale da GitHub, ne controlla l'impronta, la installa e si riavvia. Se c'è un lotto al lavoro, prima lo finisce.
+- Per farlo serve un permesso, una volta sola: sul computer apri Impostazioni, DuoFind Remote, premi «Dai il permesso» e scegli «Consenti a ogni visita». Da lì puoi anche spegnere gli aggiornamenti dal telefono.
+- Se usavi già DuoFind Remote, riesegui `supabase/setup.sql` nell'SQL Editor di Supabase: aggiunge i comandi nuovi e non cancella niente.
+
 ## 2.7.0
 
 **DuoFind Remote: segui e comandi DuoFind dal telefono. E la sezione «Verifiche» per gli annunci scomparsi.**

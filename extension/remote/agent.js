@@ -24,7 +24,8 @@ export const STATE_KEY = 'duofindRemoteState';
 const ITEMS_PREFIX = 'duofindRemoteItems:';
 const CATALOG_KEY = 'duofindRemoteCatalog';
 
-export const COMMANDS = ['START_JOB', 'PAUSE_JOB', 'RESUME_JOB', 'CANCEL_JOB', 'SKIP_ITEM', 'RETRY_ITEM', 'RETRY_FAILED_ITEMS', 'UPDATE_ITEM', 'REQUEST_STATUS', 'REQUEST_SCREENSHOT', 'REFRESH_CATALOG'];
+export const COMMANDS = ['START_JOB', 'PAUSE_JOB', 'RESUME_JOB', 'CANCEL_JOB', 'SKIP_ITEM', 'RETRY_ITEM', 'RETRY_FAILED_ITEMS', 'UPDATE_ITEM', 'REQUEST_STATUS', 'REQUEST_SCREENSHOT', 'REFRESH_CATALOG', 'CHECK_UPDATE', 'INSTALL_UPDATE'];
+export const UPDATE_COMMANDS = ['CHECK_UPDATE', 'INSTALL_UPDATE'];
 export const JOB_TYPES = ['publish', 'prepare', 'sync', 'verify'];
 
 const MAX_EVENTS = 500;
@@ -211,6 +212,13 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
 
   async function advance(snap) {
     const job = active();
+    if (updating()) {
+      if (S.update.status !== 'waiting') return driveUpdate();
+      // Un lotto in pausa o fermo resta salvato: si può aggiornare. Uno al lavoro si lascia finire.
+      const busy = snap.run?.running || snap.starting || snap.background?.open || ops.size || ['preparing', 'running'].includes(job?.status);
+      if (!busy) return driveUpdate();
+      if (!job) return; // finisce quello che c'è, ma non comincia altro
+    }
     if (job) return drive(job, snap);
     if (snap.moved || snap.run?.running || snap.starting) return;
     const entry = waiting().find(due);
@@ -278,6 +286,7 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
         return needHelp(job, { ...problem, actions: ['resume', 'cancel'] });
       }
       keys = r.keys;
+      if (r.warning && keys.length) event('job_partial', 'warning', `${job.title}: preparo ${keys.length} annunci. ${String(r.warning).slice(0, 300)}`, { job });
     }
     if (!keys.length) return finish(job, 'completed', { result: { note: 'Non c’era nessun annuncio pronto con queste scelte' } });
     job.items = fromQueue((await engine.snapshot()).queue, keys, options);
@@ -384,6 +393,35 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
     finish(job, 'cancelled');
   }
 
+  // ---------------------------------------------------------- Aggiornare DuoFind
+
+  const updating = () => ['waiting', 'running', 'restarting'].includes(S.update?.status);
+  const setUpdate = (patch) => { S.update = { ...S.update, ...patch }; dirty(); };
+  function endUpdate(status, level, message) {
+    setUpdate({ status, phase: null, message, at: iso(serverNow()) });
+    event(status === 'done' ? 'update_done' : 'update_failed', level, message);
+  }
+
+  async function driveUpdate() {
+    if (ops.has('update')) return;
+    const u = S.update;
+    if (u.status === 'restarting') {
+      // Dopo il riavvio risponde la versione nuova.
+      if ((await info()).app_version === u.to) return endUpdate('done', 'success', `DuoFind è passato dalla versione ${u.from} alla ${u.to}`);
+      if (now() - u.since > 3 * 60e3) endUpdate('failed', 'error', `DuoFind ${u.to} è sul computer ma non è ripartito: aprilo e premi «Riavvia»`);
+      return;
+    }
+    if (now() < (u.notBefore || 0)) return;
+    if (u.status === 'waiting') setUpdate({ status: 'running', phase: 'Si prepara' });
+    op('update', async () => {
+      const r = await engine.update(u.id, (phase) => { if (S.update.phase !== phase) { setUpdate({ phase: String(phase).slice(0, 200) }); tick(); } });
+      if (r.busy) return setUpdate({ status: 'waiting', phase: null, notBefore: now() + 30e3 });
+      if (r.error) return endUpdate('failed', 'error', `Aggiornamento non riuscito: ${r.error}`);
+      if (r.latest) return endUpdate('done', 'info', `DuoFind ha già l’ultima versione (${r.latest})`);
+      setUpdate({ status: 'restarting', from: r.from, to: r.to, since: now(), phase: 'Si riavvia' });
+    });
+  }
+
   // ---------------------------------------------------------- Comandi
 
   function receive(list) {
@@ -399,6 +437,7 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
   const done = (result = null) => ({ status: 'completed', result });
   const failed = (error) => ({ status: 'failed', error });
   const wait = { status: 'executing' };
+  const UPDATES_OFF = 'Su questo computer gli aggiornamenti dal telefono sono spenti';
 
   async function runCommands(snap) {
     for (const c of Object.values(S.commands).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
@@ -420,6 +459,13 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
       case 'REQUEST_SCREENSHOT':
         if (!C.screenshots) return failed('Le schermate sono spente su questo computer');
         return once(c, () => screenshot({ command: c, job: active(), reason: 'request' }));
+      case 'CHECK_UPDATE':
+        if (C.updates === false) return failed(UPDATES_OFF);
+        return once(c, async () => { const u = await engine.checkUpdate(); return { note: u.info?.newer || u.restartNeeded ? `C’è DuoFind ${u.restartNeeded ? u.disk : u.info.version}` : `DuoFind ha già l’ultima versione (${u.current})` }; });
+      case 'INSTALL_UPDATE':
+        if (C.updates === false) return failed(UPDATES_OFF);
+        if (!updating()) { S.update = { id: `update:${c.id}`, status: 'waiting', at: iso(serverNow()) }; event('update_requested', 'info', 'Aggiornamento di DuoFind chiesto dal telefono'); }
+        return done({ note: snap.run?.running || snap.background?.open || ['preparing', 'running'].includes(active()?.status) ? 'Parte appena finisce il lavoro in corso' : null });
       case 'START_JOB':
         if (job) return done({ note: 'Già avviata' });
         if (!entry) return failed('L’operazione non è più in coda');
@@ -704,6 +750,10 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
 
   async function sync(snap) {
     const device = await info();
+    if (S.update && device.capabilities) {
+      const { status, from, to, phase, message, at } = S.update;
+      device.capabilities = { ...device.capabilities, update: { ...device.capabilities.update, job: { status, from, to, phase, message, at } } };
+    }
     const p = payload(snap, device);
     const level = S.urgency; S.urgency = 0; S.lastSync = now();
     let r;
@@ -751,8 +801,11 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
       observe(snap);
       await advance(snap);
       await save();
-      if (now() < nextSync()) break;
+      const restart = S.update?.status === 'restarting' && !S.update.launched;
+      if (now() < nextSync() && !(restart && S.nextTry > now())) break;
       const ok = await sync(await engine.snapshot());
+      // Il riavvio arriva dopo averlo raccontato al telefono; senza rete si riparte lo stesso.
+      if (restart) { S.update.launched = true; await save(); await engine.restart(); return; }
       await save();
       if (!ok || !(S.urgency >= 2 || Object.values(S.commands).some((c) => c.status === 'acknowledged'))) break;
     }

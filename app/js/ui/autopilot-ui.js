@@ -123,6 +123,7 @@ export async function openAutopilot(ctx) {
               return prepare();
             }) : await prepare();
           onlyKeys = batch.keys;
+          if (batch.warning) toast(batch.warning, 'err', 14000);
           progress({ phase: `Lotto: ${onlyKeys.length} annunci della categoria eBay «${source.category.label}».${batch.reused ? ` ${batch.reused} già in coda, ancora da pubblicare.` : ''}` });
           await loadState();
         }

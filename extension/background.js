@@ -26,6 +26,7 @@ import { scorePair } from '../app/js/engine/scoring.js';
 import { HASH_VERSION } from '../app/js/engine/imagehash.js';
 import { pairKey } from '../app/js/engine/defaults.js';
 import { challengeOf, checkTarget, classifyListingPage, VINTED_DOMAINS } from '../app/js/services/listing-status.js';
+import { isOther } from '../app/js/services/accounts.js';
 import { sellerSearchUrl, storeUrl } from '../app/js/import/ebay-seller.js';
 import { vintedProfileUrl } from '../app/js/import/vinted-profile.js';
 import * as autopilot from '../cronobridge/autopilot-service.js';
@@ -33,8 +34,9 @@ import { mergeQueue, queueSummary, EBAY_PHOTO } from '../app/js/services/vinted-
 import { duplicateQueueKeys } from '../app/js/services/vinted-batch.js';
 import { PUBLICATION_REVIEW, heldPublicationKeys, publishedEbayHistory, recentVintedPublications, reviewPublications } from '../app/js/services/vinted-publications.js';
 import { STORE_NAMES, putMany, notifyChange } from '../app/js/db/db.js';
-import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, sorterItemId, listingRowFromSorter, publishedLinks, firstVintedProfile } from '../app/js/services/wardrobe-link.js';
+import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, sorterItemId, listingRowFromSorter, publishedLinks, profileToOpen } from '../app/js/services/wardrobe-link.js';
 import { fetchLatestRelease, normalizeRepo, compareVersions, CHECK_EVERY_MS } from '../app/js/services/update-check.js';
+import { folderState } from '../app/js/services/remote-update.js';
 import { inventoryUpdateDue } from '../app/js/services/auto-update.js';
 // CronoBridge (compilazione assistita degli annunci): ascolta i propri messaggi.
 import '../cronobridge/background.js';
@@ -128,7 +130,8 @@ async function storedMatch(id) {
 // Anteprima: confronta un annuncio con quelli dell'altra piattaforma già in
 // archivio (il risultato definitivo arriva con «Analizza» nell'app).
 async function previewMatches(id) {
-  const [settings, all, decisions] = await Promise.all([repo.loadSettings(), repo.getAllListings(), repo.getAllDecisions()]);
+  const [settings, stored, decisions] = await Promise.all([repo.loadSettings(), repo.getAllListings(), repo.getAllDecisions()]);
+  const all = stored.filter((l) => l.id === id || !isOther(l));
   const me = all.find((l) => l.id === id);
   if (!me) return [];
   const rejected = new Set(decisions.filter((d) => d.decision === 'rejected').map((d) => d.key));
@@ -599,7 +602,7 @@ async function openApp(hash = '') {
 // Chi può chiedere cosa.
 const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'bgRunNow', 'bgDone', 'bgState',
-  'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen']);
+  'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen', 'folderChanged']);
 const PILOT_ACTIONS = new Set(['cbAutoPause', 'cbAutoResume', 'cbAutoStop', 'cbAutoAdvance']);
 for (const type of [...PILOT_ACTIONS, 'cbAutoVerify', ...REMOTE_MESSAGES]) FROM_EXTENSION.add(type);
 const FROM_PLATFORM_PAGE = new Set(['prefs', 'lookup', 'captureRecord', 'openApp']);
@@ -698,6 +701,7 @@ async function handle(msg, sender) {
       return { ok: true, restarting: true };
     }
     case 'cbSyncWardrobe': return syncWardrobe();
+    case 'folderChanged': updateSeen = null; return { ok: true };
     case 'updateSeen': await chrome.storage.local.remove(JUST_UPDATED_KEY); return { ok: true };
     case 'extInfo': return { version: chrome.runtime.getManifest().version, listings: await repo.countListings(), moved: await repo.getMeta('movedFrom') };
     case 'importRecords': return importRecords(msg.store, msg.records);
@@ -974,10 +978,9 @@ async function doSyncWardrobe() {
     write[SORTER_KEY] = m.list;
     write[SORTER_META_KEY] = { ...(saved[SORTER_META_KEY] || {}), itemCount: m.list.length, linkedAt: new Date().toISOString() };
   }
-  if (!saved[PROFILE_KEY]) {
-    const profile = firstVintedProfile((await repo.loadSettings()).profiles?.vinted);
-    if (profile) write[PROFILE_KEY] = profile;
-  }
+  // Il profilo che apre CronoBridge è uno di quelli collegati in DuoFind.
+  const profile = profileToOpen(saved[PROFILE_KEY], (await repo.loadSettings()).profiles?.vinted);
+  if (profile !== (saved[PROFILE_KEY] || '')) write[PROFILE_KEY] = profile;
   await chrome.storage.local.set(write);
 
   // 3. Annunci eBay pubblicati su Vinted con CronoBridge → coppia confermata.
@@ -1031,6 +1034,7 @@ async function updateState() {
   const info = u.info && compareVersions(u.info.version, current) > 0 ? u.info : (u.info ? { ...u.info, newer: false } : null);
   return {
     current,
+    name: chrome.runtime.getManifest().name, // nel documento nascosto getManifest non c'è
     disk,
     restartNeeded: !!disk && compareVersions(disk, current) > 0,
     repo: u.repo || fallback,
@@ -1121,7 +1125,21 @@ async function remoteCatalog() {
   return result;
 }
 
+// Quello che il telefono deve sapere sugli aggiornamenti. Si chiede a ogni
+// battito: la risposta vale un minuto, o finché cambia qualcosa.
+let updateSeen = null;
+async function updateInfo() {
+  if (updateSeen?.until > Date.now()) return updateSeen.value;
+  const u = await updateState();
+  const value = { latest: u.restartNeeded ? u.disk : u.info?.version || null, newer: u.restartNeeded || !!u.info?.newer, checked_at: u.checkedAt, error: u.lastError, folder: await folderState() };
+  updateSeen = { value, until: Date.now() + 60e3 };
+  return value;
+}
+
 const remote = createRemote({
+  updateInfo,
+  checkUpdate: async () => { const u = await checkUpdate({ force: true }); updateSeen = null; if (u.lastError) throw new Error(u.lastError); return u; },
+  restart: async () => { const u = await updateState(); return restartAfterUpdate(u.current, u.disk); },
   startChecked: startCheckedAutopilot,
   starting: () => autoStartCtl?.phase || null,
   abortStart: () => { if (autoStartCtl) autoStartCtl.stopped = true; },

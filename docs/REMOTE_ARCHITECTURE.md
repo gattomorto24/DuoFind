@@ -63,11 +63,11 @@ Un'operazione in pausa o che richiede un intervento tiene il posto: quella dopo 
 
 ## Comandi
 
-`START_JOB`, `PAUSE_JOB`, `RESUME_JOB`, `CANCEL_JOB`, `SKIP_ITEM`, `RETRY_ITEM`, `RETRY_FAILED_ITEMS`, `UPDATE_ITEM`, `REQUEST_STATUS`, `REQUEST_SCREENSHOT`, `REFRESH_CATALOG`. La creazione e il riordino delle code passano da funzioni dedicate (`create_job`, `update_job`, `reorder_jobs`), con gli stessi controlli.
+`START_JOB`, `PAUSE_JOB`, `RESUME_JOB`, `CANCEL_JOB`, `SKIP_ITEM`, `RETRY_ITEM`, `RETRY_FAILED_ITEMS`, `UPDATE_ITEM`, `REQUEST_STATUS`, `REQUEST_SCREENSHOT`, `REFRESH_CATALOG`, `CHECK_UPDATE`, `INSTALL_UPDATE` (dalla 2.7.1). La creazione e il riordino delle code passano da funzioni dedicate (`create_job`, `update_job`, `reorder_jobs`), con gli stessi controlli.
 
 `pending → acknowledged → executing → completed | failed`, oppure `expired` e `cancelled`.
 
-- È un elenco chiuso, controllato dal database e di nuovo dal computer. Non esiste un comando che esegua codice, apra indirizzi o lanci programmi.
+- È un elenco chiuso, controllato dal database e di nuovo dal computer. Non esiste un comando che esegua codice mandato dal sito, apra indirizzi o lanci programmi. `INSTALL_UPDATE` installa solo la release ufficiale (vedi sotto).
 - Il contenuto è validato campo per campo; i campi in più sono rifiutati.
 - Ogni comando ha un identificativo unico, un destinatario, una scadenza. Il computer ricorda quelli già eseguiti: ripeterli non ha effetto.
 - `PAUSE_JOB` finisce l'annuncio in corso, poi si ferma: il sito mostra «in pausa» solo quando il motore lo è davvero.
@@ -116,3 +116,13 @@ npm --prefix tests/remote test
 - `run setup-sql`: rigenera `supabase/setup.sql` dopo aver aggiunto una migrazione. Le migrazioni già pubblicate non si modificano: se ne aggiunge una nuova.
 
 Le parti del browser sono in `tests/unit/remote.test.js`, eseguito da `tools\run-tests.ps1`.
+
+## Aggiornare DuoFind da lontano
+
+`INSTALL_UPDATE` non porta dati: né indirizzo né versione. Il computer installa solo l'ultima release del repository che usa già, e solo se l'impronta SHA-256 pubblicata da GitHub corrisponde.
+
+1. L'agente aspetta che non ci sia un lotto al lavoro. Un lotto in pausa o fermo non blocca. Intanto non comincia altre operazioni.
+2. Il documento nascosto (`app/js/services/remote-update.js`) scarica e scrive i file con le stesse funzioni del tasto «Installa aggiornamento». Non chiede mai permessi: se manca quello per la cartella, l'esito lo dice.
+3. L'agente racconta che sta per riavviarsi, poi riavvia DuoFind. Al ritorno confronta la versione e chiude l'aggiornamento.
+
+Versione disponibile, permesso e avanzamento viaggiano in `devices.capabilities.update`. Il comando si spegne dal computer (Impostazioni, DuoFind Remote).

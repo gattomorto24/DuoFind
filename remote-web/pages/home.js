@@ -1,7 +1,7 @@
 // Panoramica: cosa sta succedendo adesso e se serve qualcosa.
 import { html, ICON } from '../scripts/dom.js';
 import { S, activeJob, devices, loadItems, now, queued, sessionOf, sorted } from '../scripts/store.js';
-import { clock, euro, jobState, jobTitle, lasting, num, plural } from '../scripts/format.js';
+import { clock, euro, jobState, jobTitle, lasting, num, plural, updateState } from '../scripts/format.js';
 import { empty, jobButtons, jobNumbers, jobRow, seenText, stateOf, statePill, strip, thumb } from '../scripts/parts.js';
 
 export const title = () => 'Panoramica';
@@ -38,8 +38,10 @@ export function render() {
   const order = list.slice().sort((a, b) => Number(Boolean(activeJob(b.id))) - Number(Boolean(activeJob(a.id))) || Number(stateOf(b).fresh) - Number(stateOf(a).fresh));
   const t = S.totals || {}; const wait = queued(); const troubles = S.problems.size;
   const events = sorted(S.events, 'at').slice(0, 6);
+  const news = list.map((d) => [d, updateState(d, now())]).filter(([, u]) => ['new', 'busy'].includes(u?.state));
   return html`<div class="home"><div class="home-main">${order.slice(0, 1).map(machine)}
       ${troubles ? html`<a class="note warn go" href="#/fix">${ICON.fix}<span><b>${plural(troubles, 'annuncio da sistemare', 'annunci da sistemare')}</b><br>Vedi cosa è successo e riprova da qui.</span>${ICON.right}</a>` : ''}
+      ${news.map(([d, u]) => html`<a class="note go" href="#/devices">${ICON.download}<span><b>${u.title}</b><br>${d.name}. ${u.state === 'new' ? 'Lo aggiorni da qui.' : u.text}</span>${ICON.right}</a>`)}
       <dl class="figures"><div><dt>Pubblicati oggi</dt><dd>${num(t.published_today)}</dd></div><div><dt>Ancora da fare</dt><dd>${num(t.waiting)}</dd></div><div><dt>Da sistemare</dt><dd>${num(t.failed_open)}</dd></div><div><dt>Lavori finiti oggi</dt><dd>${num(t.jobs_completed_today)}</dd></div></dl>
       <section><header class="sec"><h2>Dopo questa</h2><a href="#/queue">Tutta la coda</a></header>${wait.length ? html`<ul class="list">${wait.slice(0, 3).map((j) => jobRow(j))}</ul>` : html`<p class="muted">Niente in attesa. Le operazioni che crei adesso partono appena il computer è libero.</p>`}</section></div>
     <div class="home-side">${order.length > 1 ? html`<section><header class="sec"><h2>Altri computer</h2></header><ul class="list">${order.slice(1).map((d) => { const st = stateOf(d); return html`<li class="row" data-row="${d.id}"><a class="row-main" href="#/devices"><span class="row-top"><b>${d.name}</b>${statePill(st)}</span><span class="muted">${seenText(st)}</span></a></li>`; })}</ul></section>` : ''}

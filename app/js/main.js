@@ -18,6 +18,7 @@ import { renderChecks } from './ui/views/checks.js';
 import { checkStatusUI, scheduleAutoStatusCheck, setStatusHooks, backgroundRunning } from './ui/status-runner.js';
 import { statusCheckRunning } from './services/status-check.js';
 import { updateRunning } from './services/auto-update.js';
+import { fullSyncRunning, FULL_SYNC_HINT } from './services/full-sync.js';
 import { missingProfiles } from './services/profile-sync.js';
 import { openProfilesDialog, setProfileHooks } from './ui/profiles.js';
 import { loadVintedQueue, setPackageHooks } from './ui/vinted-package-ui.js';
@@ -26,6 +27,7 @@ import { loadMoveState, checkIncomingMove, setMoveHooks } from './ui/move-folder
 import { moveToExtension } from './services/move-to-extension.js';
 import { uiModeOf, uiParam, applyUiMode, dropUiParam, isModern } from './ui/ui-mode.js';
 import { renderModernShell, updateModernChrome, maybeShowIntro } from './ui/shell-modern.js';
+import { runAction } from './ui/actions.js';
 import { renderHome } from './ui/views/home.js';
 
 const ROUTES = {
@@ -37,7 +39,7 @@ const ROUTES = {
   verificare: { title: 'Da controllare', icon: 'review', render: (m, c) => renderMatches(m, c, { mode: 'review' }), count: () => state.view.review.length },
   'solo-ebay': { title: 'Solo eBay', icon: 'single', render: (m, c, p) => renderListings(m, c, { fixedPlatform: 'ebay', onlySingles: true, params: p }), count: () => state.view.soloEbay.length },
   'solo-vinted': { title: 'Solo Vinted', icon: 'single', render: (m, c, p) => renderListings(m, c, { fixedPlatform: 'vinted', onlySingles: true, params: p }), count: () => state.view.soloVinted.length },
-  annunci: { title: 'Tutti gli annunci', icon: 'list', render: (m, c, p) => renderListings(m, c, { params: p }), count: () => state.listings.length },
+  annunci: { title: 'Tutti gli annunci', icon: 'list', render: (m, c, p) => renderListings(m, c, { params: p }), count: () => state.view.own },
   vinted: { title: 'Pubblica su Vinted', icon: 'send', render: (m, c) => renderVinted(m, c), count: () => state.vintedQueue?.ready || '' },
   importa: { title: 'Importa file', icon: 'upload', render: (m, c) => renderImport(m, c) },
   impostazioni: { title: 'Impostazioni', icon: 'settings', render: (m, c, p) => renderSettings(m, c, p) },
@@ -126,7 +128,7 @@ async function refresh() {
 const checkStatus = (listings, opts) => checkStatusUI(listings, opts);
 const ctx = { refresh, analyze, autoAnalyze, withProgress, applyTheme, checkStatus };
 setStatusHooks({
-  refresh: async () => { await refresh(); if (!inExtension) autoAnalyze(); },
+  refresh: async (opts) => { await refresh(); if (!inExtension || opts?.analyze) autoAnalyze(); },
   onChange: () => { updateChrome(); if (current.name === 'dashboard' && !$('#modal-root')?.innerHTML) render(); },
 });
 setProfileHooks({ refresh, update: () => checkStatus() });
@@ -186,11 +188,13 @@ function renderShell() {
     <div class="main">
       <header class="topbar"><h1 id="page-title"></h1><span class="spacer"></span>
         <span class="small muted" id="last-run"></span>
-        <button class="btn primary" id="check-status">${ICONS.play}Aggiorna</button></header>
+        <button class="btn primary" id="check-status">${ICONS.play}Aggiorna</button>
+        <button type="button" class="btn" id="full-sync">${ICONS.folder}<span>Sincronizzazione completa</span></button></header>
       <div id="global-banner"></div>
       <main class="content" id="view" tabindex="-1"></main>
     </div></div>`;
   $('#check-status').addEventListener('click', () => checkStatus());
+  $('#full-sync').addEventListener('click', () => runAction(ctx, 'full-sync'));
   $('#theme-toggle').addEventListener('click', () => guard(async () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     applyTheme(next);
@@ -230,7 +234,10 @@ function updateChrome() {
   lr.title = state.lastUpdate?.at ? `Ultimo aggiornamento ${fmtDateTime(state.lastUpdate.at)}${inExtension ? ' · DuoFind si aggiorna da solo ogni 10 minuti, anche chiuso' : ''}` : '';
   const cs = $('#check-status');
   if (cs) {
-    cs.disabled = !!(statusCheckRunning() || updateRunning() || backgroundRunning());
+    cs.disabled = !!(statusCheckRunning() || updateRunning() || backgroundRunning() || fullSyncRunning());
+    const fs = $('#full-sync');
+    fs.disabled = cs.disabled;
+    fs.title = FULL_SYNC_HINT;
     cs.title = state.extension.available ? 'Legge i tuoi profili eBay e Vinted: annunci nuovi, venduti, eliminati e foto' : 'Richiede l\'estensione DuoFind';
   }
   const chip = $('#ext-chip');

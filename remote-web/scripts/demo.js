@@ -34,8 +34,8 @@ export function demoBackend() {
   const event = (kind, level, message, more = {}, at = 0) => put('events', { id: uid(), device_id: pc.id, session_id: session.id, job_id: null, item_key: null, level, kind, message, marketplace: 'vinted', at: iso(at), ...more }, true);
   const notify = (kind, level, title, body, more = {}, at = 0) => put('notifications', { id: uid(), kind, level, title, body, device_id: pc.id, job_id: null, created_at: iso(at), read_at: null, ...more }, true);
 
-  const caps = { protocol: 1, commands: ['START_JOB', 'PAUSE_JOB', 'RESUME_JOB', 'CANCEL_JOB', 'SKIP_ITEM', 'RETRY_ITEM', 'RETRY_FAILED_ITEMS', 'UPDATE_ITEM', 'REQUEST_STATUS', 'REQUEST_SCREENSHOT', 'REFRESH_CATALOG'], jobs: ['publish', 'prepare', 'sync', 'verify'], screenshots: true };
-  const device = (name, os, seen, connection) => put('devices', { id: uid(), name, os, browser: 'Chrome 141', app_version: '2.7.0', capabilities: caps, connection, heartbeat_seconds: 30, current_session_id: null, last_seen_at: iso(-seen), registered_at: iso(-40 * 24 * HOUR), revoked_at: null }, true);
+  const caps = { protocol: 1, commands: ['START_JOB', 'PAUSE_JOB', 'RESUME_JOB', 'CANCEL_JOB', 'SKIP_ITEM', 'RETRY_ITEM', 'RETRY_FAILED_ITEMS', 'UPDATE_ITEM', 'REQUEST_STATUS', 'REQUEST_SCREENSHOT', 'REFRESH_CATALOG', 'CHECK_UPDATE', 'INSTALL_UPDATE'], jobs: ['publish', 'prepare', 'sync', 'verify'], screenshots: true };
+  const device = (name, os, seen, connection) => put('devices', { id: uid(), name, os, browser: 'Chrome 141', app_version: '2.7.1', capabilities: { ...caps, update: { latest: '2.7.2', newer: true, folder: 'ready', job: null } }, connection, heartbeat_seconds: 30, current_session_id: null, last_seen_at: iso(-seen), registered_at: iso(-40 * 24 * HOUR), revoked_at: null }, true);
   const pc = device('PC di casa', 'Windows', 4000, 'online'); const laptop = device('Portatile', 'Windows', 5 * HOUR, 'offline');
   const session = put('sessions', { id: uid(), device_id: pc.id, status: 'processing', engine: 'running', operation: null, job_id: null, marketplaces: ['ebay', 'vinted'], activity: {}, progress: {}, attention: null, last_error: null, last_error_at: null, engine_event_at: iso(), started_at: iso(-3 * HOUR), ended_at: null, updated_at: iso() }, true);
   pc.current_session_id = session.id;
@@ -119,6 +119,12 @@ export function demoBackend() {
       case 'RETRY_FAILED_ITEMS': return again(itemsOf(j).filter((i) => i.status === 'failed'));
       case 'UPDATE_ITEM': edit('job_items', it, { ...(c.payload.patch.title ? { title: c.payload.patch.title } : {}), ...(c.payload.patch.price ? { price_cents: Math.round(c.payload.patch.price * 100) } : {}), ...(c.payload.patch.category ? { category: c.payload.patch.category } : {}) }); return c.payload.retry ? again([it]) : done();
       case 'REQUEST_SCREENSHOT': put('artifacts', { id: uid(), device_id: pc.id, job_id: active()?.id || null, command_id: c.id, item_key: null, kind: 'screenshot', reason: 'request', path: 'demo', status: 'ready', bytes: 40000, captured_at: iso(), created_at: iso(), expires_at: iso(24 * HOUR) }, true); return done();
+      case 'INSTALL_UPDATE': {
+        const say = (jobInfo, more = {}) => edit('devices', pc, { ...more, capabilities: { ...pc.capabilities, update: { ...pc.capabilities.update, ...(jobInfo.status === 'done' ? { newer: false } : {}), job: { from: '2.7.1', to: '2.7.2', at: iso(), ...jobInfo } } } });
+        ['Scarica DuoFind 2.7.2', 'Installo i file nuovi', 'Si riavvia'].forEach((phase, i) => after(i * 1800, () => say({ status: i < 2 ? 'running' : 'restarting', phase })));
+        after(5600, () => { say({ status: 'done', message: 'DuoFind è passato dalla versione 2.7.1 alla 2.7.2' }, { app_version: '2.7.2' }); event('update_done', 'success', 'DuoFind è passato dalla versione 2.7.1 alla 2.7.2'); });
+        return done();
+      }
       default: return done();
     }
   }

@@ -17,7 +17,8 @@ import { request as extensionRequest } from './extension-client.js';
 import { parseSellerInput, parseSellerSearchHtml, sellerFromStoreHtml, SELLER_MAX_PAGES, SELLER_PAGE_SIZE, STORE_CATEGORY_MAX_PAGES } from '../import/ebay-seller.js';
 import { parseVintedProfileInput, parseWardrobePage, WARDROBE_MAX_PAGES } from '../import/vinted-profile.js';
 import { buildRecord } from '../import/records.js';
-import { challengeOf, checkTarget, FINAL_STATES } from './listing-status.js';
+import { challengeOf, checkTarget, FINAL_STATES, isDenied } from './listing-status.js';
+import { OTHER, accountKey, isOther, otherAccountListings } from './accounts.js';
 import { parallelPages, syncIntervalHours } from '../engine/defaults.js';
 
 const KEYS = ['platform', 'externalId', 'url', 'title', 'price', 'currency', 'condition', 'brand', 'size', 'images'];
@@ -66,14 +67,21 @@ export function syncDue(settings, lastSync, now = Date.now()) {
 
 // ---------------------------------------------------------------- Lettura degli elenchi
 
-async function politely(fn, { sleep, ctl, onWait }) {
+// eBay risponde anche 403 quando riceve troppe pagine: due pause più lunghe,
+// poi ci si ferma. Una verifica anti-robot o un accesso da fare non si ritentano.
+const refused = (r) => r?.status === 403 && isDenied(challengeOf(r.status, r.html || '', r.finalUrl || ''));
+const MAX_REFUSALS = 2;
+async function politely(fn, { sleep, ctl, onWait, denied = false }) {
   for (let slow = 0; ;) {
     const r = await fn();
-    if (r?.status !== 429) return r;
-    if (++slow > MAX_SLOWDOWNS || ctl?.stopped) return { ...r, gaveUp: true };
-    const ms = Math.max(Number(r.retryAfterMs) || 0, 60000 * slow);
-    onWait?.(ms);
-    await sleep(ms);
+    const no = denied && refused(r);
+    if (r?.status !== 429 && !no) return r;
+    if (++slow > (no ? MAX_REFUSALS : MAX_SLOWDOWNS) || ctl?.stopped) return { ...r, gaveUp: true };
+    const ms = Math.max(Number(r.retryAfterMs) || 0, (no ? 180000 : 60000) * slow);
+    // Attese lunghe a pezzi: così «Ferma» vale subito e chi guarda vede il tempo che manca.
+    const step = ms > 60000 ? 20000 : ms;
+    for (let left = ms; left > 0 && !ctl?.stopped; left -= step) { onWait?.(left); await sleep(Math.min(step, left)); }
+    if (ctl?.stopped) return { ...r, gaveUp: true };
   }
 }
 
@@ -154,9 +162,14 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
         const response = ahead.shift();
         if (response.error) throw response.error;
         r = response.value;
-      } else {
-        r = await politely(() => fetchPage(page), {
-          sleep, ctl, onWait: (ms) => onProgress(`eBay chiede di rallentare: pausa di ${Math.round(ms / 1000)} s`),
+      }
+      // Pagine insieme rifiutate: si riprende da questa, una alla volta.
+      const early = r?.status === 429 || refused(r) ? r : null;
+      if (early) { ahead = []; parallel = 1; }
+      if (!r || early) {
+        let first = early;
+        r = await politely(() => { const x = first; first = null; return x || fetchPage(page); }, {
+          sleep, ctl, denied: true, onWait: (ms) => onProgress(`eBay chiede di rallentare: riprendo fra ${Math.round(ms / 1000)} s`),
         });
       }
     } catch (e) { return finish(found, total, false, { pages: page, otherSellers, error: e.message }); }
@@ -288,6 +301,7 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
     if (!list.length || ctl.stopped) continue;
     const res = { profiles: [], found: 0, total: 0, added: 0, updated: 0, complete: true, missing: 0 };
     const found = new Map();
+    const ownerOf = new Map();
     const labels = [];
     for (const who of list) {
       const label = profileLabel(platform, who);
@@ -300,7 +314,7 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
       res.profiles.push({ label, found: r.items.length, total: r.total, complete: r.complete, pages: r.pages, error: r.error || null });
       if (r.error) report.stops[platform] = [report.stops[platform], `${label}: ${r.error}`].filter(Boolean).join(' · ');
       if (!r.complete) res.complete = false;
-      for (const it of r.items) if (!found.has(it.externalId)) found.set(it.externalId, it);
+      for (const it of r.items) if (!found.has(it.externalId)) { found.set(it.externalId, it); ownerOf.set(it.externalId, accountKey(platform, who)); }
       res.total += r.total || 0;
       if (ctl.stopped || r.error) { res.complete = false; break; }
     }
@@ -332,13 +346,24 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
       const st = found.get(r.externalId).state || 'active';
       return [r.id, { state: st, detail: detailFor(platform, st, labels), checkedAt: now, method: 'profile', evidence: ['elenco del profilo'] }];
     }), { notify: false });
+    await repo.patchListings(records.map((r) => [r.id, { owner: ownerOf.get(r.externalId) }]));
     // Il profilo Vinted indica tutte le foto dell'articolo: non serve aprirlo.
     if (platform === 'vinted') {
       await repo.patchListings(records.filter((r) => found.get(r.externalId).images.length).map((r) => [r.id, { photosCheckedAt: now }]));
     }
     if (res.complete) {
       const seen = new Set(records.map((r) => r.id));
-      const missing = listings.filter((l) => l.platform === platform && checkTarget(l) && !seen.has(l.id) && !FINAL_STATES.has(l.availability?.state));
+      // Profilo cambiato: gli annunci dell'account di prima non sono spariti.
+      const { aside: others, kept } = otherAccountListings({ platform, listings, seen, profiles: list, imports: await repo.listImports(), readAt: report.at });
+      const otherIds = new Set([...others, ...kept].map((l) => l.id));
+      res.otherAccount = others.length;
+      const aside = others.filter((l) => !isOther(l));
+      res.setAside = aside.length;
+      await repo.setAvailability(aside.map((l) => [l.id, {
+        state: OTHER, detail: `Non è del profilo ${labels.join(', ')}, collegato adesso: DuoFind l'ha messo da parte`,
+        checkedAt: now, method: 'profile-other', evidence: ['elenco del profilo letto per intero'],
+      }]), { notify: false });
+      const missing = listings.filter((l) => l.platform === platform && checkTarget(l) && !seen.has(l.id) && !otherIds.has(l.id) && !FINAL_STATES.has(l.availability?.state));
       res.missing = missing.length;
       report.missing.push(...missing);
       // DuoFind sa che c'erano: ora sono «Forse venduto» finché la pagina
@@ -390,7 +415,7 @@ export function closedToDelete({ listings, matches, settings, force = false }) {
   const byId = new Map(listings.map((l) => [l.id, l]));
   const candidates = []; const kept = [];
   const old = (l) => Date.now() - (Date.parse(l.availability?.since || l.availability?.checkedAt || '') || Date.now()) > MISSING_KEEP_DAYS * 86400000;
-  const gone = (x) => FINAL_STATES.has(x?.availability?.state) || x?.availability?.state === 'missing';
+  const gone = (x) => FINAL_STATES.has(x?.availability?.state) || x?.availability?.state === 'missing' || isOther(x);
   for (const l of listings) {
     const st = l.availability?.state;
     // «Forse venduto»: resta in memoria per un po' (serve a «Da cancellare»).

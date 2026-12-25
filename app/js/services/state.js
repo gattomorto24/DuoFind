@@ -5,6 +5,7 @@ import { FINAL_STATES } from './listing-status.js';
 import { profilesOf } from './profile-sync.js';
 import { toDelete, readFreshness, lastImportAt } from './to-delete.js';
 import { disappeared } from './disappeared.js';
+import { isOther, ownListings, ownMatches } from './accounts.js';
 
 export const state = {
   loaded: false,
@@ -65,7 +66,9 @@ export async function loadState() {
 export function derive() {
   const t = state.settings.thresholds;
   const accepted = []; const review = [];
-  for (const m of state.matches) {
+  // Gli annunci di un altro account restano in archivio, fuori da tutti gli elenchi.
+  const own = ownListings(state.listings);
+  for (const m of ownMatches(state.matches, state.listings)) {
     if (m.status === 'rejected') continue;
     if (m.status === 'confirmed' || m.score >= t.probable) accepted.push(m);
     else if (m.score >= t.possible) review.push(m);
@@ -75,11 +78,11 @@ export function derive() {
   const matchOf = new Map(); const reviewOf = new Map();
   for (const m of accepted) { matchOf.set(m.aId, m); matchOf.set(m.bId, m); }
   for (const m of review) { reviewOf.set(m.aId, m); reviewOf.set(m.bId, m); }
-  const ebay = state.listings.filter((l) => l.platform === 'ebay');
-  const vinted = state.listings.filter((l) => l.platform === 'vinted');
-  const others = state.listings.filter((l) => l.platform !== 'ebay' && l.platform !== 'vinted');
+  const ebay = own.filter((l) => l.platform === 'ebay');
+  const vinted = own.filter((l) => l.platform === 'vinted');
+  const others = own.filter((l) => l.platform !== 'ebay' && l.platform !== 'vinted');
   const analyzedAt = state.lastAnalysis?.at || '';
-  const notAnalyzed = state.listings.filter((l) => !analyzedAt || (l.updatedAt || '') > analyzedAt).length;
+  const notAnalyzed = own.filter((l) => !analyzedAt || (l.updatedAt || '') > analyzedAt).length;
 
   // Stato online: conteggi e duplicati in cui un annuncio è chiuso (venduto,
   // terminato, rimosso) mentre l'altro risulta ancora in vendita.
@@ -102,10 +105,10 @@ export function derive() {
   const fresh = Object.fromEntries(['ebay', 'vinted'].map((p) => [p, readFreshness({
     platform: p, lastCompleteRead: state.lastCompleteRead, hasProfile: profiles[p].length > 0, lastImportAt: lastImportAt(state.imports, p),
   })]));
-  const cleanup = { ...toDelete({ listings: state.listings, view: { matchOf, reviewOf }, keep: state.keep }), fresh };
+  const cleanup = { ...toDelete({ listings: own, view: { matchOf, reviewOf }, keep: state.keep }), fresh };
 
   // Spariti dall'ultimo controllo («Verifiche», disappeared.js).
-  const gone = disappeared({ listings: state.listings, view: { matchOf, reviewOf }, keep: state.keep, lastCompleteRead: state.lastCompleteRead, reads: state.profileReads });
+  const gone = disappeared({ listings: own, view: { matchOf, reviewOf }, keep: state.keep, lastCompleteRead: state.lastCompleteRead, reads: state.profileReads });
 
   state.view = {
     cleanup, gone,
@@ -115,10 +118,11 @@ export function derive() {
     soloEbay: ebay.filter((l) => !matchOf.has(l.id)),
     soloVinted: vinted.filter((l) => !matchOf.has(l.id)),
     rejected: [...state.decisions.values()].filter((d) => d.decision === 'rejected'),
-    items: state.listings.length - accepted.length,
+    items: own.length - accepted.length,
+    own: own.length, otherAccount: state.listings.filter(isOther).length,
     notAnalyzed,
-    hashPending: state.listings.filter((l) => l.hashStatus === 'pending').length,
-    hashErrors: state.listings.filter((l) => l.hashStatus === 'error' || l.hashStatus === 'partial').length,
+    hashPending: own.filter((l) => l.hashStatus === 'pending').length,
+    hashErrors: own.filter((l) => l.hashStatus === 'error' || l.hashStatus === 'partial').length,
   };
 }
 

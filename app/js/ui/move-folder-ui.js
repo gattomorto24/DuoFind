@@ -328,7 +328,7 @@ export function openFinishSteps() {
       <div class="banner ok" style="margin:0 0 12px">${ICONS.check}<div class="grow"><b>${fmtNum(c.listings || 0)}</b> annunci, ${fmtNum(c.images || 0)} foto e miniature e ${fmtNum(c.matches || 0)} coppie sono in questo DuoFind.</div></div>
       <p style="margin-top:0">Ultimi due passi:</p>
       <ol style="padding-left:18px">
-        <li><b>Disattiva il DuoFind vecchio</b>${oldId ? ` (ID <code>${esc(oldId)}</code>)` : ''} nella pagina delle estensioni. Rimuovilo solo fra qualche giorno, quando hai visto che è tutto a posto: rimuovendolo il browser cancella i dati che contiene.</li>
+        <li><b>Disattiva il DuoFind vecchio</b>${oldId ? ` (ID <code>${esc(oldId)}</code>)` : ''} nella pagina delle estensioni. Rimuovilo solo fra qualche giorno, quando hai visto che è tutto a posto: rimuovendolo il browser cancella i dati che contiene. Se nella cartella vecchia c'è «Annunci» (Sincronizzazione completa), spostala in quella nuova.</li>
         <li><b>Indica la cartella di questo DuoFind</b> e rispondi di sì al browser: serve per gli aggiornamenti con un tasto e per togliere i file del trasloco${d.bytes ? ` (circa ${fmtBytes(d.bytes)})` : ''}.</li>
       </ol>
     </div>

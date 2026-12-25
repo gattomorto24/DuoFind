@@ -9,6 +9,7 @@ import { slim } from '../../services/analysis.js';
 import { coverHtml, platformBadge, statusBadge, photoStatus, money, pagerHtml, hydrateThumbs, listingDetail, emptyState, levelBadge, availabilityBadge } from '../components.js';
 import { tokenSetSimilarity, analyzeText } from '../../engine/text.js';
 import { STATES, FINAL_STATES } from '../../services/listing-status.js';
+import { isOther } from '../../services/accounts.js';
 import { statusCheckRunning } from '../../services/status-check.js';
 import { queueStatusOf } from '../vinted-package-ui.js';
 import { changeVintedSelection, selectedForVinted, vintedEligibleIds, vintedCheckbox, vintedPrepareButton, updateVintedPrepareButton, wireVintedPrepareButton } from '../vinted-selection.js';
@@ -22,7 +23,7 @@ const queueBadge = (id) => {
 };
 const ui = { q: '', platform: '', esito: '', foto: '', stato: '', sort: 'updated', dir: -1, page: 0, selected: new Set() };
 
-const AV_ORDER = ['active', 'reserved', 'hidden', 'outofstock', 'missing', 'unknown', 'sold', 'ended', 'removed'];
+const AV_ORDER = ['active', 'reserved', 'hidden', 'outofstock', 'missing', 'unknown', 'sold', 'ended', 'removed', 'otheraccount'];
 const avRank = (l) => (l.availability?.state ? AV_ORDER.indexOf(l.availability.state) : 99);
 
 const SORTS = {
@@ -41,6 +42,7 @@ const STATO_FILTERS = {
   attention: { label: 'Online: nascosti o esauriti', test: (l) => ['hidden', 'outofstock'].includes(l.availability?.state) },
   conflict: { label: 'Chiusi sull\'altra piattaforma', test: (l) => state.view.closedOnOneSideIds?.has(l.id) },
   unchecked: { label: 'Online: non verificati', test: (l) => !l.availability?.state },
+  other: { label: 'Di un altro account', test: isOther },
   problem: { label: 'Online: verifica non riuscita', test: (l) => l.availability?.state === 'unknown' || !!l.availability?.lastError },
 };
 
@@ -48,6 +50,7 @@ function filtered({ fixedPlatform, onlySingles }) {
   const q = ui.q.trim().toLowerCase();
   const v = state.view;
   return state.listings.filter((l) => {
+    if (isOther(l) && ui.stato !== 'other') return false;
     if (fixedPlatform && l.platform !== fixedPlatform) return false;
     if (onlySingles && v.matchOf.has(l.id)) return false;
     if (!fixedPlatform && ui.platform && l.platform !== ui.platform) return false;
@@ -223,7 +226,7 @@ export function renderListings(main, ctx, opts = {}) {
 export function manualLink(id, ctx) {
   const l = state.byId.get(id);
   const otherPlatform = l.platform === 'ebay' ? 'vinted' : 'ebay';
-  const pool = state.listings.filter((x) => x.platform === otherPlatform && !state.view.matchOf.has(x.id));
+  const pool = state.listings.filter((x) => x.platform === otherPlatform && !isOther(x) && !state.view.matchOf.has(x.id));
   const base = analyzeText(l.title || '').tokens;
   const ranked = pool.map((x) => ({ x, s: tokenSetSimilarity(base, analyzeText(x.title || '').tokens).score }))
     .sort((a, b) => b.s - a.s);

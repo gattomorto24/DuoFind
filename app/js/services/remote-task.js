@@ -6,7 +6,7 @@ import { prepareVintedBatch, SOURCE_CATEGORIES } from './vinted-batch.js';
 import { request } from './extension-client.js';
 import { filterListings, SHOP_CATALOG } from '../../../extension/remote/catalog.js';
 
-/** @returns {Promise<{keys: string[], added: number}>} */
+/** @returns {Promise<{keys: string[], added: number, warning?: string}>} warning: lotto più piccolo del previsto e perché */
 export async function runRemoteTask({ source, limit }, { onProgress = () => {}, ctl = {} } = {}) {
   const settings = await repo.loadSettings();
   const common = { settings, limit, ctl, onProgress: (p) => onProgress(p.phase || '') };
@@ -24,5 +24,5 @@ export async function runRemoteTask({ source, limit }, { onProgress = () => {}, 
     if (!ids?.length) throw new Error('Nessun annuncio in archivio con queste scelte.');
     result = await prepareVintedBatch({ ...common, ids });
   }
-  return { keys: result.keys, added: result.result?.added || 0 };
+  return { keys: result.keys, added: result.result?.added || 0, ...(result.warning ? { warning: result.warning } : {}) };
 }

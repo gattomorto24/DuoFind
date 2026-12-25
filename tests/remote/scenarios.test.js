@@ -259,6 +259,13 @@ test('preparazione interrotta da eBay: intervento, poi si riprende', async () =>
   pc.prepareError = null; await command(owner, pc, 'RESUME_JOB', j); await pc.sync(); await pc.workAll(); assert.equal((await one(owner, 'jobs', j.id)).done, 2);
 });
 
+test('eBay limita le letture (403): il motivo è di eBay, non di Vinted, e si riprende', async () => {
+  const { owner, pc } = await setup(2); pc.prepareError = 'eBay rifiuta altre letture (HTTP 403) anche dopo le pause: è un limite temporaneo del sito e DuoFind non lo aggira.';
+  const j = await ask(owner, pc); await pc.sync(); const r = await one(owner, 'jobs', j.id);
+  assert.equal(r.attention.code, 'rate_limit'); assert.match(r.attention.title, /^eBay/); assert.equal(r.status, 'attention');
+  pc.prepareError = null; await command(owner, pc, 'RESUME_JOB', j); await pc.sync(); await pc.workAll(); assert.equal((await one(owner, 'jobs', j.id)).done, 2);
+});
+
 test('schermata: privata, collegata al comando; spenta si rifiuta', async () => {
   const { owner, pc } = await setup(1); let c = await command(owner, pc, 'REQUEST_SCREENSHOT'); await pc.sync(); await pc.sync();
   const [a] = await d.select(owner, 'select * from public.artifacts'); assert.equal(a.status, 'ready'); assert.equal(a.command_id, c.id); assert.equal(pc.net.uploads[0].path, a.path);

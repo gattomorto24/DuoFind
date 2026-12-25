@@ -2,6 +2,9 @@
 dist/
 *.zip
 
+# Cartelle degli annunci create dalla Sincronizzazione completa.
+/Annunci/
+
 # File di sistema
 Thumbs.db
 desktop.ini

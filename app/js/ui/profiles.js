@@ -74,7 +74,7 @@ export async function openProfilesDialog({ required = false } = {}) {
     <div class="modal-body">
       <p class="small">Leggo l'elenco pubblico dei tuoi annunci: aggiungo i nuovi, segno i venduti e tolgo quelli che non esistono più. Nessuna password.</p>
       ${block('ebay', ebayVal, 'https://www.ebay.it/usr/tuonome   oppure   https://www.ebay.it/str/tuonegozio', 'Link del profilo (ebay.it/usr/…) o del negozio (ebay.it/str/…), oppure il nome utente. Più account: uno per riga.')}
-      ${block('vinted', p.vinted || '', 'https://www.vinted.it/member/123456789-tuonome', 'Apri il tuo profilo Vinted e copia l\'indirizzo dalla barra del browser.')}
+      ${block('vinted', p.vinted || '', 'https://www.vinted.it/member/123456789-tuonome', 'Apri il tuo profilo Vinted e copia l\'indirizzo dalla barra del browser. Se cambi account, DuoFind mette da parte gli annunci di quello vecchio; per seguirli tutti e due scrivili uno per riga.')}
       ${ext ? '' : '<p class="note warn">Estensione DuoFind non attiva: puoi salvare, ma la lettura parte solo con l\'estensione.</p>'}
       <p class="note err" id="pf-err" hidden></p>
     </div>
@@ -140,7 +140,7 @@ function syncRow(k) {
   }
   const who = p.map((x) => esc(k === 'ebay' ? (x.user || `negozio ${x.store}`) : (x.login || x.memberId))).join(', ');
   const info = last
-    ? `${fmtNum(last.found)} nel profilo${last.total && last.total !== last.found ? ` (il sito ne indica ${fmtNum(last.total)})` : ''}${last.added ? ` · ${plural(last.added, 'nuovo', 'nuovi')}` : ''}${last.missing ? ` · ${plural(last.missing, 'sparito', 'spariti')}` : ''}${last.complete ? '' : ' · <span style="color:var(--warning-text, var(--critical-text))">elenco letto solo in parte</span>'}`
+    ? `${fmtNum(last.found)} nel profilo${last.total && last.total !== last.found ? ` (il sito ne indica ${fmtNum(last.total)})` : ''}${last.added ? ` · ${plural(last.added, 'nuovo', 'nuovi')}` : ''}${last.missing ? ` · ${plural(last.missing, 'sparito', 'spariti')}` : ''}${last.otherAccount ? ` · <a href="#/annunci?stato=other">${fmtNum(last.otherAccount)} di un altro account</a>, messi da parte` : ''}${last.complete ? '' : ' · <span style="color:var(--warning-text, var(--critical-text))">elenco letto solo in parte</span>'}`
     : '<span class="muted">Non ancora letto</span>';
   return `<tr><td>${platformBadge(k)}</td><td class="small"><b>${who}</b><br><span class="muted">${info}</span>${stop ? `<br><span class="tiny" style="color:var(--critical-text)">${esc(stop)}</span>` : ''}</td></tr>`;
 }

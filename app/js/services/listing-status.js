@@ -19,7 +19,7 @@
 // ("is_hidden":true); eBay esaurito ("singleSkuOutOfStock":true o
 // availability OutOfStock con listingStatus ACTIVE).
 
-import { EBAY_PHOTO_LIMIT, galleryPhotos } from '../import/ebay-page.js';
+import { EBAY_PHOTO_LIMIT, categoryPath, galleryPhotos } from '../import/ebay-page.js';
 
 export const STATES = {
   active: { label: 'Attivo', tone: 'good', live: true, final: false, hint: 'In vendita' },
@@ -31,6 +31,8 @@ export const STATES = {
   removed: { label: 'Rimosso', tone: 'off', live: false, final: true, hint: 'La pagina dell\'annuncio non esiste più' },
   // Era nel profilo e all'ultima lettura completa non c'era più (dalla 2.0.1).
   missing: { label: 'Forse venduto', tone: 'warn', live: false, final: false, hint: 'Non c\'è più nel tuo profilo: probabilmente venduto o mancante' },
+  // Il profilo collegato è cambiato: vedi accounts.js (dalla 2.7.1).
+  otheraccount: { label: 'Altro account', tone: 'off', live: false, final: false, hint: 'È di un account che adesso non è collegato: DuoFind non lo controlla' },
   unknown: { label: 'Non determinato', tone: 'err', live: false, final: false, hint: 'Pagina letta, ma lo stato non è riconoscibile' },
   // Esiti temporanei: non sostituiscono l'ultimo stato verificato.
   blocked: { label: 'Verifica richiesta', tone: 'err', transient: true, hint: 'Il sito ha chiesto una verifica anti-robot' },
@@ -52,6 +54,8 @@ export function nextAvailability(prev, r) {
   if (isTransient(r.state)) return { ...(prev || { state: null }), lastError: { state: r.state, detail: r.detail || '', at } };
   // Sparito dal profilo e pagina che non dice nulla: resta «Forse venduto».
   if (r.state === 'unknown' && prev?.state === 'missing') return { ...prev, lastCheck: { state: 'unknown', detail: r.detail || '', at } };
+  // Di un altro account: la sua pagina non lo riporta fra i tuoi, solo il profilo.
+  if (prev?.state === 'otheraccount' && (r.method || 'page') === 'page') return { ...prev, lastCheck: { state: r.state, detail: r.detail || '', at } };
   const changed = !prev || prev.state !== r.state;
   return {
     state: r.state,
@@ -199,7 +203,8 @@ function closingBracket(text, start, maxLen = 200000) {
  * anche le foto di altri annunci).
  * @param {string} text dati della pagina con le virgolette già "sbloccate"
  */
-export function vintedPhotosFromPage(text, id) {
+export const vintedPhotosFromPage = (text, id) => vintedPhotoList(text, id).map((p) => p.url);
+function vintedPhotoList(text, id) {
   // ID di annunci (anche di altri) presenti nella pagina, con la posizione.
   const ids = [...text.matchAll(/"(?:id|item_id)"\s*:\s*"?(\d{5,15})(?![0-9])/g)].map((m) => ({ pos: m.index, id: m[1] }));
   const idPos = ids.filter((x) => x.id === String(id)).map((x) => x.pos);
@@ -220,14 +225,15 @@ export function vintedPhotosFromPage(text, id) {
     const block = text.slice(start, end + 1);
     const urls = [];
     const seen = new Set();
-    const add = (u) => {
-      const url = String(u || '').replace(/\\u0026/g, '&');
+    const clean = (u) => String(u || '').replace(/\\u0026/g, '&');
+    const add = (u, big) => {
+      const url = clean(u);
       const k = (url.match(/vinted\.net\/t\/([^/]+)\//) || [])[1];
-      if (k && !seen.has(k) && /^https:\/\//.test(url)) { seen.add(k); urls.push(url); }
+      if (k && !seen.has(k) && /^https:\/\//.test(url)) { seen.add(k); urls.push({ url, full: /^https:\/\/images\d*\.vinted\.net\//.test(clean(big)) ? clean(big) : url }); }
     };
     let arr = null;
     try { arr = JSON.parse(block); } catch { /* dati non interpretabili come JSON: lettura con espressioni regolari */ }
-    if (Array.isArray(arr)) arr.forEach((p) => add(p?.url || p?.full_size_url));
+    if (Array.isArray(arr)) arr.forEach((p) => add(p?.url || p?.full_size_url, p?.full_size_url));
     else for (const u of block.matchAll(/https:\/\/images\d*\.vinted\.net\/t\/[^"\s]+?\/f800\/[^"\s]+/g)) add(u[0]);
     if (!urls.length) continue;
     const dist = idPos.length ? Math.min(...idPos.map((p) => Math.abs(p - start))) : Infinity;
@@ -236,6 +242,11 @@ export function vintedPhotosFromPage(text, id) {
   if (!best || (idPos.length && best.dist > 60000)) return [];
   return best.urls.slice(0, 20);
 }
+
+// Un 403 senza altra spiegazione: il sito rifiuta altre pagine per un po'.
+const DENIED = 'accesso negato dal sito (HTTP 403)';
+/** Il problema è solo un limite temporaneo (non un captcha né un accesso da fare)? */
+export const isDenied = (problem) => problem === DENIED;
 
 // Pagine di verifica anti-robot o di accesso: DuoFind si ferma e lo dice,
 // senza tentare di superarle. Restituisce la descrizione del problema o null.
@@ -247,7 +258,7 @@ export function challengeOf(status, html, finalUrl) {
   if (/\/splashui\/(challenge|captcha)/i.test(finalUrl) || /splashui\/(challenge|captcha)/i.test(head)) return 'eBay ha mostrato una verifica anti-robot';
   if (/captcha-delivery\.com/i.test(head) && (status === 403 || html.length < 60000)) return 'il sito ha mostrato una verifica anti-robot (captcha)';
   if (/<title>\s*(Pardon Our Interruption|Access Denied|Attention Required|Just a moment)/i.test(head)) return 'il sito ha mostrato una verifica anti-robot';
-  if (status === 403) return 'accesso negato dal sito (HTTP 403)';
+  if (status === 403) return DENIED;
   return null;
 }
 
@@ -269,7 +280,7 @@ export function classifyListingPage({ platform, externalId, status = 0, html = '
 
   if (status === 429) return result('ratelimited', `${name} chiede di rallentare (HTTP 429)`);
   const ch = challengeOf(status, String(html || ''), String(finalUrl || ''));
-  if (ch) return result('blocked', `${name}: ${ch}`);
+  if (ch) return { ...result('blocked', `${name}: ${ch}`), ...(isDenied(ch) ? { denied: true } : {}) };
   if (status >= 500 || !status) return result('error', `${name} non ha risposto correttamente (HTTP ${status || 'nessuna risposta'})`);
 
   // I dati delle pagine Next.js (Vinted) sono JSON dentro stringhe JavaScript.
@@ -286,13 +297,16 @@ export function classifyListingPage({ platform, externalId, status = 0, html = '
     brand: decodeEntities(typeof product.brand === 'string' ? product.brand : product.brand?.name || '') || null,
   } : null;
 
+  const category = categoryPath(html, platform);
+
   if (platform === 'vinted') {
     if (status === 404 || status === 410 || /data-testid=\\?"?page-not-found/.test(html)) return result('removed', 'Vinted: annuncio non trovato (eliminato)');
-    const photos = vintedPhotosFromPage(text, id);
+    const photos = vintedPhotoList(text, id);
     if (photos.length >= (data?.images?.length || 0) && photos.length) {
-      data = { title: null, price: null, currency: null, brand: null, ...(data || {}), images: photos };
+      data = { title: null, price: null, currency: null, brand: null, ...(data || {}), images: photos.map((p) => p.url), fullImages: photos.map((p) => p.full) };
       evidence.push(`foto=${photos.length}`);
     }
+    if (data) Object.assign(data, { category, description: decodeEntities(product?.description || '').trim() });
     if (finalUrl && !new RegExp(`/items/${id}(?:[-/?#]|$)`).test(finalUrl)) {
       evidence.push(`reindirizzato a ${finalUrl}`);
       return result('unknown', 'Vinted ha aperto un\'altra pagina al posto dell\'annuncio');
@@ -309,6 +323,7 @@ export function classifyListingPage({ platform, externalId, status = 0, html = '
   if (platform === 'ebay') {
     // Il JSON-LD di eBay elenca al massimo cinque foto: tutte stanno nella galleria.
     const photos = galleryPhotos(html);
+    if (data) data.category = category;
     if (data && photos.length) {
       data.images = photos;
       evidence.push(`foto=${photos.length}`);

@@ -183,7 +183,8 @@ export async function loadedFrom(root) {
   const name = `duofind-verifica-${token.slice(0, 8)}.txt`;
   await writeBytes(root, name, new TextEncoder().encode(token));
   try {
-    const r = await fetch(chrome.runtime.getURL(name), { cache: 'no-store' });
+    // Nel documento nascosto chrome.runtime è ridotto: l'indirizzo è comunque quello della pagina.
+    const r = await fetch(chrome.runtime.getURL?.(name) || new URL(`/${name}`, location.href).href, { cache: 'no-store' });
     return r.ok && (await r.text()) === token;
   } catch {
     return false;
@@ -209,7 +210,15 @@ async function pruneBackups(backupRoot) {
  *          backupRoot?: FileSystemDirectoryHandle|null, onProgress?: Function}} p
  * @returns {Promise<{from: string, to: string, written: number, removed: number, skipped: string[], backup: string}>}
  */
-export async function installPackage({ root, zip, current, expected = '', backupRoot = null, onProgress = () => {} }) {
+export function installPackage(p) {
+  // Uno alla volta, anche fra il tasto sul computer e la richiesta dal telefono.
+  return navigator.locks.request('duofind-installazione', { ifAvailable: true }, (lock) => {
+    if (!lock) throw new Error('Un aggiornamento di DuoFind è già in corso');
+    return install(p);
+  });
+}
+
+async function install({ root, zip, current, expected = '', backupRoot = null, onProgress = () => {} }) {
   onProgress({ phase: 'Controllo il pacchetto…' });
   const plan = await planInstall(await openZip(zip), current, expected);
   // Tutto letto e controllato prima di toccare la cartella.

@@ -12,6 +12,7 @@ import { publishOnVinted, openVintedPackage, openQueue } from './vinted-package-
 import { openAutopilot } from './autopilot-ui.js';
 import { openSidePanel } from './views/vinted.js';
 import { backupNow, exportListings, copyPhotosToFolder, rehashAll } from './data-actions.js';
+import { openFullSync } from './full-sync-ui.js';
 import { openMoveWizard } from './move-folder-ui.js';
 import { runUpdate, openWhatsNew, openUpdateHelp } from './update-ui.js';
 import { setUiLegacy } from './ui-mode.js';
@@ -45,6 +46,7 @@ export function buildActions(ctx) {
   const list = [
     // Annunci e doppi
     { id: 'sync-now', group: 'sync', icon: 'play', label: 'Aggiorna ora', sub: 'Legge i profili: nuovi, venduti, foto', keywords: 'sincronizza leggi profili aggiorna', run: () => ctx.checkStatus(), disabled: noExt, menu: true },
+    { id: 'full-sync', group: 'sync', icon: 'folder', label: 'Sincronizzazione completa', sub: 'Tutti gli annunci in cartelle, con foto e descrizione', keywords: 'scarica tutti annunci cartella annuncio foto descrizione locale offline', run: () => guard(openFullSync), disabled: noExt, menu: true },
     { id: 'analyze', group: 'sync', icon: 'copy', label: 'Rifai il confronto', sub: 'Cerca di nuovo i doppi', keywords: 'analisi confronta doppi duplicati', run: () => ctx.analyze(), menu: true },
     { id: 'profiles', group: 'sync', icon: 'link', label: 'I tuoi profili', sub: 'Collega o cambia i profili eBay e Vinted', keywords: 'profilo collega account negozio', run: () => openProfilesDialog(), menu: true },
     { id: 'import', group: 'sync', icon: 'upload', label: 'Importa file', sub: 'CSV di eBay, archivio Vinted, link', keywords: 'importa csv zip file link manuale', run: go('#/importa'), menu: true },

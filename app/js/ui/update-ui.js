@@ -105,14 +105,15 @@ const blockedHint = 'Se il browser dice che la cartella «contiene file di siste
 /**
  * Una volta sola: l'utente indica la cartella da cui il browser carica DuoFind.
  * @param {string} [reason] avviso in cima
- * @param {{offerMove?: boolean}} [opts] offerMove: proporre «Sposta DuoFind» se la cartella è dentro AppData
+ * @param {{offerMove?: boolean, why?: string}} [opts] offerMove: proporre «Sposta DuoFind» se la cartella è dentro AppData;
+ *   why: a cosa serve la cartella (di solito, agli aggiornamenti)
  */
-export function chooseFolder(reason = '', { offerMove = true } = {}) {
+export function chooseFolder(reason = '', { offerMove = true, why = 'Per aggiornarsi da solo DuoFind deve poter scrivere i file nuovi nella cartella da cui il browser lo carica.' } = {}) {
   return new Promise((resolve) => {
     const m = openModal(`${modalHead('Una volta sola: la cartella di DuoFind')}
       <div class="modal-body">
         ${reason ? `<div class="banner warn" style="margin-bottom:12px">${ICONS.alert}<div class="grow">${esc(reason)}</div></div>` : ''}
-        <p style="margin-top:0">Per aggiornarsi da solo DuoFind deve poter scrivere i file nuovi nella cartella da cui il browser lo carica.</p>
+        <p style="margin-top:0">${esc(why)}</p>
         <ol class="small" style="padding-left:18px">
           <li>Premi <b>Scegli la cartella</b> e seleziona la cartella dove hai estratto DuoFind (quella con <code>manifest.json</code>, <code>app</code> ed <code>extension</code>).</li>
           <li>Il browser chiede se DuoFind può modificare i file della cartella: rispondi di sì.</li>
@@ -138,6 +139,7 @@ export function chooseFolder(reason = '', { offerMove = true } = {}) {
         }
         await checkFolder(h, manifest());
         await saveFolder(h);
+        request('folderChanged', {}).catch(() => {});
         resolve(h);
         closeModal();
       } catch (e) {
@@ -148,15 +150,15 @@ export function chooseFolder(reason = '', { offerMove = true } = {}) {
 }
 
 /** La cartella con il permesso di modificarla; la chiede se serve. Va chiamata subito dopo un clic. */
-async function folderReady() {
+export async function folderReady(opts) {
   let h = await savedFolder();
   if (h) {
     let ok = false;
     try { ok = await folderPermission(h, true); } catch { ok = false; }
     if (ok) return h;
-    return chooseFolder('Il browser non ha dato il permesso di modificare la cartella di DuoFind. Sceglila di nuovo e rispondi di sì alla domanda del browser.');
+    return chooseFolder('Il browser non ha dato il permesso di modificare la cartella di DuoFind. Sceglila di nuovo e rispondi di sì alla domanda del browser.', opts);
   }
-  return chooseFolder();
+  return chooseFolder('', opts);
 }
 
 // ---------------------------------------------------------------- Installazione

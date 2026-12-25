@@ -9,6 +9,7 @@ import * as repo from '../db/repo.js';
 import { inExtension } from '../services/extension-client.js';
 import { statusCheckRunning } from '../services/status-check.js';
 import { updateRunning } from '../services/auto-update.js';
+import { fullSyncRunning, FULL_SYNC_HINT } from '../services/full-sync.js';
 import { isRunning } from '../services/analysis.js';
 import { backgroundRunning } from './status-runner.js';
 import { menuItemsHtml, closeMenus } from './menu.js';
@@ -97,6 +98,7 @@ export function renderModernShell({ routes, ctx }) {
         <span class="spacer"></span>
         <span class="sync-pill" id="sync-pill" role="status"><i class="dot"></i><span></span></span>
         <button type="button" class="btn primary" id="check-status">${ICONS.play}<span>Aggiorna</span></button>
+        <button type="button" class="btn" id="full-sync">${ICONS.folder}<span>Sincronizzazione completa</span></button>
         <div class="mn tools-mn" data-align="end"><button type="button" class="btn" id="tools-toggle" data-menu-toggle aria-haspopup="menu" aria-expanded="false" aria-controls="tools-pop">${ICONS.grid}<span>Strumenti</span>${ICONS.chevD}</button>
           <div class="mn-pop tools-pop" id="tools-pop" role="menu" hidden></div></div>
         <button type="button" class="icon-btn" id="theme-toggle" title="Tema chiaro o scuro" aria-label="Tema chiaro o scuro">${ICONS.moon}</button>
@@ -106,6 +108,7 @@ export function renderModernShell({ routes, ctx }) {
       <main class="content" id="view" tabindex="-1"></main>
     </div></div>`;
   $('#check-status').addEventListener('click', () => ctx.checkStatus());
+  $('#full-sync').addEventListener('click', () => runAction(ctx, 'full-sync'));
   $('#open-search').addEventListener('click', () => openSearch());
   $('#theme-toggle').addEventListener('click', () => {
     runAction(ctx, 'theme');
@@ -131,6 +134,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 function syncText() {
+  if (fullSyncRunning()) return { cls: 'run', text: 'Sincronizzazione completa…' };
   const running = statusCheckRunning() || updateRunning() || backgroundRunning() || isRunning();
   if (running) return { cls: 'run', text: 'Aggiornamento in corso…' };
   const at = state.lastUpdate?.at;
@@ -169,7 +173,10 @@ export function updateModernChrome(current) {
   pill.querySelector('span').textContent = s.text;
   pill.title = state.lastUpdate?.at ? `Ultimo aggiornamento ${fmtDateTime(state.lastUpdate.at)}${inExtension && state.settings?.sync?.auto ? ` · Aggiornamento automatico ogni ${state.settings.sync.everyHours} ore` : ''}` : '';
   const cs = $('#check-status');
-  cs.disabled = !!(statusCheckRunning() || updateRunning() || backgroundRunning());
+  cs.disabled = !!(statusCheckRunning() || updateRunning() || backgroundRunning() || fullSyncRunning());
+  const fs = $('#full-sync');
+  fs.disabled = cs.disabled;
+  fs.title = FULL_SYNC_HINT;
   cs.title = state.extension.available ? 'Legge i tuoi profili eBay e Vinted: annunci nuovi, venduti, eliminati e foto' : 'Richiede l\'estensione DuoFind';
   const chip = $('#ext-chip');
   const ext = state.extension;

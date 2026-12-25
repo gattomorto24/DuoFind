@@ -98,7 +98,8 @@ export function mergeWardrobe(sorter, listings, now = new Date().toISOString(), 
   }
   for (const l of vinted) {
     const id = String(l.externalId);
-    if (seen.has(id) || GONE.has(l.availability?.state)) continue;
+    // Quelli di un altro account non si aggiungono; chi c'è già resta.
+    if (seen.has(id) || GONE.has(l.availability?.state) || l.availability?.state === 'otheraccount') continue;
     seen.add(id);
     out.push(sorterRecordFromListing(l, null, now));
     added++;
@@ -154,4 +155,15 @@ export function publishedLinks(archive) {
 export function firstVintedProfile(text) {
   const m = /https:\/\/(?:www\.)?vinted\.[a-z.]+\/member\/\d+[^\s,;]*/i.exec(String(text || ''));
   return m ? m[0] : '';
+}
+
+/**
+ * Profilo Vinted che CronoBridge deve aprire: quello salvato, se è ancora fra
+ * i collegati (o se DuoFind non ne ha), altrimenti il primo collegato.
+ */
+export function profileToOpen(saved, configured) {
+  const first = firstVintedProfile(configured);
+  const member = /\/member\/(\d+)/.exec(String(saved || ''))?.[1];
+  if (!first || (member && new RegExp(`(?:^|\\D)${member}(?:\\D|$)`).test(String(configured)))) return saved || '';
+  return first;
 }

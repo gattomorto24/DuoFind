@@ -6,6 +6,7 @@ import { buildRecord } from '../import/records.js';
 import { matchInWorker, matchInput, saveMatchResult } from './analysis.js';
 import { packageCandidates, KEY_PREFIX, isClosed, maybeCutPhotos, needsEnrichment, packagePhotos, queueItemFromListing } from './vinted-package.js';
 import { startStatusCheck } from './status-check.js';
+import { ownMatches } from './accounts.js';
 import { request as extensionRequest } from './extension-client.js';
 import { parallelPages } from '../engine/defaults.js';
 import '../../../cronobridge/autopilot-core.js';
@@ -28,7 +29,7 @@ const checkStopped = (ctl) => { if (ctl?.stopped) throw new Error('Preparazione 
 export function batchCandidates(listings, { matches = [], settings, inQueue = new Set(), ids = null } = {}) {
   const view = { matchOf: new Map(), reviewOf: new Map() };
   const possible = settings?.thresholds?.possible ?? 60;
-  for (const m of matches) {
+  for (const m of ownMatches(matches, listings)) {
     if (m.status === 'rejected') continue;
     if (m.status === 'confirmed' || m.score >= possible) { view.matchOf.set(m.aId, m); view.matchOf.set(m.bId, m); }
   }
@@ -90,7 +91,7 @@ export async function collectVintedBatch({
   const profiles = profilesOf(settings);
   if (!profiles.ebay.length || profiles.errors.some((p) => p.platform === 'ebay')) throw new Error('Indica il tuo profilo eBay nelle Impostazioni di DuoFind.');
   const scanned = new Set();
-  let picked = [];
+  let picked = []; let warning = '';
   for (const who of profiles.ebay) {
     const r = await readEbayProfile(who, {
       request, sleep, ctl, categoryId: category.id, parallel: scanAll ? parallelPages(settings, 'ebay') : 1,
@@ -107,20 +108,25 @@ export async function collectVintedBatch({
       },
     });
     checkStopped(ctl);
-    if (r.error || (!r.complete && !r.limited)) throw new Error(`Scansione eBay incompleta: ${r.error || 'elenco parziale'}. Nessun lotto aggiunto alla coda.`);
+    if (r.error || (!r.complete && !r.limited)) {
+      // Quello che è già stato letto e confrontato vale: si prepara, il resto alla prossima.
+      if (!scanAll ? !picked.length : !r.items.length) throw new Error(`Scansione eBay incompleta: ${r.error || 'elenco parziale'}. Nessun lotto aggiunto alla coda.`);
+      warning = `Scansione eBay incompleta: ${r.error || 'elenco parziale'}`;
+    }
     if (scanAll) {
       await importBatchPage(r.items, category);
       for (const it of r.items) scanned.add(`ebay:${it.externalId}`);
     }
-    if (!scanAll && picked.length >= limit) break;
+    if (warning || (!scanAll && picked.length >= limit)) break;
   }
   if (scanAll) {
     checkStopped(ctl);
     onProgress({ phase: `Confronto ${scanned.size} annunci della categoria eBay con l’elenco Vinted` });
     const compared = await compareForBatch(settings, { match });
     picked = eligible(compared, [...scanned]);
+    if (warning && !picked.length) throw new Error(`${warning}. Nessun lotto aggiunto alla coda.`);
   }
-  return { picked, scanned: scanned.size };
+  return { picked, scanned: scanned.size, ...(warning ? { warning } : {}) };
 }
 
 /** Completa e accoda soltanto i candidati scelti, ricontrollando i duplicati. */
@@ -132,23 +138,32 @@ export async function enqueueVintedBatch(picked, {
   const waiting = (l) => initialQueue?.keys?.[`${KEY_PREFIX}${l.id}`] === 'pending';
   const morePhotos = new Set(picked.filter((l) => waiting(l) && maybeCutPhotos(l)).map((l) => l.id));
   const need = picked.filter((l) => (waiting(l) ? morePhotos.has(l.id) : needsEnrichment(l, { readIsbn })));
+  const unread = new Set(); let warning = '';
   if (need.length) {
     const enrichSettings = { ...settings, statusCheck: { ...settings.statusCheck, fillMissing: true }, photos: { ...settings.photos, collect: true } };
     const check = startStatusCheck({
       listings: need, settings: enrichSettings, request, sleep, readIsbn,
-      onProgress: (p) => onProgress({ phase: `Leggo descrizioni e foto${readIsbn ? " e l’ISBN" : ""} da eBay: ${p.done}/${p.total}` }),
+      onProgress: (p) => onProgress({ phase: /riprendo/.test(p.phase?.ebay || '') ? `${p.phase.ebay} (letti ${p.done} di ${p.total})` : `Leggo descrizioni e foto${readIsbn ? " e l’ISBN" : ""} da eBay: ${p.done}/${p.total}` }),
     });
     setCheck(check);
     let report;
     try { report = await check.done; } finally { setCheck(null); }
-    if (report.interrupted) throw new Error(Object.values(report.stops || {}).join(' · ') || 'Lettura dei dettagli interrotta: nessun lotto aggiunto.');
+    if (report.interrupted) {
+      const why = Object.values(report.stops || {}).join(' · ');
+      const read = new Set(report.read);
+      for (const l of need) if (!read.has(l.id)) unread.add(l.id);
+      // Fermato da eBay a metà: gli annunci già completi si preparano lo stesso.
+      if (report.cancelled || !why || unread.size >= picked.length) throw new Error(why || 'Lettura dei dettagli interrotta: nessun lotto aggiunto.');
+      warning = `${unread.size} ${unread.size === 1 ? 'annuncio rimandato' : 'annunci rimandati'} al prossimo lotto. ${why}`;
+      onProgress({ phase: `Preparo i ${picked.length - unread.size} annunci già letti` });
+    }
   }
   checkStopped(ctl);
   const compared = await compareForBatch(settings, { match });
   const queue = await request('cbQueue', {}, 8000);
   if (!queue?.keys) throw new Error('Coda non disponibile: nessun annuncio aggiunto.');
   const fresh = batchCandidates(compared.listings, {
-    ...compared, settings, ids: picked.map((l) => l.id),
+    ...compared, settings, ids: picked.filter((l) => !unread.has(l.id)).map((l) => l.id),
     inQueue: new Set([...Object.entries(queue.keys).filter(([, status]) => !reusePending || status !== 'pending').map(([key]) => key), ...(queue.failedKeys || [])]),
   });
   if (!fresh.length) throw new Error('Dopo il controllo non rimangono nuovi annunci da preparare.');
@@ -159,7 +174,7 @@ export async function enqueueVintedBatch(picked, {
   const photos = fresh.filter((l) => morePhotos.has(l.id)).map((l) => ({ key: `${KEY_PREFIX}${l.id}`, title: '', photosOnly: true, imageUrls: packagePhotos(l) }));
   if (photos.length) await request('cbQueueAdd', { items: photos }, 30000);
   const result = items.length ? await request('cbQueueAdd', { items }, 30000) : { ...queue, added: 0, updated: 0, kept: 0 };
-  return { items, keys, result, reused: fresh.length - items.length };
+  return { items, keys, result, reused: fresh.length - items.length, ...(warning ? { warning } : {}) };
 }
 
 /** Flusso del tasto unico in Duo AI: categoria eBay → lotto → coda dedicata. */

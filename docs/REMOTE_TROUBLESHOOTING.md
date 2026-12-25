@@ -4,6 +4,8 @@
 
 | Cosa vedi | Perché e cosa fare |
 |---|---|
+| «Il database va aggiornato» quando aggiorni DuoFind dal telefono | Riesegui tutto `setup.sql` nell'SQL Editor: aggiunge i comandi nuovi, i dati restano. |
+| Aggiornamento: «Serve un permesso dal computer» | Sul computer: Impostazioni, DuoFind Remote, «Dai il permesso», poi «Consenti a ogni visita». Se il browser propone solo «Consenti», accetta, chiudi tutte le schede di DuoFind, riaprilo e ripeti. |
 | «Nel progetto mancano le tabelle di DuoFind» | `setup.sql` non è stato eseguito, o si è fermato a metà. Rieseguilo tutto nell'SQL Editor. |
 | «Supabase non raggiungibile» | Rete assente, oppure progetto in pausa: il piano gratuito ferma i progetti inattivi. Riattivalo dal sito di Supabase. |
 | «Accesso scaduto: entra di nuovo» | La sessione è scaduta o è stata chiusa da un altro dispositivo. |

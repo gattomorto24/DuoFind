@@ -10,6 +10,8 @@ import { startStatusCheck, statusCheckRunning, checkableListings } from '../serv
 import { stateInfo } from '../services/listing-status.js';
 import { startUpdate, updateRunning, autoWork } from '../services/auto-update.js';
 import { missingProfiles } from '../services/profile-sync.js';
+import { startFullSync, fullSyncRunning } from '../services/full-sync.js';
+import { steadySleep } from '../lib/steady-sleep.js';
 import { inExtension, request } from '../services/extension-client.js';
 
 let refresh = async () => {};
@@ -32,7 +34,7 @@ function progressCard() {
   return card;
 }
 
-const STEP_LABEL = { avvio: 'Aggiornamento', profili: 'Leggo i tuoi profili', pagine: 'Controllo gli annunci', foto: 'Salvo le foto', analisi: 'Cerco i doppi' };
+const STEP_LABEL = { avvio: 'Aggiornamento', profili: 'Leggo i tuoi profili', pagine: 'Controllo gli annunci', foto: 'Salvo le foto', cartelle: 'Salvo gli annunci in cartelle', analisi: 'Cerco i doppi' };
 const fmtMb = (b) => `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace('.', ',')} MB`;
 
 function drawUpdate(card, p, { auto, onStop }) {
@@ -50,12 +52,14 @@ function drawUpdate(card, p, { auto, onStop }) {
 export function updateSummary(sum) {
   const parts = [];
   for (const [k, r] of Object.entries(sum.sync?.platforms || {})) {
+    if (r.setAside) parts.push(`${fmtNum(r.setAside)} di un altro account ${k === 'ebay' ? 'eBay' : 'Vinted'}, messi da parte`);
     if (r.added || r.missing) parts.push(`${k === 'ebay' ? 'eBay' : 'Vinted'}: ${[r.added ? `${fmtNum(r.added)} nuovi` : '', r.missing ? `${fmtNum(r.missing)} spariti` : ''].filter(Boolean).join(', ')}`);
   }
   if (sum.checks?.done) {
     const c = sum.checks.counts || {};
     const closed = ['sold', 'ended', 'removed'].reduce((s, x) => s + (c[x] || 0), 0);
     if (closed) parts.push(`${fmtNum(closed)} non più in vendita`);
+    if (sum.checks.later) parts.push(`altri ${fmtNum(sum.checks.later)} spariti da controllare nei prossimi aggiornamenti`);
     if (sum.checks.filled) parts.push(`${fmtNum(sum.checks.filled)} completati`);
   }
   if (sum.deleted) parts.push(`${fmtNum(sum.deleted)} chiusi tolti`);
@@ -180,7 +184,7 @@ async function run(listings, { auto }) {
   return sum;
 }
 
-const busy = () => statusCheckRunning() || updateRunning() || backgroundRunning();
+const busy = () => statusCheckRunning() || updateRunning() || backgroundRunning() || fullSyncRunning();
 
 /**
  * Controlla online gli annunci indicati (aprendone le pagine).
@@ -255,6 +259,54 @@ export async function updateUI({ auto = false } = {}) {
     });
   }
   return runUpdate({ auto });
+}
+
+// ---------------------------------------------------------------- Sincronizzazione completa
+
+const fmtLeft = (ms) => { const min = Math.max(1, Math.round(ms / 60000)); return min < 60 ? `circa ${min} min` : `circa ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min`; };
+export { busy as readsRunning, fmtLeft, fmtMb };
+
+/**
+ * Tutti gli annunci nelle cartelle sul computer. Lavora in questa pagina: solo
+ * qui il browser permette di scrivere nella cartella scelta dall'utente.
+ * @param {FileSystemDirectoryHandle} root la cartella di DuoFind, col permesso di scriverci
+ * @returns {Promise<object|null>} riepilogo (vedi full-sync.js), null se non è partita
+ */
+export async function fullSyncUI(root, { again = false } = {}) {
+  if (busy()) { toast('Un aggiornamento è già in corso: riprova quando ha finito'); return null; }
+  const go = async () => {
+    const card = progressCard();
+    let job;
+    const draw = (p = { step: 'profili' }) => {
+      const reading = p.step === 'annunci' && p.toRead > p.read;
+      const facts = [
+        p.phase,
+        reading ? `letti ${fmtNum(p.read)} di ${fmtNum(p.toRead)}` : '',
+        p.photos ? `${fmtNum(p.photos)} foto, ${fmtMb(p.bytes)}` : '',
+        reading && p.leftMs ? `mancano ${fmtLeft(p.leftMs)}` : '',
+      ].filter(Boolean);
+      drawUpdate(card, { ...p, step: p.step === 'annunci' ? 'cartelle' : p.step, phase: facts.join(' · ') }, { auto: false, onStop: () => job?.stop() });
+    };
+    draw();
+    // Chiudere la scheda ferma il lavoro: il browser lo chiede prima.
+    const leaving = (e) => { e.preventDefault(); e.returnValue = ''; };
+    addEventListener('beforeunload', leaving);
+    try {
+      job = startFullSync({ root, settings: state.settings, again, extension: state.extension, sleep: steadySleep, onProgress: draw });
+      onChange();
+      return await job.done;
+    } finally {
+      removeEventListener('beforeunload', leaving);
+      card.remove();
+      onChange();
+    }
+  };
+  const sum = navigator.locks?.request
+    ? await navigator.locks.request(LOCK, { ifAvailable: true }, (lock) => (lock ? go() : null))
+    : await go();
+  if (!sum) { toast('Un aggiornamento è già in corso: riprova fra poco'); return null; }
+  await refresh({ analyze: true });
+  return sum;
 }
 
 /**

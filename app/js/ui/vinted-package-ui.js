@@ -117,10 +117,11 @@ async function prepare(picked, { wantZip, m, ctl, setCheck, bookSource, auto = n
   const show = (html) => { if (box.isConnected) box.innerHTML = html; };
 
   // Il chiamante mantiene il lock dei lettori per l'intero lotto.
-  const { items, keys: batchKeys, result: r } = await enqueueVintedBatch(picked, {
+  const { items, keys: batchKeys, result: r, warning } = await enqueueVintedBatch(picked, {
     settings: state.settings, ctl, setCheck, onProgress: (p) => show(progressHtml(p.phase)),
   });
   state.vintedQueue = { ...(state.vintedQueue || {}), ...r, keys: { ...(state.vintedQueue?.keys || {}), ...Object.fromEntries(items.map((i) => [i.key, 'pending'])) } };
+  if (warning) toast(warning, 'err', 14000);
   const noDesc = items.filter((i) => !i.description).length;
   const noPhoto = items.filter((i) => !i.imageUrls.length).length;
 

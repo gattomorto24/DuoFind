@@ -5,6 +5,7 @@
 // Nessuna dipendenza dal DOM: lo usa anche il service worker.
 
 import { FINAL_STATES } from './listing-status.js';
+import { isOther } from './accounts.js';
 import { toCsv } from '../import/csv.js';
 import { writeZipAsync } from '../lib/zip.js';
 import { repairStoredDescription } from '../import/ebay-page.js';
@@ -87,8 +88,8 @@ export function queueItemFromListing(l, now = new Date().toISOString()) {
   };
 }
 
-/** Annuncio non più in vendita su eBay (venduto, terminato, rimosso). */
-export const isClosed = (l) => FINAL_STATES.has(l.availability?.state) || l.availability?.state === 'missing';
+/** Annuncio non più in vendita (venduto, terminato, rimosso) o di un altro account. */
+export const isClosed = (l) => FINAL_STATES.has(l.availability?.state) || isOther(l) || l.availability?.state === 'missing';
 
 /**
  * Annunci che si possono proporre per Vinted: eBay, non abbinati a un annuncio

@@ -10,6 +10,8 @@ const RUN = ['resume', 'cancel'];
 const RULES = [
   ['uncertain', 'Pubblicazione da verificare', /^esito incerto/i, { actions: ['verify', 'confirm_absent'], recoverable: false }],
   ['skipped', 'Saltato da te', /^saltato da te/i, { actions: ['retry'], recoverable: true }],
+  ['captcha', 'Verifica di sicurezza su eBay', /ebay.*(?:anti-?robot|captcha|chiede di accedere)/i, { actions: RUN, local: true, recoverable: true }],
+  ['rate_limit', 'eBay ha limitato le letture', /ebay.*(?:HTTP 403|HTTP 429|rallentare|rifiuta altre letture)/i, { actions: RUN, recoverable: true }],
   ['captcha', 'Verifica di sicurezza su Vinted', /anti-?robot|captcha|verifica di sicurezza/i, { actions: RUN, local: true, recoverable: true }],
   ['rate_limit', 'Vinted ha chiesto di rallentare', /rallentare|troppe richieste|too many requests|HTTP 429/i, { actions: RUN, recoverable: true }],
   ['login', 'Accesso a Vinted scaduto', /effettuato l.accesso|rinnovare l.accesso|sessione scaduta/i, { actions: RUN, local: true, recoverable: true }],

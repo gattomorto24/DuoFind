@@ -32,7 +32,7 @@ function brief(sum) {
   return {
     manual: sum.manual, cancelled: sum.cancelled, durationMs: sum.durationMs, stops: sum.stops, deleted: sum.deleted, held: sum.held,
     sync: sum.sync ? { platforms: sum.sync.platforms } : null,
-    checks: sum.checks ? { done: sum.checks.done, total: sum.checks.total, counts: sum.checks.counts, filled: sum.checks.filled } : null,
+    checks: sum.checks ? { done: sum.checks.done, total: sum.checks.total, counts: sum.checks.counts, filled: sum.checks.filled, later: sum.checks.later || 0 } : null,
     archive: sum.archive ? { saved: sum.archive.saved, failed: sum.archive.failed, bytes: sum.archive.bytes } : null,
   };
 }
@@ -77,12 +77,15 @@ async function remoteTask() {
   try {
     await navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
       if (!lock) return done({ busy: true });
+      const say = (step, text) => { progress({ step, manual: false, phase: text }); chrome.runtime.sendMessage({ type: 'remoteTaskProgress', id: task.id, phase: text }).catch(() => {}); };
+      // «Aggiorna DuoFind» dal telefono. Un'installazione cominciata non si interrompe.
+      if (task.kind === 'update') return done(await (await import('./services/remote-update.js')).installLatest({ onProgress: (text) => say('installazione', text) }));
       const { runRemoteTask } = await import('./services/remote-task.js');
       const ctl = {};
       job = { stop: () => { ctl.stopped = true; } };
       return done(await runRemoteTask(task, {
         ctl,
-        onProgress: (text) => { progress({ step: 'lotto', manual: false, phase: text }); chrome.runtime.sendMessage({ type: 'remoteTaskProgress', id: task.id, phase: text }).catch(() => {}); },
+        onProgress: (text) => say('lotto', text),
       }));
     });
   } catch (e) { await done({ error: e?.message || String(e) }); }

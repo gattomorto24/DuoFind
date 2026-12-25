@@ -2,6 +2,7 @@
 // una miniatura (l'indirizzo pubblico di eBay, non la foto). Niente descrizioni.
 import { migrationIndex, SHOP_CATALOG } from '../../app/js/services/migration.js';
 import { SOURCE_CATEGORIES } from '../../app/js/services/vinted-batch.js';
+import { ownMatches } from '../../app/js/services/accounts.js';
 import { smallPhoto } from './jobs.js';
 import '../../cronobridge/autopilot-core.js';
 
@@ -39,7 +40,7 @@ export function storeIndex(shop) {
 
 /** @returns {{items: object[], meta: object}} */
 export function buildCatalog({ listings, matches, settings, queue, shop, options, vintedCatalog = [] }) {
-  const stateOf = migrationIndex(listings, matchView(matches, settings), queue);
+  const stateOf = migrationIndex(listings, matchView(ownMatches(matches, listings), settings), queue);
   const stores = storeIndex(shop);
   const items = []; const tally = {};
   for (const l of listings) {
@@ -73,7 +74,7 @@ export function buildCatalog({ listings, matches, settings, queue, shop, options
 
 /** Gli annunci che corrispondono ai filtri scelti sul sito (stesse regole del sito). */
 export function filterListings({ listings, matches, settings, queue, shop }, source) {
-  const stateOf = migrationIndex(listings, matchView(matches, settings), queue);
+  const stateOf = migrationIndex(listings, matchView(ownMatches(matches, listings), settings), queue);
   const stores = source.store_category ? storeIndex(shop) : null;
   const words = core.normalize(source.text || '').split(' ').filter(Boolean);
   return listings.filter((l) => {
