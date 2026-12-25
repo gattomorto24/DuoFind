@@ -45,7 +45,7 @@ function drawUpdate(card, p, { auto, onStop }) {
   const phase = typeof p.phase === 'object' ? [p.phase?.ebay, p.phase?.vinted].filter(Boolean).join(' · ') : p.phase;
   card.innerHTML = `<div class="label"><span><span class="spinner"></span> ${esc(step)}${auto ? ' <span class="muted">(automatico)</span>' : ''}</span><span class="muted num">${total ? `${fmtNum(p.done || 0)}/${fmtNum(total)}` : ''}</span></div>
     <div class="progress${pct === null ? ' indet' : ''}"><span style="width:${pct ?? 0}%"></span></div>
-    <div class="status-card-foot"><span class="tiny muted">${esc(p.stopping ? 'Mi fermo…' : (phase || ''))}</span><button class="btn sm" data-stop${p.stopping ? ' disabled' : ''}>${ICONS.x}Ferma</button></div>`;
+    <div class="status-card-foot"><span class="tiny muted">${esc(p.stopping ? 'Mi fermo…' : (phase || ''))}</span><button class="btn sm" data-stop${p.stopping ? ' disabled' : ''} title="Ogni annuncio è già salvato appena letto: puoi fermare quando vuoi">${ICONS.x}Ferma</button></div>`;
   card.querySelector('[data-stop]').addEventListener('click', (e) => { e.currentTarget.disabled = true; onStop(); });
 }
 
@@ -79,7 +79,7 @@ function toastGone(before) {
 function toastUpdate(sum, { auto }) {
   const { parts, stops, held } = updateSummary(sum);
   const text = parts.length ? parts.join(' · ') : 'Tutto già aggiornato';
-  if (sum.cancelled) toast(`Aggiornamento fermato. ${text}`, '', 7000);
+  if (sum.cancelled) toast(`Aggiornamento fermato. ${parts.length ? `${text}. ` : ''}Quello già letto è salvato: la prossima volta riparto da lì.`, '', 8000);
   else if (stops.length) toast(`${text}. ${stops.join(' ')}`, 'err', 14000);
   else if (!auto || parts.length) toast(text, 'ok', 7000);
   if (held.length) toast(held.join(' · '), 'err', 12000);

@@ -8,7 +8,7 @@ import { packageCandidates, KEY_PREFIX, isClosed, maybeCutPhotos, needsEnrichmen
 import { startStatusCheck } from './status-check.js';
 import { ownMatches } from './accounts.js';
 import { request as extensionRequest } from './extension-client.js';
-import { parallelPages } from '../engine/defaults.js';
+import { pageDelay } from '../engine/defaults.js';
 import '../../../cronobridge/autopilot-core.js';
 
 const core = globalThis.CronoBridgeAutopilotCore;
@@ -94,8 +94,7 @@ export async function collectVintedBatch({
   let picked = []; let warning = '';
   for (const who of profiles.ebay) {
     const r = await readEbayProfile(who, {
-      request, sleep, ctl, categoryId: category.id, parallel: scanAll ? parallelPages(settings, 'ebay') : 1,
-      delayMs: Math.max(2000, (settings.statusCheck?.delaySec?.ebay || 3) * 1000),
+      request, sleep, ctl, categoryId: category.id, delayMs: pageDelay(settings, 'ebay'),
       onProgress: (phase) => onProgress({ phase }),
       onPage: scanAll ? null : async (items) => {
         checkStopped(ctl);

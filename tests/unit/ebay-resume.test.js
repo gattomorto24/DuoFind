@@ -2,16 +2,14 @@
 // ufficiale di Seller Hub al posto delle pagine. Solo dati inventati.
 import { describe, assert } from '../lib/harness.js';
 import { ebaySellerPage } from '../lib/listing-pages.js';
-import { applyEbayReport, isActiveReport, readEbayProfile, reportProblem, syncProfiles } from '../../app/js/services/profile-sync.js';
+import { applyEbayReport, isActiveReport, reportProblem, syncProfiles } from '../../app/js/services/profile-sync.js';
 import { EBAY_READING, nextTry } from '../../app/js/services/ebay-reading.js';
 import { inventoryUpdateDue, resumeDue, startUpdate } from '../../app/js/services/auto-update.js';
-import { readsSlowly } from '../../app/js/services/status-check.js';
 import { deleteDatabase, useDatabase } from '../../app/js/db/db.js';
 import * as repo from '../../app/js/db/repo.js';
 import { mergeSettings } from '../../app/js/engine/defaults.js';
 
 const noSleep = async () => {};
-const WHO = { user: 'venditore_finto', domain: 'ebay.it' };
 const SET = (extra = {}) => mergeSettings({ profiles: { ebay: 'venditore_finto', skip: { vinted: true } }, photos: { collect: false, archive: false }, ...extra });
 const id = (n) => String(300000000000 + n);
 const L = (n, extra = {}) => ({ id: `ebay:${id(n)}`, platform: 'ebay', externalId: id(n), url: `https://www.ebay.it/itm/${id(n)}`, title: `Annuncio ${n}`, price: 1000, photos: [], ...extra });
@@ -37,17 +35,16 @@ describe('eBay: la lettura del profilo riprende da dove era arrivata', (it) => {
     await fresh();
     await repo.upsertListings([L(900)]);
     await repo.setAvailability([[`ebay:${id(900)}`, { state: 'active', checkedAt: new Date().toISOString(), method: 'profile' }]], { notify: false });
-    const settings = SET({ statusCheck: { ebayTabs: 1 } });
+    const settings = SET();
     const s = shop({ quota: 2 });
     const a = await syncProfiles({ settings, request: s.request, sleep: noSleep });
-    assert.deepEqual(s.calls, [1, 2, 3, 3], 'una sola attesa, poi si ferma');
+    assert.deepEqual(s.calls, [1, 2, 3], 'al primo rifiuto si ferma, senza insistere');
     assert.ok(!a.platforms.ebay.complete); assert.equal(a.missing.length, 0, 'lettura parziale: nessuno sparito');
     assert.equal(a.platforms.ebay.found, 4, 'quello che ha letto è già in archivio');
     assert.ok(/HTTP 403.*4 inserzioni su 10.*riprendo da solo verso le \d\d:\d\d/.test(a.stops.ebay), a.stops.ebay);
-    assert.ok(await readsSlowly('ebay'), 'la prossima va più piano');
     s.calls.length = 0; s.quota = 2;
     await syncProfiles({ settings, request: s.request, sleep: noSleep });
-    assert.deepEqual(s.calls, [2, 3, 4, 4], 'rilegge solo l’ultima pagina, poi va avanti');
+    assert.deepEqual(s.calls, [2, 3, 4], 'rilegge solo l’ultima pagina, poi va avanti');
     s.calls.length = 0; s.quota = 99;
     const c = await syncProfiles({ settings, request: s.request, sleep: noSleep });
     assert.deepEqual(s.calls, [3, 4, 5]);
@@ -70,19 +67,20 @@ describe('eBay: la lettura del profilo riprende da dove era arrivata', (it) => {
     assert.equal(nextTry(9, false).tries, 10);
     assert.equal(Math.round((Date.parse(nextTry(9, false).retryAt) - Date.now()) / 60e3), 240, 'mai più di quattro ore');
     assert.equal(nextTry(3, true).tries, 1, 'se avanza si torna all’attesa breve');
+    assert.equal(nextTry(2, true, 90 * 60e3, 0).retryAt, new Date(90 * 60e3).toISOString(), 'l’ora la decide l’estensione, se la dice');
   });
 
   it('una verifica da completare o «Ferma» non fanno ripartire niente da soli, ma il punto resta', async () => {
     await fresh();
     const s = shop({ quota: 2, refuse: { status: 200, html: '<html></html>', finalUrl: 'https://www.ebay.it/splashui/challenge?x=1' } });
-    const r = await syncProfiles({ settings: SET({ statusCheck: { ebayTabs: 1 } }), request: s.request, sleep: noSleep });
+    const r = await syncProfiles({ settings: SET(), request: s.request, sleep: noSleep });
     assert.ok(/non la aggira/.test(r.stops.ebay));
     const [saved] = Object.values(await repo.getMeta(EBAY_READING));
     assert.equal(saved.retryAt, null); assert.equal(saved.page, 2); assert.equal(saved.items.length, 4);
     // «Ferma» durante l'attesa.
     await fresh();
     const t = shop({ quota: 1 }); const ctl = {};
-    const f = await syncProfiles({ settings: SET(), request: t.request, ctl, sleep: async (ms) => { if (ms === 20000) ctl.stopped = true; } });
+    const f = await syncProfiles({ settings: SET(), request: t.request, ctl, sleep: async () => { ctl.stopped = true; } });
     assert.ok(!f.stops.ebay, f.stops.ebay);
     assert.equal(Object.values(await repo.getMeta(EBAY_READING))[0].retryAt, null);
   });
@@ -91,26 +89,14 @@ describe('eBay: la lettura del profilo riprende da dove era arrivata', (it) => {
     await fresh();
     await repo.setMeta(EBAY_READING, { 'ebay:venditore_finto': { startedAt: new Date(Date.now() - 25 * 3600e3).toISOString(), page: 4, total: 10, items: [{ externalId: id(777), state: 'active', images: [] }], tries: 1, retryAt: null } });
     const s = shop();
-    const r = await syncProfiles({ settings: SET({ statusCheck: { ebayTabs: 1 } }), request: s.request, sleep: noSleep });
+    const r = await syncProfiles({ settings: SET(), request: s.request, sleep: noSleep });
     assert.equal(s.calls[0], 1); assert.equal(r.platforms.ebay.found, 10);
-  });
-
-  it('le pagine già arrivate insieme a quella rifiutata non si chiedono due volte', async () => {
-    const calls = []; let first = true;
-    const request = async (type, p) => {
-      calls.push(p.page);
-      if (p.page === 2 && first) { first = false; await new Promise((r) => setTimeout(r, 15)); return slow; }
-      return { status: 200, finalUrl: '', html: ebaySellerPage([{ id: id(p.page), title: `Oggetto ${p.page}` }], { total: 960, next: p.page < 4 }) };
-    };
-    const r = await readEbayProfile(WHO, { request, sleep: noSleep, parallel: 30 });
-    assert.equal(r.items.length, 4);
-    assert.deepEqual(calls.sort(), [1, 2, 2, 3, 4]);
   });
 
   it('il giro automatico riprende all’ora prevista e solo da eBay', async () => {
     await fresh();
     const now = Date.now(); const ago = (min) => new Date(now - min * 60e3).toISOString();
-    const settings = SET({ profiles: { ebay: 'venditore_finto', vinted: '7000001' }, statusCheck: { ebayTabs: 1 } });
+    const settings = SET({ profiles: { ebay: 'venditore_finto', vinted: '7000001' } });
     const last = { at: ago(40), interrupted: true, resumeAt: ago(5) };
     assert.ok(resumeDue(last, now));
     assert.ok(inventoryUpdateDue({ settings, lastUpdate: last, lastAttempt: ago(40), now }), 'senza aspettare il giorno dopo');

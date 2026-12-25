@@ -44,8 +44,8 @@ export const DEFAULT_SETTINGS = {
   statusCheck: {
     auto: true, // verifica automatica all'apertura dell'app se l'ultima è più vecchia di everyHours
     everyHours: 24,
-    delaySec: { ebay: 3, vinted: 4 }, // pausa fra due pagine dello stesso sito
-    ebayTabs: 30,
+    delaySec: { ebay: 8, vinted: 4 }, // pausa fra due pagine dello stesso sito
+    paceVersion: 2, // dalla 2.7.3 eBay si legge una pagina alla volta
     fillMissing: true, // completa titolo, prezzo e foto mancanti con i dati della pagina
   },
   // I tuoi profili (link o nome utente, uno per riga): DuoFind ne legge
@@ -88,7 +88,10 @@ export function mergeSettings(saved) {
   // Sei ore era il valore predefinito delle versioni precedenti.
   if (!saved?.sync?.scheduleVersion && saved?.sync?.everyHours === 6) out.sync.everyHours = 24;
   out.sync.everyHours = syncIntervalHours(out);
-  out.statusCheck.ebayTabs = parallelPages(out, 'ebay');
+  // Fino alla 2.7.2 eBay si leggeva in molte schede insieme, con pause di 3 secondi.
+  if (saved?.statusCheck?.paceVersion !== 2) out.statusCheck.delaySec.ebay = Math.max(DEFAULT_SETTINGS.statusCheck.delaySec.ebay, Number(out.statusCheck.delaySec.ebay) || 0);
+  out.statusCheck.paceVersion = 2;
+  delete out.statusCheck.ebayTabs;
   return out;
 }
 
@@ -96,8 +99,12 @@ export function syncIntervalHours(settings) {
   return Math.min(24, Math.max(1, Number(settings?.sync?.everyHours) || 24));
 }
 
-export function parallelPages(settings, platform) {
-  return platform === 'ebay' ? Math.min(30, Math.max(1, Math.round(Number(settings?.statusCheck?.ebayTabs) || 30))) : 3;
+/** Pagine dell'elenco Vinted chieste insieme. eBay: sempre una alla volta. */
+export const VINTED_PARALLEL = 3;
+
+/** Pausa fra due pagine dello stesso sito, in millisecondi. */
+export function pageDelay(settings, platform, minMs = 2000) {
+  return Math.max(minMs, (Number(settings?.statusCheck?.delaySec?.[platform]) || DEFAULT_SETTINGS.statusCheck.delaySec[platform]) * 1000);
 }
 
 export const LEVELS = {

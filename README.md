@@ -59,7 +59,9 @@ Il pilota lavora solo sulle chiavi del lotto e confronta gli annunci Vinted già
 
 Nella sezione **Annunci**, la selezione degli articoli eBay idonei si conserva tra pagine, schede e riaperture. Il pulsante **Prepara per Vinted** è disponibile da **Tutti**, **Doppi** e **Solo eBay**. Nelle impostazioni di Duo AI, **Usa sempre l’ISBN che ho scritto** applica il codice inserito ai moduli che richiedono l’ISBN.
 
-L’archivio si aggiorna ogni 24 ore circa quando il browser è aperto. Da **Impostazioni** puoi cambiare l’intervallo (1–24 ore) e il numero di schede eBay (1–30). Il pulsante **Aggiorna** avvia un giro a richiesta. Le scansioni complete e le verifiche eBay sovrappongono il caricamento delle pagine rispettando la pausa tra le aperture.
+L’archivio si aggiorna ogni 24 ore circa quando il browser è aperto. Da **Impostazioni** puoi cambiare l’intervallo (1–24 ore) e le pause. Il pulsante **Aggiorna** avvia un giro a richiesta.
+
+eBay si legge da fuori, senza l’account dell’utente, una pagina alla volta e in una scheda sola ([`extension/reader/ebay.js`](extension/reader/ebay.js)). Il ritmo, il tetto di pagine all’ora e le soste dopo un rifiuto stanno in [`extension/reader/pace.js`](extension/reader/pace.js) e restano salvati anche se Chrome spegne il service worker. L’elenco si interpreta con [`extension/content/ebay-list.js`](extension/content/ebay-list.js), lo stesso codice nella pagina, nell’app e nei test. La prova nell’estensione vera contro un eBay finto locale è `npm run e2e:ebay` in `tests/remote`.
 
 Il permesso **debugger** è dichiarato perché Chrome non lo supporta come facoltativo. Il controllo completo resta spento per impostazione iniziale e si usa soltanto nella scheda del pilota, quando viene attivato dall’utente.
 

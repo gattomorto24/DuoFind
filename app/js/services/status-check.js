@@ -1,9 +1,10 @@
 // Verifica dello stato online degli annunci (attivo, venduto, terminato…).
-// Le pagine eBay possono caricarsi in più schede con partenze distanziate.
-// Vinted mantiene la propria cadenza per i controlli dei singoli annunci.
-// Se un sito chiede di rallentare (HTTP 429) o rifiuta altre pagine (HTTP 403)
-// DuoFind aspetta qualche minuto e riprende con una pagina alla volta, più
-// piano; se continua, si ferma. Se mostra una verifica anti-robot o chiede di
+// Una pagina alla volta per sito, con una pausa fra l'una e l'altra.
+// Se Vinted chiede di rallentare (HTTP 429) o rifiuta altre pagine (HTTP 403)
+// DuoFind aspetta qualche minuto e riprende più piano; se continua, si ferma.
+// Se lo fa eBay, l'estensione non apre più le sue pagine per almeno mezz'ora
+// (extension/reader/pace.js): ci si ferma subito, oppure si aspetta lì chi ha
+// tempo (`patient`, la sincronizzazione completa). Se un sito mostra una verifica anti-robot o chiede di
 // accedere si ferma subito e lo dice: DuoFind non tenta di aggirarla.
 
 import * as repo from '../db/repo.js';
@@ -13,7 +14,8 @@ import { checkTarget, stateInfo } from './listing-status.js';
 import { isOther } from './accounts.js';
 import { normalizeImageUrl } from '../import/platforms.js';
 import { repairStoredDescription } from '../import/ebay-page.js';
-import { parallelPages } from '../engine/defaults.js';
+import { pageDelay } from '../engine/defaults.js';
+import { ACCOUNT_STOP, clock, refusalText } from './ebay-reading.js';
 
 const MIN_DELAY_MS = 2000;
 const COOLDOWN_MS = 60000;
@@ -83,6 +85,7 @@ async function fillMissing(l, data, { fields = true, photos = true } = {}) {
  * Avvia la verifica.
  * @param {{listings: object[], settings: object, onProgress?: Function, request?: Function,
  *          sleep?: Function, minDelayMs?: number, cooldownMs?: number, sheet?: boolean, onRead?: Function}} p
+ *   patient: se eBay chiede una lunga pausa si aspetta, invece di fermarsi;
  *   sheet: conserva la scheda completa (descrizione, foto grandi, categoria) per la cartella dell'annuncio;
  *   onRead(id): l'annuncio è stato letto e salvato.
  *   request e sleep sono sostituibili nei test.
@@ -90,7 +93,7 @@ async function fillMissing(l, data, { fields = true, photos = true } = {}) {
  */
 export function startStatusCheck({
   listings, settings, onProgress = () => {}, request = extensionRequest, sleep = sleepFor,
-  minDelayMs = MIN_DELAY_MS, cooldownMs = COOLDOWN_MS, readIsbn = true, sheet = false, onRead = () => {},
+  minDelayMs = MIN_DELAY_MS, cooldownMs = COOLDOWN_MS, readIsbn = true, patient = false, sheet = false, onRead = () => {},
 }) {
   if (current) throw new Error('Verifica dello stato già in corso');
   const cfg = settings?.statusCheck || {};
@@ -147,71 +150,69 @@ export function startStatusCheck({
     const q = queues[platform];
     if (!q.length) return;
     const name = platform === 'ebay' ? 'eBay' : 'Vinted';
-    let delay = Math.max(minDelayMs, (Number(cfg.delaySec?.[platform]) || 4) * 1000);
-    let parallel = platform === 'ebay' ? parallelPages(settings, platform) : 1;
+    let delay = pageDelay(settings, platform, minDelayMs);
     let slowed = false;
-    const slowDown = () => { if (!slowed) { slowed = true; parallel = 1; delay *= 2; } };
+    const slowDown = () => { if (!slowed) { slowed = true; delay *= 2; } };
     if (await readsSlowly(platform)) slowDown();
-    const active = new Set();
     const stopped = () => ctl.stopped || Boolean(sum.stops[platform]);
     const pending = [...q];
-    let hold = null; // pausa chiesta dal sito, uguale per tutte le pagine
-    let incidents = 0; let inARow = 0; let denials = 0;
-    let opened = 0;
-    while (!stopped() && (pending.length || active.size)) {
-      if (hold) { await hold; continue; }
-      if (!pending.length || active.size >= parallel) { await Promise.race(active); continue; }
-      const { l, t } = pending.shift();
-      phase[platform] = `${name} ${Math.min(++opened, q.length)}/${q.length}`;
+    let inARow = 0; let denials = 0; let opened = 0;
+    while (!stopped() && pending.length) {
+      const next = pending[0];
+      phase[platform] = `${name} ${++opened}/${q.length}`;
       emit();
-      const task = visit(l, t).then((ok) => { if (!ok) { pending.unshift({ l, t }); opened--; } })
-        .catch((error) => { stopAll(error.message || String(error)); }).finally(() => active.delete(task));
-      active.add(task);
-      if (parallel === 1) await task;
-      if (pending.length && !stopped() && !hold) await wait(delay);
+      let read = false;
+      try { read = await visit(next.l, next.t); } catch (error) { stopAll(error.message || String(error)); }
+      if (!read) { opened--; continue; } // si rilegge dopo la pausa
+      pending.shift();
+      if (pending.length && !stopped()) await wait(delay);
     }
-    await Promise.all(active);
     phase[platform] = '';
 
     // Il conto alla rovescia tiene informato chi guarda (e sveglio il service worker).
     async function pause(ms, why) {
       const step = ms > 60000 ? 20000 : ms;
       for (let left = ms; left > 0 && !stopped(); left -= step) {
-        phase[platform] = `${name} ${why}: riprendo più piano fra ${left > 90000 ? `${Math.ceil(left / 60000)} min` : `${Math.round(left / 1000)} s`}`;
+        phase[platform] = `${why}: riprendo fra ${left > 90000 ? `${Math.ceil(left / 60000)} min` : `${Math.round(left / 1000)} s`}`;
         emit();
         await wait(Math.min(step, left));
       }
     }
 
-    // Il sito vuole meno pagine: pausa e poi una alla volta, oppure ci si ferma.
-    async function giveRoom(r, seen) {
-      if (seen !== incidents) return; // pagina partita prima della pausa già decisa
-      incidents++; inARow++;
+    // Il sito vuole meno pagine: pausa e poi più piano, oppure ci si ferma.
+    async function giveRoom(r) {
+      const text = refusalText({ ...r, status: r.httpStatus || 429 });
+      // Il tetto di pagine che DuoFind si dà da solo: non è un rifiuto.
+      if (r.own) return pause(Math.max(1000, Number(r.retryAfterMs) || 0), text);
+      inARow++;
+      if (r.resting) {
+        await rememberSlow(platform);
+        if (patient && inARow <= MAX_SLOWDOWNS) return pause(Number(r.retryAfterMs) || cooldownMs, text);
+        sum.stops[platform] = `${text}: riprova dopo le ${clock(Date.now() + (Number(r.retryAfterMs) || 0))}. È un limite temporaneo del sito e DuoFind non lo aggira.`;
+        return undefined;
+      }
       if (r.denied) denials++;
       if (inARow > (r.denied ? MAX_DENIED : MAX_SLOWDOWNS) || denials > MAX_DENIED * 2) {
         sum.stops[platform] = r.denied
           ? `${name} rifiuta altre letture (HTTP 403) anche dopo le pause: è un limite temporaneo del sito e DuoFind non lo aggira. Riprova fra un'ora; se continua, apri ${name} nel browser e completa l'eventuale verifica.`
           : `${name} chiede di rallentare: verifica sospesa. Riprova più tardi.`;
-        [...ctl.wake].forEach((f) => f());
         if (r.denied) await save({ id: r.id }, r);
-        return;
+        return undefined;
       }
-      const ms = r.denied ? DENIED_PAUSE_MS * inARow : Math.max(Number(r.retryAfterMs) || 0, cooldownMs * inARow);
       slowDown();
-      hold = pause(ms, r.denied ? 'rifiuta altre letture' : 'chiede di rallentare').finally(() => { hold = null; });
       if (r.denied) await rememberSlow(platform);
+      return pause(r.denied ? DENIED_PAUSE_MS * inARow : Math.max(Number(r.retryAfterMs) || 0, cooldownMs * inARow), `${name} ${r.denied ? 'rifiuta altre letture' : 'chiede di rallentare'}`);
     }
 
     /** Legge un annuncio; false se va riletto dopo la pausa. */
     async function visit(l, t) {
-      const seen = incidents;
       let r;
       try {
         r = await request('checkListing', {
           platform: t.platform, externalId: t.externalId, url: t.url,
           ...(readIsbn ? {} : { readIsbn: false }),
           wantDescription: t.platform === 'ebay' && (sheet || (needsDescription(l) && cfg.fillMissing !== false)),
-        }, 90000);
+        }, 180000);
         extensionFailures = 0;
       } catch (error) {
         if (++extensionFailures >= 3) {
@@ -220,17 +221,19 @@ export function startStatusCheck({
         }
         r = { state: 'error', detail: error.message, checkedAt: new Date().toISOString() };
       }
-      if (stopped()) return true;
+      // «Ferma» mentre la pagina si apriva: se è stata letta si tiene, il resto no.
+      if (stopped() && (r.denied || r.account || r.state === 'blocked' || stateInfo(r.state).transient)) return true;
       if (r.state === 'ratelimited' || r.denied) {
-        await giveRoom({ ...r, id: l.id }, seen);
+        await giveRoom({ ...r, id: l.id });
         return false;
       }
+      if (r.account) { sum.stops[platform] = `${name}: ${ACCOUNT_STOP}`; return false; }
       if (r.state === 'blocked') {
         sum.stops[platform] = `${r.detail}. DuoFind non la aggira: apri ${name} nel browser, completa l'eventuale verifica e riavvia il controllo.`;
         await save(l, r);
         return true;
       }
-      if (seen === incidents) inARow = 0; // una pagina partita prima della pausa non vale come ripresa
+      inARow = 0;
       await save(l, r);
       sum.done++;
       emit();

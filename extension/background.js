@@ -8,7 +8,8 @@
 //  - nessuna scansione delle piattaforme: si leggono le pagine che l'utente ha
 //    aperto e, su sua richiesta, le pagine pubbliche dei SUOI annunci già in
 //    archivio (verifica dello stato) o l'elenco pubblico delle sue inserzioni
-//    eBay; le pagine possono sovrapporsi, con una pausa minima fra le richieste;
+//    eBay: una alla volta, con una pausa vera fra l'una e l'altra (reader/pace.js);
+//  - eBay si legge da fuori, mai con l'account dell'utente (reader/ebay.js);
 //  - davanti a una verifica anti-robot o a un "rallenta" (HTTP 429) ci si ferma
 //    e lo si dice all'utente, senza tentare di aggirarli;
 //  - le altre richieste di rete sono i download delle foto degli annunci che
@@ -41,6 +42,8 @@ import { inventoryUpdateDue } from '../app/js/services/auto-update.js';
 import { profileLabel, profileName, profilesOf } from '../app/js/services/profile-sync.js';
 import { syncIntervalHours } from '../app/js/engine/defaults.js';
 import { createReading, readingFacts } from './remote/reading.js';
+import { createPace } from './reader/pace.js';
+import { createEbayReader } from './reader/ebay.js';
 // CronoBridge (compilazione assistita degli annunci): ascolta i propri messaggi.
 import '../cronobridge/background.js';
 // DuoFind Remote (facoltativo): stato, code e comandi da un sito, tramite il tuo progetto Supabase.
@@ -365,13 +368,10 @@ async function fetchPage(url, host) {
 // ---------------------------------------------------------------- Pagine aperte in una finestra
 
 // eBay rifiuta (HTTP 403, verificato a dicembre 2026) le richieste che partono
-// dall'estensione, riconoscibili dall'intestazione Origin chrome-extension://…
-// Le pagine eBay vengono quindi aperte davvero, come farebbe l'utente, in una
-// finestra di DuoFind ridotta a icona; il content script restituisce la pagina
-// caricata. Nessuna intestazione viene modificata.
+// dall'estensione. Le sue pagine, e il profilo Vinted, vengono quindi aperte
+// davvero in una finestra di DuoFind ridotta a icona; il content script
+// restituisce la pagina caricata. Nessuna intestazione viene modificata.
 const TAB_LOAD_TIMEOUT_MS = 45000;
-const INTERSTITIAL = /\/splashui\/(challenge|captcha)/i;
-const INTERSTITIAL_WAIT_MS = 25000;
 const CHECKER_IDLE_MS = 120000;
 let checkerIdle = null;
 let checkerOpening = null;
@@ -399,13 +399,13 @@ async function closeChecker() {
   clearTimeout(checkerIdle);
   if (checkerActive) {
     checkerIdle = setTimeout(() => { closeChecker().catch(() => {}); }, CHECKER_IDLE_MS);
-    return { ok: true, closed: 0 };
+    return { ok: true, closed: await ebay.close() };
   }
   const { checker } = await chrome.storage.session.get('checker');
   await chrome.storage.session.remove('checker');
   const ids = new Set(checkerWindows);
   if (checker) ids.add(checker.windowId);
-  let closed = 0;
+  let closed = await ebay.close();
   for (const id of ids) {
     try { await chrome.windows.remove(id); closed++; } catch { /* già chiusa */ }
     checkerWindows.delete(id);
@@ -441,81 +441,49 @@ async function snapshot(tabId, readIsbn = false) {
   return null;
 }
 
-async function tabPage(url, host, delayMs, descriptionId, readIsbn = false) {
-  const paused = pausedPage(host, url);
-  if (paused) return paused;
-  await politeSlot(host, delayMs);
-  const deferred = pausedPage(host, url);
-  if (deferred) return deferred;
-  clearTimeout(checkerIdle);
-  checkerActive++;
-  let tab;
-  try {
-    const c = await getChecker();
-    tab = await chrome.tabs.create({ windowId: c.windowId, active: false, url: 'about:blank' });
-    const afterOpening = pausedPage(host, url);
-    if (afterOpening) return afterOpening;
-    await navigateAndWait(tab.id, url, TAB_LOAD_TIMEOUT_MS);
-    await new Promise((r) => setTimeout(r, 800)); // eventuale reindirizzamento della pagina
-    let s = await snapshot(tab.id, readIsbn);
-    // eBay a volte fa passare il browser da una pagina di controllo che si
-    // completa da sola e poi porta all'annuncio. DuoFind non interagisce con
-    // quella pagina: aspetta soltanto. Se resta lì (verifica da risolvere a
-    // mano) la pagina viene restituita così com'è e la verifica si ferma.
-    const waitUntil = Date.now() + INTERSTITIAL_WAIT_MS;
-    while (s && INTERSTITIAL.test(s.url) && Date.now() < waitUntil) {
-      await new Promise((r) => setTimeout(r, 1500));
-      s = (await snapshot(tab.id, readIsbn)) || s;
-    }
-    if (s && !INTERSTITIAL.test(s.url)) {
-      await new Promise((r) => setTimeout(r, 500));
-      s = (await snapshot(tab.id, readIsbn)) || s;
-    }
-    if (!s) return { status: 0, html: '', finalUrl: url, error: 'impossibile leggere la pagina aperta' };
-    const page = { status: s.status || 200, html: s.html || '', finalUrl: s.url || url, isbn: s.isbn || '', retryAfterMs: s.status === 429 ? COOLDOWN_MS : 0 };
-    rememberPageStop(host, page);
-    if (descriptionId && parseListingUrl(page.finalUrl)?.externalId === descriptionId) {
-      page.listing = classifyListingPage({ platform: 'ebay', externalId: descriptionId, ...page });
-      if (page.listing.data) {
-        // Il riquadro della descrizione può finire di caricarsi dopo la pagina.
-        const description = await ebayDescription(descriptionId);
-        if (description) page.listing.data.description = description;
-      }
-    }
-    return page;
-  } catch (e) {
-    return { status: 0, html: '', finalUrl: url, error: e.message };
-  } finally {
-    if (tab) await chrome.tabs.remove(tab.id).catch(() => {});
-    checkerActive--;
-    clearTimeout(checkerIdle);
-    checkerIdle = setTimeout(() => { closeChecker().catch(() => {}); }, CHECKER_IDLE_MS);
-  }
-}
+// eBay si apre in una finestra a parte, una pagina alla volta (reader/ebay.js).
+const pace = createPace({ store: chrome.storage.local });
+const ebay = createEbayReader({ chrome, pace, navigate: navigateAndWait, snapshot });
 
-// Vinted risponde normalmente alle richieste dell'estensione (verificato):
-// basta scaricare l'HTML. eBay va aperto in una scheda (vedi sopra).
-const pageMethod = (platform) => (platform === 'ebay' ? 'tab' : 'fetch');
-const loadPage = (url, host, method, delayMs) => (method === 'tab' ? tabPage(url, host, delayMs) : fetchPage(url, host));
+async function ebayItemPage(t, { description = false, readIsbn = true } = {}) {
+  let listing = null;
+  const page = await keepAlive(() => ebay.page(t.url, {
+    readIsbn,
+    async after(p) {
+      if (!description || parseListingUrl(p.finalUrl)?.externalId !== t.externalId) return;
+      listing = classifyListingPage({ platform: 'ebay', externalId: t.externalId, ...p });
+      // Il riquadro della descrizione può finire di caricarsi dopo la pagina.
+      const text = listing.data && await ebayDescription(t.externalId);
+      if (text) listing.data.description = text;
+    },
+  }));
+  return { ...page, listing };
+}
 
 /**
  * Stato online di un annuncio: legge la pagina pubblica dell'annuncio
  * (solo l'indirizzo canonico ricavato da piattaforma + ID) e la interpreta.
+ * Vinted risponde normalmente alle richieste dell'estensione (verificato):
+ * basta scaricare l'HTML. eBay va aperto in una finestra.
  */
 async function checkListing(msg) {
   const t = checkTarget({ platform: msg.platform, externalId: msg.externalId, url: msg.url });
   if (!t) throw new Error('Annuncio non verificabile: manca un ID eBay/Vinted valido');
-  const method = pageMethod(t.platform);
-  const page = method === 'tab'
-    ? await tabPage(t.url, t.host, undefined, msg.wantDescription ? t.externalId : null, msg.readIsbn !== false)
+  const onEbay = t.platform === 'ebay';
+  const page = onEbay
+    ? await ebayItemPage(t, { description: !!msg.wantDescription, readIsbn: msg.readIsbn !== false })
     : await fetchPage(t.url, t.host);
-  const r = page.listing || (page.error
-    ? { state: 'error', detail: `${t.platform === 'ebay' ? 'eBay' : 'Vinted'}: ${page.error}`, evidence: [], data: null }
-    : classifyListingPage({ platform: t.platform, externalId: t.externalId, status: page.status, html: page.html, finalUrl: page.finalUrl }));
-  if (t.platform === 'ebay' && r.state === 'active' && page.isbn && parseListingUrl(page.finalUrl)?.externalId === t.externalId) {
+  const r = page.listing || (page.account ? { state: 'blocked', detail: `eBay: ${page.error}`, evidence: [], data: null }
+    : page.error
+      ? { state: 'error', detail: `${onEbay ? 'eBay' : 'Vinted'}: ${page.error}`, evidence: [], data: null }
+      : classifyListingPage({ platform: t.platform, externalId: t.externalId, status: page.status, html: page.html, finalUrl: page.finalUrl }));
+  if (onEbay && r.state === 'active' && page.isbn && parseListingUrl(page.finalUrl)?.externalId === t.externalId) {
     r.data = { ...(r.data || {}), isbn: page.isbn };
   }
-  return { ...r, method, url: t.url, finalUrl: page.finalUrl, httpStatus: page.status, retryAfterMs: page.retryAfterMs || 0, checkedAt: new Date().toISOString() };
+  return {
+    ...r, method: onEbay ? 'tab' : 'fetch', url: t.url, finalUrl: page.finalUrl, httpStatus: page.status, retryAfterMs: page.retryAfterMs || 0, checkedAt: new Date().toISOString(),
+    ...(page.resting ? { resting: true } : {}), ...(page.own ? { own: true } : {}), ...(page.account ? { account: true } : {}),
+  };
 }
 
 /**
@@ -537,15 +505,18 @@ async function ebayDescription(itemId, tries = 8) {
 }
 
 // Elenco pubblico delle inserzioni di un venditore eBay (una pagina dei
-// risultati di ricerca "_ssn"). L'HTML viene interpretato dall'app.
+// risultati di ricerca "_ssn"): i dati delle schede, già interpretati.
 async function sellerPage(msg) {
   // Con `store`: la pagina del negozio, per leggerne il nome utente del venditore.
-  const url = msg.store ? storeUrl(msg.store, msg.domain) : sellerSearchUrl(msg.user, msg.domain, Number(msg.page) || 1, msg.categoryId, msg.storeCategory);
+  // Con `asHtml`: la pagina com'è, per trovarci il link al negozio.
+  const page = Math.max(1, Math.floor(Number(msg.page)) || 1);
+  const url = msg.store ? storeUrl(msg.store, msg.domain) : sellerSearchUrl(msg.user, msg.domain, page, msg.categoryId, msg.storeCategory);
   if (!url) throw new Error(msg.store ? 'Nome del negozio eBay non valido' : 'Nome utente eBay non valido');
-  const host = new URL(url).hostname;
-  const page = await loadPage(url, host, pageMethod('ebay'), msg.delayMs);
-  if (page.error) throw new Error(`eBay: ${page.error}`);
-  return { url, status: page.status, finalUrl: page.finalUrl, html: page.html, retryAfterMs: page.retryAfterMs || 0 };
+  const r = await keepAlive(() => (msg.store || msg.asHtml
+    ? ebay.page(url)
+    : ebay.listPage({ url, page, user: msg.user, domain: new URL(url).hostname.replace(/^www\./, ''), photos: msg.photos !== false })));
+  if (r.error && !r.account) throw new Error(`eBay: ${r.error}`);
+  return { url, retryAfterMs: 0, ...r };
 }
 
 // Elenco degli articoli del profilo Vinted indicato dall'utente: la pagina del

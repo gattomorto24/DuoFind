@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DuoFind – annunci doppi eBay e Vinted",
   "short_name": "DuoFind",
-  "version": "2.7.2",
+  "version": "2.7.3",
   "description": "Trova i tuoi annunci presenti sia su eBay sia su Vinted e prepara su Vinted quelli che mancano (con CronoBridge). I dati restano sul tuo computer, salvo DuoFind Remote (facoltativo).",
   "minimum_chrome_version": "116",
   "icons": {
@@ -35,6 +35,14 @@
     "https://github.com/*", "https://release-assets.githubusercontent.com/*", "https://objects.githubusercontent.com/*"
   ],
   "content_scripts": [
+    {
+      "matches": [
+        "https://*.ebay.it/*", "https://*.ebay.com/*", "https://*.ebay.de/*", "https://*.ebay.fr/*", "https://*.ebay.es/*",
+        "https://*.ebay.co.uk/*", "https://*.ebay.at/*", "https://*.ebay.be/*", "https://*.ebay.nl/*", "https://*.ebay.ie/*", "https://*.ebay.ch/*"
+      ],
+      "js": ["extension/content/ebay-list.js"],
+      "run_at": "document_idle"
+    },
     {
       "matches": [
         "https://*.ebay.it/*", "https://*.ebay.com/*", "https://*.ebay.de/*", "https://*.ebay.fr/*", "https://*.ebay.es/*",

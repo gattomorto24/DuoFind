@@ -40,8 +40,10 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /**
  * Inserisce o aggiorna annunci. I campi vuoti del nuovo record non
  * cancellano quelli esistenti. Restituisce i conteggi e gli ID toccati.
+ * extra: Map id -> { availability, patch }, lo stato online e i campi di
+ * servizio da scrivere insieme all'annuncio (o tutto o niente).
  */
-export async function upsertListings(records, { importId = null, source = null } = {}) {
+export async function upsertListings(records, { importId = null, source = null, extra = null } = {}) {
   const res = { added: 0, updated: 0, unchanged: 0, ids: [], addedIds: [], changedIds: [] };
   if (!records.length) return res;
   await tx(['listings'], 'readwrite', (t) => {
@@ -51,6 +53,8 @@ export async function upsertListings(records, { importId = null, source = null }
       r.onsuccess = () => {
         const old = r.result;
         const time = nowIso();
+        const more = extra?.get(rec.id);
+        const complete = (l) => (more ? Object.assign(l, more.patch, more.availability ? { availability: nextAvailability(old?.availability, more.availability) } : {}) : l);
         if (!old) {
           const photos = mergePhotos([], rec.photos || []);
           const item = {
@@ -59,7 +63,7 @@ export async function upsertListings(records, { importId = null, source = null }
             source: rec.source || source, importId: rec.importId ?? importId, incomplete: !!rec.incomplete,
             createdAt: time, updatedAt: time,
           };
-          s.put(item);
+          s.put(complete(item));
           res.added++; res.addedIds.push(rec.id); res.ids.push(rec.id);
           return;
         }
@@ -76,9 +80,9 @@ export async function upsertListings(records, { importId = null, source = null }
         if (changed) {
           next.updatedAt = time;
           if (importId !== null) next.importId = importId;
-          s.put(next);
+          s.put(complete(next));
           res.updated++; res.changedIds.push(rec.id);
-        } else res.unchanged++;
+        } else { if (more) s.put(complete(next)); res.unchanged++; }
       };
     }
   });

@@ -289,16 +289,16 @@ describe('eBay rifiuta altre letture (HTTP 403)', (it) => {
     assert.equal(sum.done, 8); assert.equal(sum.read.length, 8);
     assert.equal(peakAfter, 1, `dopo la pausa una pagina alla volta: ${peakAfter} ${waits}`);
     assert.ok(waits.filter((ms) => ms === 20000).length >= 9, 'almeno tre minuti');
-    assert.ok([...phases].some((p) => /riprendo più piano fra/.test(p)));
+    assert.ok([...phases].some((p) => /rifiuta altre letture: riprendo fra/.test(p)));
     assert.ok(Date.parse((await repo.getMeta(SLOW_READS)).ebay) > Date.now());
     waits.length = 0; await run();
-    assert.ok(waits.every((ms) => ms === 6000), String(waits));
+    assert.ok(waits.every((ms) => ms === 16000), String(waits));
   });
 
   it('se continua si ferma, senza insistere e senza perdere quello già letto', async () => {
     await fresh();
     const items = list(5); await repo.upsertListings(items); let calls = 0;
-    const one = mergeSettings({ statusCheck: { ebayTabs: 1 } });
+    const one = mergeSettings({});
     const sum = await startStatusCheck({
       listings: items, settings: one, sleep: noSleep,
       request: async (type) => { if (type !== 'checkListing') return {}; return ++calls <= 2 ? { state: 'active', evidence: [] } : denied(); },
@@ -306,6 +306,34 @@ describe('eBay rifiuta altre letture (HTTP 403)', (it) => {
     assert.equal(sum.done, 2); assert.equal(sum.read.length, 2);
     assert.equal(calls, 5, 'una lettura e due nuovi tentativi, poi basta');
     assert.ok(/HTTP 403/.test(sum.stops.ebay) && /non lo aggira/.test(sum.stops.ebay), sum.stops.ebay);
+  });
+
+  it('se l’estensione tiene ferma eBay: ci si ferma subito; la sincronizzazione completa aspetta e finisce', async () => {
+    await fresh();
+    const items = list(3); await repo.upsertListings(items);
+    const go = async (patient, answers) => {
+      const waits = []; let calls = 0;
+      const sum = await startStatusCheck({
+        listings: items, settings: settings(), patient, sleep: async (ms) => { waits.push(ms); },
+        request: async (type) => (type === 'checkListing' ? (calls++, answers.shift() || { state: 'active', evidence: [] }) : {}),
+      }).done;
+      return { sum, calls, waited: waits.reduce((x, y) => x + y, 0) / 60e3 };
+    };
+    const rest = () => ({ ...denied(), httpStatus: 403, resting: true, retryAfterMs: 30 * 60e3 });
+    const a = await go(false, [rest()]);
+    assert.equal(a.calls, 1); assert.equal(a.sum.done, 0); assert.ok(/HTTP 403.*riprova dopo le \d\d:\d\d/.test(a.sum.stops.ebay), a.sum.stops.ebay);
+    const b = await go(true, [rest()]);
+    assert.equal(b.sum.done, 3); assert.deepEqual(b.sum.stops, {}); assert.ok(b.waited >= 30, `${b.waited} minuti`);
+    // Il tetto di pagine all'ora non è un rifiuto: si aspetta e si va avanti.
+    const c = await go(false, [{ state: 'ratelimited', own: true, retryAfterMs: 5 * 60e3 }]);
+    assert.equal(c.sum.done, 3); assert.deepEqual(c.sum.stops, {});
+  });
+
+  it('eBay aperto con l’account: non si legge e si dice perché', async () => {
+    await fresh();
+    const items = list(2); await repo.upsertListings(items); let calls = 0;
+    const sum = await startStatusCheck({ listings: items, settings: settings(), sleep: noSleep, request: async (type) => (type === 'checkListing' ? (calls++, { state: 'blocked', account: true, evidence: [] }) : {}) }).done;
+    assert.equal(calls, 1); assert.ok(/incognito/.test(sum.stops.ebay)); assert.equal(sum.done, 0);
   });
 
   it('un captcha non si ritenta', () => {

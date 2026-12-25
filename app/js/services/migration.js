@@ -5,7 +5,8 @@ import { challengeOf } from './listing-status.js';
 import { profilesOf, readEbayProfile, syncProfiles } from './profile-sync.js';
 import { compareForBatch, importBatchPage } from './vinted-batch.js';
 import { isClosed, KEY_PREFIX } from './vinted-package.js';
-import { parallelPages } from '../engine/defaults.js';
+import { pageDelay } from '../engine/defaults.js';
+import { ACCOUNT_STOP, clearReading, savedReading, saveReading, SHORT_KEEP_MS } from './ebay-reading.js';
 import '../../../cronobridge/autopilot-core.js';
 
 export const SHOP_CATALOG = 'migrationEbayStore';
@@ -16,7 +17,8 @@ export async function discoverStore(settings, input, request = extensionRequest)
   const parsed = input ? parseSellerInput(input) : profilesOf(settings).ebay[0];
   if (!parsed || parsed.error) throw new Error(parsed?.error || 'Inserisci il link alla vetrina del tuo negozio eBay.');
   const read = async (target) => {
-    const r = await request('sellerPage', { ...target, domain: parsed.domain }, 120000);
+    const r = await request('sellerPage', { ...target, domain: parsed.domain, asHtml: true }, 180000);
+    if (r.account) throw new Error(`Lettura eBay interrotta: ${ACCOUNT_STOP}`);
     const problem = challengeOf(r.status, r.html || '', r.finalUrl || '');
     if (problem || r.status !== 200 || !r.html) throw new Error(`Lettura eBay interrotta. ${problem || 'Controlla il link del negozio e riprova.'}`);
     return r.html;
@@ -41,16 +43,24 @@ export async function discoverStore(settings, input, request = extensionRequest)
   return catalog;
 }
 
-/** Un errore a metà della lettura lascia in uso l'ultima categoria completa. */
+/**
+ * Un errore a metà della lettura lascia in uso l'ultima categoria completa; gli
+ * annunci delle pagine già lette restano in archivio e la volta dopo si riparte da lì.
+ */
 export async function refreshMigrationCategory(catalog, category, {
   settings, onProgress = () => {}, ctl = {}, request = extensionRequest, sleep, match
 } = {}) {
+  const key = `categoria:${catalog.domain}:${catalog.store}:${category.id}`;
+  const resume = await savedReading(key, { keepMs: SHORT_KEEP_MS });
+  const startedAt = resume?.startedAt || new Date().toISOString();
   const report = await readEbayProfile(catalog, {
-    request, sleep, ctl, onProgress,
-    delayMs: Math.max(2000, (Number(settings?.statusCheck?.delaySec?.ebay) || 3) * 1000),
-    parallel: parallelPages(settings, 'ebay'), storeCategory: { store: catalog.store, id: category.id }
+    request, sleep, ctl, onProgress, resume,
+    onSaved: (point) => saveReading(key, { ...point, startedAt, retryAt: null }),
+    onItems: (items) => importBatchPage(items, { label: category.label, id: '' }),
+    delayMs: pageDelay(settings, 'ebay'), storeCategory: { store: catalog.store, id: category.id }
   });
   if (ctl.stopped) return { compared: false };
+  if (report.complete) await clearReading(key);
   if (!report.complete || (report.total != null && report.items.length < report.total)) {
     throw new Error(report.error || 'eBay ha restituito un elenco incompleto. Mantengo l’ultima lettura completa della categoria.');
   }

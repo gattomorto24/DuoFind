@@ -2,6 +2,23 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.7.3
+
+**Un motore nuovo per leggere eBay: più calmo, più preciso e senza il tuo account.**
+
+- **Una pagina alla volta.** Prima DuoFind apriva fino a 30 schede di eBay insieme: è la causa più probabile dei blocchi. Adesso usa una scheda sola, in una finestra ridotta a icona, con una pausa di 8 secondi fra una pagina e l'altra. Un elenco di 8.000 annunci sono 34 pagine, meno di dieci minuti.
+- **Senza il tuo account.** DuoFind guarda i tuoi annunci da fuori, come un visitatore qualunque. Se in Chrome sei collegato a eBay non legge niente: apri le impostazioni dell'estensione e attiva «Consenti modalità in incognito», una volta sola. Il collegamento è in «Profili».
+- **Se eBay dice basta, si ferma davvero.** Al primo rifiuto non apre più nessuna pagina di eBay per mezz'ora, poi un'ora, due, quattro. Se lo ricorda anche se chiudi Chrome. Poi riprende da solo dal punto in cui era.
+- **Tutto si salva subito.** Ogni pagina dell'elenco, ogni annuncio aperto e ogni foto vanno in archivio appena letti, prima di passare al successivo. Vale per «Aggiorna», per la «Sincronizzazione completa» e per le categorie del negozio, su eBay e su Vinted. Se premi «Ferma», chiudi Chrome o si spegne il computer, quello già fatto resta.
+- **Riparte da dove era.** Dopo un'interruzione DuoFind riprende dalla pagina a cui era arrivato (entro 24 ore per eBay, 6 per Vinted). Se il giro si è interrotto di colpo, quello automatico riparte dopo circa mezz'ora, senza aspettare il giorno dopo.
+- **Un tetto di pagine all'ora,** che si abbassa per un giorno dopo un rifiuto. Le verifiche anti-robot fermano sempre la lettura: DuoFind non le aggira.
+- **Fino a quattro foto per annuncio direttamente dall'elenco.** Prima doveva aprire gli annunci uno per uno. Adesso li apre solo quando serve: annunci spariti, preparazione per Vinted, sincronizzazione completa.
+- **Annunci saltati.** Mentre si sfoglia, eBay a volte sposta un annuncio da una pagina all'altra e ne fa saltare uno. DuoFind se ne accorge e ricontrolla quelle pagine.
+- Se resta un dubbio, un annuncio che manca diventa «Forse venduto» solo se manca anche alla lettura dopo.
+- **«Aggiorna» è veloce.** Se l'elenco è stato letto tutto da meno di un'ora, guarda solo le novità: di solito basta una pagina.
+- La «Sincronizzazione completa» apre ogni annuncio, quindi con molti annunci eBay ora dura di più: circa 240 all'ora. Puoi fermarla e riprenderla quando vuoi.
+- Nelle Impostazioni non c'è più «Schede eBay in parallelo». Le pause più corte di 8 secondi vengono portate a 8; poi puoi cambiarle, con un minimo di 5.
+
 ## 2.7.2
 
 **La lettura di eBay riprende da dove si era fermata, e dal telefono vedi a che punto è.**

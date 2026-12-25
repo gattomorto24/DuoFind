@@ -6,52 +6,13 @@
 
     npm run e2e          (serve Chrome o Edge installato; CHROME=percorso per sceglierlo)
 */
-import { spawn } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { startServer } from './dev-server.js';
-
-const ROOT = fileURLToPath(new URL('../../', import.meta.url)).replace(/[\\/]$/, '');
-const CHROME = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find((p) => p && existsSync(p));
-const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
-const until = async (what, fn, ms = 12000) => { const end = Date.now() + ms; let last; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch (e) { last = e; } await sleep(250); } throw new Error(`${what}: non è successo in ${ms / 1000} s${last ? ` (${last.message})` : ''}`); };
-
-let copy = ''; // l'estensione gira da una copia: la prova dell'aggiornamento cambia i suoi file
-async function openChrome(profile) {
-  const child = spawn(CHROME, ['--headless=new', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
-  let n = 0; let buffer = ''; const wait = new Map(); const logs = [];
-  child.stdio[4].on('data', (d) => {
-    buffer += d; let i;
-    while ((i = buffer.indexOf('\0')) >= 0) { const m = JSON.parse(buffer.slice(0, i)); buffer = buffer.slice(i + 1); if (m.id) { const w = wait.get(m.id); wait.delete(m.id); if (m.error) w?.no(new Error(m.error.message)); else w?.ok(m.result); } else if (m.method === 'Runtime.exceptionThrown') logs.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); }
-  });
-  const send = (method, params = {}, sessionId) => new Promise((ok, no) => { const id = ++n; wait.set(id, { ok, no }); child.stdio[3].write(`${JSON.stringify({ id, method, params, sessionId })}\0`); });
-  // Come nel Chrome di chi installa DuoFind: senza Modalità sviluppatore, dopo un riavvio l'estensione resta spenta.
-  const { targetId } = await send('Target.createTarget', { url: 'chrome://extensions' }); const { sessionId: dev } = await send('Target.attachToTarget', { targetId, flatten: true });
-  await until('Modalità sviluppatore', async () => (await send('Runtime.evaluate', { expression: 'chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }).then(() => chrome.developerPrivate.getProfileConfiguration()).then((c) => c.inDeveloperMode)', awaitPromise: true, returnByValue: true }, dev)).result.value === true);
-  await send('Target.closeTarget', { targetId });
-  const { id } = await send('Extensions.loadUnpacked', { path: copy });
-  return {
-    id, logs, send,
-    async page(path) {
-      const { targetId } = await send('Target.createTarget', { url: `chrome-extension://${id}/${path}` });
-      const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
-      await send('Runtime.enable', {}, sessionId);
-      const page = {
-        async eval(expression) { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; },
-        async shot(file, width = 1100, height = 900) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId); await sleep(300); await writeFile(file, Buffer.from((await send('Page.captureScreenshot', { format: 'png' }, sessionId)).data, 'base64')); },
-        close: () => send('Target.closeTarget', { targetId }),
-      };
-      await until('pagina', () => page.eval('document.readyState === "complete"'));
-      return page;
-    },
-    async close() { const gone = new Promise((r) => { child.once('exit', r); }); send('Browser.close').catch(() => {}); if (await Promise.race([gone.then(() => 0), sleep(5000).then(() => 1)])) child.kill(); await sleep(500); },
-  };
-}
+import { CHROME, copyExtension, openChrome, sleep, until } from './chrome.js';
 
 const CLOSE_WELCOME = `new Promise((ok) => setTimeout(() => { [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Più tardi')?.click(); setTimeout(ok, 500); }, 900))`;
 let passed = 0;
@@ -60,8 +21,7 @@ const step = async (name, fn) => { const t = Date.now(); await fn(); passed++; c
 if (!CHROME) { console.log('Chrome non trovato: prova non eseguita.'); process.exit(2); }
 const s = await startServer({ port: Number(process.env.PORT) || 8791 });
 const profile = await mkdtemp(join(tmpdir(), 'duofind-e2e-'));
-copy = await mkdtemp(join(tmpdir(), 'duofind-e2e-copia-'));
-for (const f of ['app', 'extension', 'cronobridge', 'manifest.json', 'update.json']) await cp(join(ROOT, f), join(copy, f), { recursive: true });
+const copy = await copyExtension();
 const shots = process.env.SHOTS;
 let chrome;
 try {
@@ -69,7 +29,7 @@ try {
   const { code } = await s.d.rpc(owner, 'create_pairing_code');
   const text = `duofind-remote:${Buffer.from(JSON.stringify({ u: s.url, k: s.key, c: code, s: `${s.url}/` })).toString('base64')}`;
   const row = async (table, where = '', args = []) => (await s.d.select(owner, `select * from public.${table} ${where}`, args))[0];
-  chrome = await openChrome(profile);
+  chrome = await openChrome(profile, { copy });
   let app = await chrome.page('app/index.html#/impostazioni?tab=remote');
   const msg = (m) => app.eval(`chrome.runtime.sendMessage(${JSON.stringify(m)})`);
 
@@ -132,7 +92,7 @@ try {
   });
   await step('15-16 · Chrome chiuso e riaperto: stesso computer, coda ancora lì', async () => {
     await chrome.close(); const before = (await row('devices')).last_seen_at;
-    chrome = await openChrome(profile); app = await chrome.page('app/index.html');
+    chrome = await openChrome(profile, { copy }); app = await chrome.page('app/index.html');
     await until('torna online', async () => String((await row('devices')).last_seen_at) !== String(before), 30000);
     assert.equal((await s.d.select(owner, 'select id from public.devices')).length, 1);
     assert.ok(await app.eval('chrome.storage.local.get(null).then((r) => JSON.stringify(r).includes("Più tardi"))'));

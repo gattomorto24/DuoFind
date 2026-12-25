@@ -3,24 +3,15 @@
 // (https://www.ebay.it/sch/i.html?_ssn=<utente>). La pagina la scarica
 // l'estensione (una per volta, con pausa); qui la si interpreta.
 //
-// Struttura verificata su ebay.it (dicembre 2026): risultati in
-// ul.srp-results > li.s-card con link /itm/<ID>; titolo in .s-card__title
-// (più un testo nascosto «viene aperta una nuova finestra o scheda» in
-// .clipped); prezzo in .s-card__price; condizione in .s-card__subtitle;
-// foto i.ebayimg.com/images/g/<id>/s-l500.jpg; numero di risultati in
-// .srp-controls__count-heading; pagina successiva a.pagination__next.
-// La pagina contiene anche schede segnaposto (link ebay.com/itm/123456)
-// che vengono scartate.
+// Com'è fatta la pagina e come si legge: extension/content/ebay-list.js, lo
+// stesso codice che gira nella finestra di DuoFind.
 
 import { EBAY_DOMAINS } from '../services/listing-status.js';
-import { normalizeImageUrl } from './platforms.js';
+import '../../../extension/content/ebay-list.js';
 
 // Nomi utente eBay: lettere, cifre e . _ - * (niente spazi né @).
 const USER_RE = /^[A-Za-z0-9][A-Za-z0-9._*-]{1,63}$/;
 const STORE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
-// Riga del venditore: percentuale di feedback positivi ("100% positivi",
-// "99,5% positive", "100 % d'évaluations positives", "100% positiv").
-const FEEDBACK_RE = /\d{1,3}(?:[.,]\d+)?\s?%[^%]{0,40}?(positiv|feedback|valutazion|évaluation|bewertung)/i;
 export const SELLER_PAGE_SIZE = 240;
 export const SELLER_MAX_PAGES = 50;
 export const STORE_CATEGORY_MAX_PAGES = 250;
@@ -163,50 +154,13 @@ const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
 /**
  * Interpreta una pagina "Articoli in vendita da <utente>".
- * @returns {{items: object[], total: number|null, hasNext: boolean, otherSellers: number}}
+ * @returns {{items: object[], total: number|null, atLeast: boolean, hasNext: boolean, otherSellers: number}}
+ *   atLeast: eBay dice «Più di N risultati», il numero è arrotondato per difetto
  */
 export function parseSellerSearchHtml(html, { user = '', domain = 'ebay.it' } = {}) {
   const doc = new DOMParser().parseFromString(String(html || ''), 'text/html');
-  const countText = clean(doc.querySelector('.srp-controls__count-heading')?.textContent);
-  const totalNum = Number.parseInt(countText.replace(/[^\d]/g, ''), 10);
-  const root = doc.querySelector('ul.srp-results') || doc.body || doc;
-  const items = []; const seen = new Set();
-  let otherSellers = 0;
-  const me = String(user).toLowerCase();
-  for (const li of root.querySelectorAll('li.s-card, li.s-item')) {
-    const href = li.querySelector('a[href*="/itm/"]')?.getAttribute('href') || '';
-    const m = href.match(/\/itm\/(?:[^/?#]+\/)?(\d{9,15})(?:[/?#]|$)/);
-    if (!m || seen.has(m[1])) continue;
-    // Se la scheda indica il venditore, deve essere quello richiesto. La riga
-    // del venditore è "utente 100% positivi (1,7K)"; altre righe possono
-    // contenere un % (es. "Fino a -20% se ne acquisti di più") e vanno ignorate.
-    const sellerRow = [...li.querySelectorAll('.s-item__seller-info-text, .s-item__seller-info')].map((e) => clean(e.textContent)).find(Boolean)
-      || [...li.querySelectorAll('.s-card__attribute-row')].map((e) => clean(e.textContent)).find((t) => FEEDBACK_RE.test(t));
-    if (me && sellerRow && !sellerRow.toLowerCase().startsWith(me)) { otherSellers++; continue; }
-    seen.add(m[1]);
-    const titleEl = li.querySelector('.s-card__title, .s-item__title');
-    let title = '';
-    if (titleEl) {
-      const c = titleEl.cloneNode(true);
-      c.querySelectorAll('.clipped, [class*="clipped"], .LIGHT_HIGHLIGHT').forEach((x) => x.remove());
-      title = clean(c.textContent).replace(/^(Nuova inserzione|New listing|Neues Angebot|Nouvelle annonce)\s*/i, '');
-    }
-    const price = clean(li.querySelector('.s-card__price, .s-item__price')?.textContent);
-    const condition = clean((li.querySelector('.s-card__subtitle, .s-item__subtitle')?.textContent || '').split('|')[0]);
-    const img = li.querySelector('img');
-    const src = [img?.getAttribute('src'), img?.getAttribute('data-src'), img?.getAttribute('data-defer-load')]
-      .find((u) => /^https:\/\/i\.ebayimg\.com\/images\/g\//i.test(u || ''));
-    items.push({
-      externalId: m[1], title, price, condition,
-      image: src ? normalizeImageUrl(src) : null,
-      url: `https://www.${EBAY_DOMAINS.includes(domain) ? domain : 'ebay.it'}/itm/${m[1]}`,
-    });
-  }
-  const next = doc.querySelector('a.pagination__next[href]');
-  return {
-    items,
-    total: Number.isFinite(totalNum) ? totalNum : null,
-    hasNext: !!next && next.getAttribute('aria-disabled') !== 'true',
-    otherSellers,
-  };
+  return globalThis.DuoFindEbayList.read(doc, { user, domain: EBAY_DOMAINS.includes(domain) ? domain : 'ebay.it' });
 }
+
+/** L'elenco di una pagina: già letto dall'estensione, oppure da interpretare. */
+export const sellerList = (r, who) => r.list || parseSellerSearchHtml(r.html, who);

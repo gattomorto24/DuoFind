@@ -6,9 +6,10 @@ import { $, esc, ICONS, toast, guard, openModal, modalHead, closeModal, confirmD
 import { state } from '../services/state.js';
 import * as repo from '../db/repo.js';
 import { request, inExtension } from '../services/extension-client.js';
-import { parseSellerInput, parseSellerSearchHtml } from '../import/ebay-seller.js';
+import { parseSellerInput, sellerList } from '../import/ebay-seller.js';
 import { parseVintedProfileInput, parseWardrobePage } from '../import/vinted-profile.js';
 import { profilesOf, missingProfiles, closedToDelete, deleteClosedListings, resolveEbaySeller } from '../services/profile-sync.js';
+import { ACCOUNT_STOP, refusalText } from '../services/ebay-reading.js';
 import { archiveStats } from '../services/photo-archive.js';
 import { challengeOf, stateInfo } from '../services/listing-status.js';
 import { updateRunning } from '../services/auto-update.js';
@@ -32,11 +33,13 @@ async function testProfile(platform, line) {
     const res = await resolveEbaySeller(parsed, { request });
     if (res.error) return { ok: false, text: res.error };
     const who = res.who;
-    const r = await request('sellerPage', { user: who.user, domain: who.domain, page: 1 }, 120000);
+    const r = await request('sellerPage', { user: who.user, domain: who.domain, page: 1, photos: false }, 180000);
+    if (r.account) return { ok: false, text: `eBay: ${ACCOUNT_STOP}` };
+    if (r.status === 429) return { ok: false, text: refusalText(r) };
     const problem = challengeOf(r.status, r.html || '', r.finalUrl || '');
     if (problem) return { ok: false, text: `eBay: ${problem}. Apri eBay nel browser, completa la verifica e riprova.` };
     if (r.status >= 400 || !r.status) return { ok: false, text: `eBay ha risposto con un errore (HTTP ${r.status || '–'})` };
-    const p = parseSellerSearchHtml(r.html, who);
+    const p = sellerList(r, who);
     if (!p.items.length) return { ok: false, text: `Nessuna inserzione in vendita per «${who.user}» su ${who.domain}: controlla il nome utente` };
     return { ok: true, text: `${parsed.store ? `negozio ${parsed.store} (venditore ${who.user})` : who.user} su ${who.domain}: ${fmtNum(p.total ?? p.items.length)} inserzioni in vendita` };
   }
@@ -50,6 +53,23 @@ async function testProfile(platform, line) {
   }
   const p = parseWardrobePage(r.json, who);
   return { ok: true, text: `${who.login || `membro ${who.memberId}`} su ${who.domain}: ${fmtNum(p.total ?? p.items.length)} articoli nel profilo` };
+}
+
+// ---------------------------------------------------------------- eBay senza account
+
+/**
+ * DuoFind guarda eBay da fuori: con il permesso per l'incognito la sua finestra
+ * non ha nessun accesso; senza, legge solo se in Chrome non c'è un account eBay.
+ */
+async function drawOutside(root) {
+  const box = root?.querySelector('[data-outside]');
+  if (!box || !inExtension) return;
+  let ok = false;
+  try { ok = await chrome.extension.isAllowedIncognitoAccess(); } catch { return; }
+  box.innerHTML = ok
+    ? 'eBay si legge da fuori, in una finestra in incognito: il tuo account non c\'entra.'
+    : 'DuoFind legge eBay da fuori, mai con il tuo account. Se in questo Chrome sei collegato a eBay, attiva «Consenti modalità in incognito» nelle impostazioni dell\'estensione (basta una volta; Chrome riavvia DuoFind). <button class="btn sm" type="button" data-incognito>Apri le impostazioni dell\'estensione</button>';
+  box.querySelector('[data-incognito]')?.addEventListener('click', () => guard(() => chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` })));
 }
 
 // ---------------------------------------------------------------- Finestra
@@ -74,12 +94,14 @@ export async function openProfilesDialog({ required = false } = {}) {
     <div class="modal-body">
       <p class="small">Leggo l'elenco pubblico dei tuoi annunci: aggiungo i nuovi, segno i venduti e tolgo quelli che non esistono più. Nessuna password.</p>
       ${block('ebay', ebayVal, 'https://www.ebay.it/usr/tuonome   oppure   https://www.ebay.it/str/tuonegozio', 'Link del profilo (ebay.it/usr/…) o del negozio (ebay.it/str/…), oppure il nome utente. Più account: uno per riga.')}
+      ${inExtension ? '<p class="tiny muted" data-outside></p>' : ''}
       ${block('vinted', p.vinted || '', 'https://www.vinted.it/member/123456789-tuonome', 'Apri il tuo profilo Vinted e copia l\'indirizzo dalla barra del browser. Se cambi account, DuoFind mette da parte gli annunci di quello vecchio; per seguirli tutti e due scrivili uno per riga.')}
       ${ext ? '' : '<p class="note warn">Estensione DuoFind non attiva: puoi salvare, ma la lettura parte solo con l\'estensione.</p>'}
       <p class="note err" id="pf-err" hidden></p>
     </div>
     <div class="modal-foot"><span style="flex:1"></span><button class="btn" data-close>${required ? 'Più tardi' : 'Annulla'}</button><button class="btn primary" id="pf-save">${ICONS.check}Salva${ext ? ' e sincronizza' : ''}</button></div>`, { wide: true });
 
+  drawOutside(m);
   for (const k of ['ebay', 'vinted']) {
     const ta = $(`#pf-${k}`, m);
     $(`#pf-skip-${k}`, m).addEventListener('change', (e) => { ta.disabled = e.target.checked; });
@@ -140,7 +162,7 @@ function syncRow(k) {
   }
   const who = p.map((x) => esc(k === 'ebay' ? (x.user || `negozio ${x.store}`) : (x.login || x.memberId))).join(', ');
   const info = last
-    ? `${fmtNum(last.found)} nel profilo${last.total && last.total !== last.found ? ` (il sito ne indica ${fmtNum(last.total)})` : ''}${last.added ? ` · ${plural(last.added, 'nuovo', 'nuovi')}` : ''}${last.missing ? ` · ${plural(last.missing, 'sparito', 'spariti')}` : ''}${last.otherAccount ? ` · <a href="#/annunci?stato=other">${fmtNum(last.otherAccount)} di un altro account</a>, messi da parte` : ''}${last.complete ? '' : ' · <span style="color:var(--warning-text, var(--critical-text))">elenco letto solo in parte</span>'}`
+    ? `${fmtNum(last.found)} nel profilo${last.total > last.found ? ` (il sito ne indica ${fmtNum(last.total)})` : ''}${last.added ? ` · ${plural(last.added, 'nuovo', 'nuovi')}` : ''}${last.missing ? ` · ${plural(last.missing, 'sparito', 'spariti')}` : ''}${last.unsure ? ` · ${plural(last.unsure, 'assente', 'assenti')} da confermare alla prossima lettura` : ''}${last.otherAccount ? ` · <a href="#/annunci?stato=other">${fmtNum(last.otherAccount)} di un altro account</a>, messi da parte` : ''}${last.complete ? '' : ' · <span style="color:var(--warning-text, var(--critical-text))">elenco letto solo in parte</span>'}`
     : '<span class="muted">Non ancora letto</span>';
   return `<tr><td>${platformBadge(k)}</td><td class="small"><b>${who}</b><br><span class="muted">${info}</span>${stop ? `<br><span class="tiny" style="color:var(--critical-text)">${esc(stop)}</span>` : ''}</td></tr>`;
 }
@@ -157,14 +179,15 @@ export function profilesPanelHtml() {
   const last = state.lastProfileSync;
   const a = archiveStats(state.listings, s);
   // Stima: ogni pagina richiede la pausa più ~5 s di caricamento.
-  const hoursLeft = a.toVisit ? (a.toVisit * (Number(s.statusCheck.delaySec.ebay) + 5)) / 3600 : 0;
+  const hoursLeft = a.toVisit ? (a.toVisit * (Number(s.statusCheck.delaySec.ebay) + 4)) / 3600 : 0;
   const eta = hoursLeft < 1 ? 'meno di un\'ora' : `circa ${plural(Math.round(hoursLeft), 'ora', 'ore')}`;
   const deleted = state.deletedLog.length;
   return `<section class="panel" id="profiles-panel">
     <div class="panel-head"><div><h2>I tuoi profili e l'archivio</h2>
-      <p class="muted small">${last ? `Ultima lettura dei profili ${fmtDateTime(last.at)} · ${relTime(last.at)}` : 'Profili non ancora letti'} · ${s.sync.auto ? `ogni ${s.sync.everyHours} ore${inExtension ? ', anche a DuoFind chiuso' : ' mentre DuoFind è aperto'}` : 'lettura automatica disattivata'}</p></div>
+      <p class="muted small">${last?.at ? `Ultima lettura dei profili ${fmtDateTime(last.at)} · ${relTime(last.at)}` : 'Profili non ancora letti'} · ${s.sync.auto ? `ogni ${s.sync.everyHours} ore${inExtension ? ', anche a DuoFind chiuso' : ' mentre DuoFind è aperto'}` : 'lettura automatica disattivata'}</p></div>
       <div class="row-actions"><button class="btn" data-profiles>${ICONS.edit}Profili</button><button class="btn" data-sync ${busy() || !state.extension.available ? 'disabled' : ''}>${ICONS.play}Aggiorna ora</button></div></div>
     <table class="data"><tbody>${syncRow('ebay')}${syncRow('vinted')}</tbody></table>
+    ${inExtension && profilesOf(s).ebay.length ? '<p class="tiny muted" style="margin:6px 0 0" data-outside></p>' : ''}
     <h3 style="margin:14px 0 6px">Foto</h3>
     <p class="small" style="margin:0">${fmtNum(a.complete)} annunci su ${fmtNum(a.eligible)} hanno l'elenco completo delle foto${a.toVisit ? ` · <b>${fmtNum(a.toVisit)}</b> da leggere dalle pagine (${eta} di aggiornamenti automatici, a gruppi di ${fmtNum(s.photos.batch)})` : ''}.<br>
       ${fmtNum(a.saved)} foto salvate sul computer (${fmtMb(a.bytes)})${a.pending ? ` · ${fmtNum(a.pending)} da scaricare` : ''}${a.failed ? ` · <span style="color:var(--critical-text)">${fmtNum(a.failed)} non scaricabili</span>` : ''}.</p>
@@ -196,6 +219,7 @@ export function profilesBrief() {
 }
 
 export function wireProfilesPanel(root) {
+  drawOutside(root);
   root.querySelectorAll('[data-profiles]').forEach((b) => b.addEventListener('click', () => openProfilesDialog()));
   root.querySelector('[data-sync]')?.addEventListener('click', () => hooks.update());
   root.querySelector('[data-deleted-log]')?.addEventListener('click', (e) => { e.preventDefault(); deletedLogDialog(); });

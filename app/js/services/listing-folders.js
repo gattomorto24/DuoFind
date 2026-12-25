@@ -132,10 +132,15 @@ export async function openFolders({ root, fetchBlob, ctl = {} }) {
     return saving;
   }
 
-  async function record(id, entry) {
+  /** Annota la cartella a lavoro in corso: se tutto si ferma, si riparte dalla foto dopo. */
+  async function jot(id, entry) {
     index[id] = entry;
     journal[id] = entry;
     await repo.setMeta(JOURNAL, journal);
+  }
+
+  async function record(id, entry) {
+    await jot(id, entry);
     if (++unsaved >= FLUSH_EVERY) await flush();
   }
 
@@ -203,7 +208,12 @@ export async function openFolders({ root, fetchBlob, ctl = {} }) {
     return { hash, wrote: true };
   }
 
-  async function writePhotos(path, photos, entry, disk) {
+  async function sameFile(path, blob) {
+    const [a, b] = [await readBytes(dir, path), new Uint8Array(await blob.arrayBuffer())];
+    return a?.length === b.length && a.every((x, i) => x === b[i]);
+  }
+
+  async function writePhotos(path, photos, entry, disk, onPhoto = async () => {}) {
     const old = new Map((entry?.photos || []).map((p) => [p.k, p]));
     const number = (n) => parseInt(n, 10);
     const keep = new Map();
@@ -226,10 +236,16 @@ export async function openFolders({ root, fetchBlob, ctl = {} }) {
         if (number(o.n) === i + 1 && !kept.has(o.n) && disk.get(o.n) === o.s) { await removePath(dir, `${path}/${o.n}`); disk.delete(o.n); }
       }
       let name = `${base}.${file.ext}`;
-      for (let n = 2; disk.has(name); n++) name = `${base}-${n}.${file.ext}`;
-      await writeBytes(dir, `${path}/${name}`, file.blob);
+      // Scritta un attimo prima di un'interruzione, senza fare in tempo ad annotarla: è lei.
+      const mine = disk.has(name) && !kept.has(name) && await sameFile(`${path}/${name}`, file.blob);
+      if (!mine) {
+        for (let n = 2; disk.has(name); n++) name = `${base}-${n}.${file.ext}`;
+        await writeBytes(dir, `${path}/${name}`, file.blob);
+      }
       disk.set(name, file.blob.size);
       saved.push({ k: photoKey(p), n: name, s: file.blob.size });
+      const names = new Set(saved.map((x) => x.n));
+      await onPhoto([...saved, ...[...old.values()].filter((o) => !names.has(o.n) && disk.has(o.n))]);
       wrote++; stats.photos++; stats.bytes += file.blob.size;
     }
     // Foto tolte dall'annuncio (solo con l'elenco nuovo completo e solo se intatte).
@@ -255,7 +271,7 @@ export async function openFolders({ root, fetchBlob, ctl = {} }) {
     const disk = await filesIn(folder);
     const known = at.fresh ? null : entry;
     const text = await writeText(at.path, description, known, disk);
-    const pics = await writePhotos(at.path, photos, known, disk);
+    const pics = await writePhotos(at.path, photos, known, disk, (done) => jot(l.id, { ...base, text: text.hash, photos: done }));
     if (at.fresh) stats.created++; else if (text.wrote || pics.wrote) stats.updated++; else if (!at.moved) stats.same++;
     const next = { ...base, text: text.hash, photos: pics.saved, at: new Date().toISOString() };
     if (at.fresh || at.moved || text.wrote || pics.wrote || entry?.title !== next.title || entry?.price !== next.price || entry?.text !== next.text || entry?.gone) await record(l.id, next);

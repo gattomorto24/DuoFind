@@ -172,7 +172,7 @@ describe('Stato online: verifica di tutti gli annunci', async (it) => {
     assert.ok(!fx.calls.includes('ebay:100000000003'), 'dopo il blocco eBay si ferma');
     assert.equal(fx.calls.filter((c) => c === 'vinted:202').length, 2, 'dopo il 429 riprova lo stesso annuncio');
     assert.ok(sleeps.includes(60000), 'pausa di 60 s dopo il 429');
-    assert.ok(sleeps.includes(4000) && sleeps.includes(3000), 'pause impostate per Vinted e eBay');
+    assert.ok(sleeps.includes(4000) && sleeps.includes(8000), 'pause impostate per Vinted e eBay');
     assert.ok(/anti-robot/.test(sum.stops.ebay) && /non la aggira/.test(sum.stops.ebay), sum.stops.ebay);
     assert.ok(sum.interrupted);
     assert.equal(sum.counts.sold, 1);
@@ -188,37 +188,21 @@ describe('Stato online: verifica di tutti gli annunci', async (it) => {
     assert.deepEqual(fx.other, ['closeChecker'], 'a fine verifica chiude la finestra usata per eBay');
   });
 
-  it('eBay sovrappone le verifiche con un massimo di 30 pagine attive', async () => {
-    const list = Array.from({ length: 31 }, (_, i) => L('ebay', String(300000090001 + i)));
+  it('eBay apre una pagina alla volta, anche se le impostazioni vecchie ne chiedevano trenta', async () => {
+    const list = Array.from({ length: 6 }, (_, i) => L('ebay', String(300000090001 + i)));
     await repo.upsertListings(list);
-    let release, allStarted, timer;
-    const pending = new Promise((resolve) => { release = resolve; });
-    const full = new Promise((resolve) => { allStarted = resolve; });
-    let started = 0;
-    let active = 0;
-    let peak = 0;
-    const job = startStatusCheck({
-      listings: list, settings: SETTINGS, sleep: async () => {},
+    let active = 0; let peak = 0;
+    const sum = await startStatusCheck({
+      listings: list, settings: { ...SETTINGS, statusCheck: { ...SETTINGS.statusCheck, ebayTabs: 30 } }, sleep: async () => {},
       request: async (type) => {
         if (type !== 'checkListing') return { ok: true };
-        started++;
         peak = Math.max(peak, ++active);
-        if (active === 30) allStarted();
-        await pending;
+        await new Promise((resolve) => { setTimeout(resolve); });
         active--;
         return { state: 'active', checkedAt: new Date().toISOString(), evidence: [] };
       },
-    });
-    try {
-      await Promise.race([full, new Promise((resolve) => { timer = setTimeout(resolve, 1000); })]);
-      assert.equal(started, 30);
-    } finally {
-      clearTimeout(timer);
-      release();
-      await job.done;
-    }
-    assert.equal((await job.done).done, 31);
-    assert.equal(peak, 30);
+    }).done;
+    assert.equal(sum.done, 6); assert.equal(peak, 1);
   });
 
   it('la reimportazione non cancella lo stato verificato', async () => {
@@ -337,16 +321,14 @@ describe('Importazione dal profilo eBay', async (it) => {
       2: ebaySellerPage([{ id: '300000000003', title: 'Tazza finta', price: 'EUR 3,00' }], { total: 3, next: false }),
     };
     const calls = [];
-    let first429 = true;
     const request = async (type, p) => {
       calls.push(`${type}:${p.user}:${p.page}`);
-      if (p.page === 2 && first429) { first429 = false; return { status: 429, html: '', finalUrl: '', retryAfterMs: 0 }; }
       return { status: 200, html: pages[p.page], finalUrl: sellerSearchUrl(p.user, p.domain, p.page) };
     };
     const sleeps = [];
     const r = await importFromEbaySeller('https://www.ebay.it/usr/venditore_finto', { settings: SETTINGS, request, sleep: async (ms) => { sleeps.push(ms); } });
-    assert.deepEqual(calls, ['sellerPage:venditore_finto:1', 'sellerPage:venditore_finto:2', 'sellerPage:venditore_finto:2', 'closeChecker:undefined:undefined']);
-    assert.ok(sleeps.includes(3000) && sleeps.includes(60000), sleeps.join(','));
+    assert.deepEqual(calls, ['sellerPage:venditore_finto:1', 'sellerPage:venditore_finto:2', 'closeChecker:undefined:undefined']);
+    assert.deepEqual(sleeps, [8000]);
     assert.equal(r.counts.rows, 3);
     assert.equal(r.counts.added, 2);
     assert.deepEqual(r.notInList, ['ebay:300000000099']);

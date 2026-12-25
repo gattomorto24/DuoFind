@@ -107,9 +107,11 @@ export function packageCandidates(listings, view, inQueue = new Set()) {
 // Prima della 2.6.1 dalla pagina si leggevano solo le foto dei dati
 // strutturati di eBay (al massimo cinque) o le prime dodici della galleria:
 // chi ne ha proprio cinque o dodici può averne altre, e si riguarda una volta.
+// Dalla 2.7.3 l'elenco del profilo ne dà fino a quattro: chi ne ha quattro può
+// averne altre, che si leggono prima di preparare l'annuncio per Vinted.
 export function maybeCutPhotos(l) {
   const photos = (l.photos || []).filter((p) => p.url).length;
-  return l.platform === 'ebay' && (photos === 5 || photos === 12) && !l.galleryReadAt && !l.photos.some((p) => p.name);
+  return l.platform === 'ebay' && (photos === 5 || photos === 12 || (photos === 4 && Boolean(l.photosFromList))) && !l.galleryReadAt && !l.photos.some((p) => p.name);
 }
 
 /** Mancano descrizione o foto: prima di prepararlo conviene aprire la pagina eBay. */

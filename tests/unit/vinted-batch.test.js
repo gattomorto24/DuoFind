@@ -238,7 +238,7 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
       return good.includes(p.externalId) ? { state: 'active', evidence: [], data: { description: 'Testo', images: [] } }
         : { state: 'blocked', denied: true, detail: 'eBay: accesso negato dal sito (HTTP 403)', evidence: [] };
     };
-    const opts = { settings: mergeSettings({ ...settings(), statusCheck: { ebayTabs: 1 } }), sleep: noSleep, match: noMatch, ids: list.map((l) => l.id), limit: 50 };
+    const opts = { settings: mergeSettings(settings()), sleep: noSleep, match: noMatch, ids: list.map((l) => l.id), limit: 50 };
     await assert.rejects(prepareVintedBatch({ ...opts, request: make([]) }), /HTTP 403/);
     assert.equal(queued.length, 0);
     const r = await prepareVintedBatch({ ...opts, request: make([eId(61), eId(62)]) });

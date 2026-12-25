@@ -199,15 +199,20 @@ DuoFind ricorda l'ultimo giro anche dopo il riavvio del browser:
   CSV di eBay), un gruppo alla volta;
 - quando arrivano annunci o foto nuove rifà da solo il confronto dei doppi.
 Il pulsante "Aggiorna" in alto fa partire subito un giro.
-La lettura di tutta una categoria eBay e le verifiche degli annunci eBay
-possono usare fino a 30 schede, con aperture distanziate. Puoi ridurre il
-numero di schede da Impostazioni.
+Ogni annuncio si salva appena letto: se premi "Ferma", chiudi Chrome o si
+spegne il computer, quello già fatto resta e la volta dopo si riparte da lì.
+Le pagine di eBay si aprono una alla volta, con una pausa di 8 secondi. Se
+eBay rifiuta altre pagine, DuoFind non ne apre più per almeno mezz'ora e poi
+riprende da solo da dove era arrivato.
 Gli annunci chiusi restano nell'archivio per il controllo delle vendite.
 
 - Vinted: DuoFind chiede gli articoli del profilo 20 alla volta, come fa la
   pagina stessa quando scorri.
 - eBay: le pagine si aprono in una finestra ridotta a icona, che si chiude
   da sola. Puoi ignorarla.
+  DuoFind legge eBay da fuori, mai con il tuo account. Se in Chrome sei
+  collegato a eBay apri chrome://extensions, premi "Dettagli" su DuoFind e
+  attiva "Consenti modalità in incognito": basta una volta.
 Se eBay o Vinted chiedono una verifica anti-robot o rispondono "troppe
 richieste", DuoFind si ferma e te lo dice: non aggira mai questi controlli.
 
