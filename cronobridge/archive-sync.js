@@ -1,5 +1,5 @@
 // Archivio locale degli annunci pubblicati con CronoBridge.
-// In DuoFind tutto resta sul computer: la sincronizzazione con Supabase
+// In DuoFind questo archivio resta sul computer (DuoFind Remote non lo usa): la sincronizzazione con Supabase
 // (database online) presente in CronoBridge 4.2 e stata rimossa, insieme al
 // collegamento predefinito che inviava dati e foto a un server esterno.
 (function () {

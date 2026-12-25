@@ -14,6 +14,7 @@ import { renderReleaseNotes } from './ui/views/release-notes.js';
 import { renderVinted } from './ui/views/vinted.js';
 import { renderMigration } from './ui/views/migration.js';
 import { renderSales } from './ui/views/sales.js';
+import { renderChecks } from './ui/views/checks.js';
 import { checkStatusUI, scheduleAutoStatusCheck, setStatusHooks, backgroundRunning } from './ui/status-runner.js';
 import { statusCheckRunning } from './services/status-check.js';
 import { updateRunning } from './services/auto-update.js';
@@ -30,6 +31,7 @@ import { renderHome } from './ui/views/home.js';
 const ROUTES = {
   dashboard: { title: 'Home', icon: 'home', render: renderHome },
   migrazione: { title: 'Migrazione eBay → Vinted', icon: 'folder', render: renderMigration },
+  verifiche: { title: 'Verifiche', icon: 'inbox', render: (m, c, p) => renderChecks(m, c, p), count: () => state.view.gone?.todo || 0, alert: true },
   venduti: { title: 'Venduti', icon: 'review', render: renderSales },
   duplicati: { title: 'Doppi', icon: 'copy', render: (m, c) => renderMatches(m, c, { mode: 'dup' }), count: () => state.view.accepted.length },
   verificare: { title: 'Da controllare', icon: 'review', render: (m, c) => renderMatches(m, c, { mode: 'review' }), count: () => state.view.review.length },
@@ -41,7 +43,7 @@ const ROUTES = {
   impostazioni: { title: 'Impostazioni', icon: 'settings', render: (m, c, p) => renderSettings(m, c, p) },
   novita: { title: 'Note di rilascio', icon: 'sparkle', render: (m) => renderReleaseNotes(m) },
 };
-const NAV = [['', ['dashboard', 'migrazione', 'venduti']], ['Strumenti', ['vinted', 'importa', 'impostazioni', 'novita']]];
+const NAV = [['', ['dashboard', 'migrazione', 'verifiche', 'venduti']], ['Strumenti', ['vinted', 'importa', 'impostazioni', 'novita']]];
 
 let current = { name: 'dashboard', params: {} };
 

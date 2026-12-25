@@ -311,7 +311,8 @@ export async function storageSnapshot(storage) {
   const all = (await storage.get(null)) || {};
   const out = {};
   for (const [k, v] of Object.entries(all)) {
-    if (STORAGE_SKIP.has(k)) continue;
+    // Il segreto di DuoFind Remote non si copia: due cartelle non devono avere la stessa identità.
+    if (STORAGE_SKIP.has(k) || k.startsWith('duofindRemote')) continue;
     // Degli aggiornamenti si porta solo il repository scelto (lo stato lo rifà la copia nuova).
     if (k === 'duofindUpdate') { if (v?.repo) out[k] = { repo: v.repo }; continue; }
     out[k] = v;

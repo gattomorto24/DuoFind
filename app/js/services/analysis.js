@@ -3,6 +3,7 @@
 
 import * as repo from '../db/repo.js';
 import { hashListings } from './hashing.js';
+import { goneInfo, isGone, saveRenewals } from './disappeared.js';
 
 let matchWorker = null;
 let seq = 0;
@@ -40,6 +41,19 @@ export const slim = (l) => ({
   brand: l.brand, size: l.size, color: l.color, photos: (l.photos || []).map((p) => ({ h: p.h || null })),
 });
 
+/** Annunci pronti per il motore, con ciò che serve a riconoscere quelli rinnovati. */
+export async function matchInput(listings, settings) {
+  const extra = goneInfo(listings, await repo.getAllMatches(), settings.thresholds);
+  return listings.map((l) => ({ ...slim(l), ...extra(l) }));
+}
+
+/** Salva doppi, articoli e annunci rinnovati trovati dal motore. */
+export async function saveMatchResult(listings, result, settings) {
+  await repo.replaceMatches(result.matches);
+  await repo.replaceItems(repo.buildItems(listings, result.matches, settings.thresholds));
+  if (result.renewals) await saveRenewals(listings, result);
+}
+
 // ---------------------------------------------------------------- Confronto automatico
 
 /**
@@ -59,6 +73,8 @@ export function analysisSignature(listings) {
     const d = l.description || '';
     mix(d.length); mix(d.slice(0, 300));
     mix((l.photos || []).map((p) => (p.h ? 'h' : p.err ? 'e' : p.url || p.name ? 'u' : '-')).join(''));
+    // Sparito: va cercato fra quelli ancora in vendita (rinnovato con un altro link?).
+    if (isGone(l)) mix(`-${l.renewal?.by === 'user' ? l.renewal.id : ''}${(l.notRenewal || []).join()}`);
   }
   return `${listings.length}:${(h >>> 0).toString(36)}`;
 }
@@ -67,7 +83,7 @@ export const AUTO_ANALYSIS_GAP_MS = 30 * 60 * 1000;
 
 /**
  * Il confronto va rifatto? Sì se i dati sono cambiati dall'ultimo; nei giri
- * automatici al massimo ogni 30 minuti, salvo annunci aggiunti o tolti.
+ * automatici al massimo ogni 30 minuti, salvo annunci aggiunti, tolti o spariti.
  * @param {object[]} listings
  * @param {object|null} last riepilogo dell'ultima analisi (meta lastAnalysis)
  */
@@ -75,7 +91,7 @@ export function analysisDue(listings, last, { now = Date.now(), auto = true } = 
   if (!listings.length) return false;
   if (!last) return true;
   if (last.sig === analysisSignature(listings) && !listings.some((l) => l.hashStatus === 'pending')) return false;
-  if (!auto || last.listingCount !== listings.length) return true;
+  if (!auto || last.listingCount !== listings.length || listings.some((l) => isGone(l) && !l.renewalAt)) return true;
   return now - Date.parse(last.at || 0) >= AUTO_ANALYSIS_GAP_MS;
 }
 
@@ -107,13 +123,12 @@ export function runAnalysis(opts = {}) {
 
     onProgress({ phase: 'confronto', label: 'Confronto degli annunci…', done: 0, total: 1 });
     const decisions = await repo.getAllDecisions();
-    const result = await matchInWorker(listings.map(slim), settings, decisions, (p) => {
+    const result = await matchInWorker(await matchInput(listings, settings), settings, decisions, (p) => {
       if (p.phase === 'scoring') onProgress({ phase: 'confronto', label: `Valutazione coppie ${p.done}/${p.total}`, done: p.done, total: p.total });
     });
 
     onProgress({ phase: 'salvataggio', label: 'Salvataggio risultati…', done: 0, total: 1 });
-    await repo.replaceMatches(result.matches);
-    await repo.replaceItems(repo.buildItems(listings, result.matches, settings.thresholds));
+    await saveMatchResult(listings, result, settings);
     const summary = {
       at: new Date().toISOString(),
       durationMs: Math.round(performance.now() - t0),

@@ -20,6 +20,7 @@ import { setUiLegacy } from './ui-mode.js';
 export const SECTIONS = [
   { key: 'home', title: 'Home', icon: 'home', routes: ['dashboard'] },
   { key: 'migration', title: 'Migrazione', icon: 'folder', routes: ['migrazione'] },
+  { key: 'checks', title: 'Verifiche', icon: 'inbox', routes: ['verifiche'] },
   { key: 'sales', title: 'Venduti', icon: 'review', routes: ['venduti'] },
   { key: 'vinted', title: 'Vinted', icon: 'send', routes: ['vinted'] },
   { key: 'import', title: 'Importa', icon: 'upload', routes: ['importa'], bottom: true },
@@ -30,6 +31,7 @@ export const SECTIONS = [
 export const PAGES = {
   dashboard: { tab: 'Home', sub: 'Cosa fare adesso e come stanno i tuoi annunci' },
   migrazione: { tab: 'Migrazione eBay → Vinted', sub: 'Categorie del negozio e annunci ancora da pubblicare' },
+  verifiche: { tab: 'Verifiche', sub: 'Annunci spariti da eBay o da Vinted: controlla se toglierli anche dall\'altra parte' },
   venduti: { tab: 'Venduti', sub: 'Disponibilità degli articoli collegati fra eBay e Vinted' },
   verificare: { tab: 'Da controllare', sub: 'Potrebbero essere lo stesso oggetto: guarda le foto e decidi tu' },
   annunci: { tab: 'Tutti', sub: 'Tutti i tuoi annunci eBay e Vinted, con filtri e ricerca' },
@@ -146,7 +148,7 @@ export function updateModernChrome(current) {
     a.classList.toggle('active', s === sec);
     a.setAttribute('aria-current', s === sec ? 'page' : 'false');
     const badge = $('[data-badge]', a);
-    const n = s.key === 'vinted' ? Number(countOf('vinted')) || 0 : 0;
+    const n = ['vinted', 'checks'].includes(s.key) ? Number(countOf(s.routes[0])) || 0 : 0;
     badge.hidden = !n;
     badge.textContent = n > 999 ? '999+' : fmtNum(n);
   });
@@ -191,6 +193,7 @@ export async function maybeShowIntro() {
       <p style="margin-top:0">Stessi dati e stesse funzioni, organizzati meglio:</p>
       <ul class="intro-list">
         ${point('folder', 'Migrazione', 'Scegli una categoria del negozio eBay e prepara gli annunci che mancano su Vinted.')}
+        ${point('inbox', 'Verifiche', 'Gli annunci spariti da una parte e ancora in vendita dall\'altra: decidi se toglierli.')}
         ${point('review', 'Venduti', 'Controlla gli articoli collegati che risultano ancora online su un altro portale.')}
         ${point('tool', 'Strumenti', 'In alto a destra: tutti i comandi (Vinted, backup, esportazioni, versione) raggruppati.')}
         ${point('search', 'Ctrl + K', 'Cerca un annuncio, una pagina o un comando e premi Invio.')}

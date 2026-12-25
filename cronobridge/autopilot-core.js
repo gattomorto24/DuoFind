@@ -6,6 +6,8 @@
   const STATE_KEY = "cronoBridgeAutopilot";
   const PAUSE_KEY = "cronoBridgeAutopilotPause";
   const ADVANCE_KEY = "cronoBridgeAutopilotAdvance";
+  // A che punto è l'annuncio in corso: solo da mostrare, il pilota non lo rilegge mai.
+  const STAGE_KEY = "cronoBridgeAutopilotStage";
   const UNCERTAIN = "Esito incerto: controlla sul tuo profilo Vinted se è stato pubblicato";
   const PRICE_RULES = ["queue", "original", "percent"];
   const PRICE_ROUNDS = ["0", "0.5", "1", "5"];
@@ -219,6 +221,9 @@
    * arrotondato (mai sotto 1 €).
    */
   function priceFor(item = {}, options = {}) {
+    // Prezzo corretto a mano per questo annuncio: vale più della regola del lotto.
+    const fixed = parsePrice(item.parametri?.priceFixed);
+    if (fixed > 0) return formatPrice(fixed);
     const queuePrice = parsePrice(item.parametri?.price || item.price || item.originalPrice);
     const original = parsePrice(item.originalPrice || item.price || item.parametri?.price);
     const rule = options.priceRule || "queue";
@@ -586,7 +591,7 @@
   const isSessionPath = path => /^\/session/i.test(path);
 
   globalThis.CronoBridgeAutopilotCore = {
-    STATE_KEY, PAUSE_KEY, ADVANCE_KEY, UNCERTAIN, OPTIONS_KEY, MODES, PARCELS, CONDITIONS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
+    STATE_KEY, PAUSE_KEY, ADVANCE_KEY, STAGE_KEY, UNCERTAIN, OPTIONS_KEY, MODES, PARCELS, CONDITIONS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
     upgradeOptions, PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
     vintedTitle, smartTitleCase, isShouty, listingTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, isNoIsbn, vintedIsbn, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,

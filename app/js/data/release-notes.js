@@ -2,8 +2,13 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
-        "version":  "2.6.1",
+        "version":  "2.7.0",
         "publishedAt":  null,
+        "notes":  "**DuoFind Remote: segui e comandi DuoFind dal telefono. E la sezione «Verifiche» per gli annunci scomparsi.**\n\n- **DuoFind Remote** è facoltativo e spento finché non lo attivi. Dal telefono vedi se il computer di casa è online, che cosa sta facendo, a che punto è e che cosa non è riuscito.\n- Puoi mettere in pausa, riprendere, saltare o riprovare un annuncio, e creare nuove code: partono da sole dopo quella in corso, oppure all'ora che scegli.\n- I dati passano da un progetto Supabase tuo, che crei una volta sola: la guida è in `docs/REMOTE_SETUP.md`. Password, cookie e sessioni di eBay e Vinted restano sul computer.\n- Se manca la connessione il lavoro continua e il telefono si aggiorna quando torna. Se l'esito di una pubblicazione è incerto, DuoFind cerca l'annuncio su Vinted prima di riprovare.\n- Il computer deve restare acceso, con Chrome aperto e senza sospensione. Si collega da «Impostazioni», «DuoFind Remote».\n- **Verifiche** elenca, in due schede, gli annunci spariti da eBay e da Vinted. Se un oggetto è stato venduto o tolto da una parte ed è ancora in vendita dall'altra, DuoFind chiede se toglierlo.\n- Un annuncio rinnovato con un altro link non viene scambiato per venduto: DuoFind confronta foto e titolo, non l'indirizzo."
+    },
+    {
+        "version":  "2.6.1",
+        "publishedAt":  "2026-12-25T00:34:03Z",
         "notes":  "**Descrizione, foto e titolo degli annunci eBay letti nel modo giusto.**\n\n- La descrizione è solo quella scritta dal venditore, con i suoi a capo. DuoFind non prende più «eBay», la pubblicità o altri testi della pagina, e se il venditore non ha scritto niente il campo resta vuoto.\n- Legge tutte le foto dell'annuncio, fino alle 24 di eBay. Prima ne trovava spesso solo 5. Su Vinted carica le prime 20, il massimo consentito, e lascia fuori le foto degli altri oggetti mostrati nella pagina.\n- Il titolo viene sistemato per Vinted: «IL FUGGIASCO - DVD» diventa «Il Fuggiasco - DVD». Sigle, taglie e modelli restano come sono. Spariscono simboli e richiami come «vedi foto» o «spedizione gratis».\n- Gli annunci già salvati con una descrizione sbagliata o con foto forse incomplete vengono riletti quando li prepari per Vinted.\n- In Duo AI i valori di partenza diventano «fino a 20 foto» e maiuscole «Automatiche per Vinted». Se avevi quelli vecchi (10 foto, tutto minuscolo) l'aggiornamento li cambia una volta sola: puoi rimetterli dalle opzioni di Duo AI."
     },
     {

@@ -61,6 +61,11 @@
   const pauseRun = () => stop("Lotto in pausa.", { paused: true, key: "", trusted: false });
   const endMessage = mode => mode === "check" ? "Prova finita: non ho pubblicato niente. Per pubblicare davvero scegli «Pubblica» nelle impostazioni di Duo AI." : "";
 
+  // Il passaggio in corso, in una chiave sua: non tocca lo stato del lotto.
+  const stage = (state, name, extra = {}) => {
+    chrome.storage.local.set({ [core.STAGE_KEY]: { runId: state.runId, key: state.key, stage: name, at: Date.now(), ...extra } })?.catch?.(() => {});
+  };
+
   // ------------------------------------------------------------ La pagina
 
   /** Verifica anti-robot o blocco per troppe richieste: ci si ferma. */
@@ -154,6 +159,7 @@
     queue[index] = { ...queue[index], lastPrepareSignature: "" };
     await chrome.storage.local.set({ queue, cursor: index });
 
+    stage(state, "form");
     // Senza una categoria sicura si tiene quella che Vinted propone da sé.
     const report = await form.prepare(prepared, {
       keepCategory: !category,
@@ -170,7 +176,11 @@
     // Foto: si ricontrolla finché il numero non smette di cambiare.
     const hasPhotos = Boolean(item.imageUrls?.length || item.archiveImageKeys?.length);
     const sent = report.imagesAttached || report.imagesUploaded || 0;
-    if (hasPhotos && form.photoCount() < sent) await form.waitPhotos(sent);
+    if (hasPhotos && form.photoCount() < sent) {
+      stage(state, "photos", { photos: form.photoCount() });
+      await form.waitPhotos(sent);
+    }
+    stage(state, "category", { photos: form.photoCount() });
 
     // La categoria indovinata non è entrata (nome un po' diverso su Vinted,
     // modulo lento): si provano le altre, poi la scelta col catalogo di
@@ -217,6 +227,7 @@
     // I dettagli, compresa la lingua del libro, possono comparire dopo la categoria:
     // si compilano, si controlla il modulo e, se manca qualcosa, si ripassa.
     let missing = [];
+    stage(state, "details", { photos: form.photoCount() });
     for (let pass = 0; pass < 3; pass++) {
       let detailMissing = [];
       await wait(timing.settle);
@@ -368,6 +379,7 @@
   }
 
   async function submit(state, item) {
+    stage(state, "check");
     // «Ferma» può essere stato premuto nel frattempo.
     const current = await readState();
     if (!current?.running || current.runId !== state.runId) return null;

@@ -317,6 +317,7 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
       records.push(b.record);
     }
     res.found = records.length;
+    res.live = records.filter((r) => found.get(r.externalId).state !== 'sold').length;
     const newCount = records.filter((r) => !byId.has(r.id)).length;
     let importId = null;
     if (newCount) {
@@ -360,6 +361,10 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
   if (complete.length) {
     const prev = (await repo.getMeta('lastCompleteRead')) || {};
     await repo.setMeta('lastCompleteRead', { ...prev, ...Object.fromEntries(complete.map((k) => [k, report.at])) });
+    // Quanti annunci c'erano in questa lettura e in quella prima («Verifiche»).
+    const reads = (await repo.getMeta('profileReads')) || {};
+    for (const k of complete) reads[k] = { at: report.at, live: report.platforms[k].live, prev: reads[k] ? { at: reads[k].at, live: reads[k].live } : null };
+    await repo.setMeta('profileReads', reads);
   }
   return report;
 }

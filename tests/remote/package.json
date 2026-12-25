@@ -1,0 +1,17 @@
+{
+  "name": "duofind-remote-tests",
+  "private": true,
+  "type": "module",
+  "description": "Prove di DuoFind Remote: migrazioni e permessi su un PostgreSQL vero (PGlite), agente e sito. Non fa parte dell'estensione.",
+  "scripts": {
+    "test": "node --test --test-concurrency=4",
+    "dev": "node dev-server.js",
+    "setup-sql": "node setup-sql.js",
+    "e2e": "node extension.e2e.js"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@supabase/supabase-js": "2.121.0",
+    "ws": "8.23.4"
+  }
+}

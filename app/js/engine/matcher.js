@@ -5,13 +5,15 @@ import { listingFeatures } from './features.js';
 import { buildIdf } from './text.js';
 import { textCandidates, imageCandidates } from './candidates.js';
 import { scorePair } from './scoring.js';
-import { mergeSettings, pairKey, ENGINE_VERSION } from './defaults.js';
+import { mergeSettings, pairKey, levelOf, ENGINE_VERSION } from './defaults.js';
 import { findSharedPhotos, applySharedPhotos } from './photo-reuse.js';
+import { findRenewals, renewalEnd } from './renewals.js';
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /**
- * @param {object[]} listings annunci (formato del database)
+ * @param {object[]} listings annunci (formato del database; per riconoscere i
+ *   rinnovati servono anche gone, goneSince, twin, renewal: analysis.js, matchInput)
  * @param {object} settingsIn impostazioni (unite ai valori predefiniti)
  * @param {object[]} decisions decisioni manuali [{key, aId, bId, decision}]
  * @param {(p: {phase: string, done: number, total: number}) => void} [onProgress]
@@ -22,10 +24,19 @@ export function runMatching(listings, settingsIn = {}, decisions = [], onProgres
   const timings = {};
 
   // 1) Caratteristiche e modelli IDF
-  const feats = listings.map((l) => listingFeatures(l, { maxImages: settings.image.maxPerListing }));
+  const all = listings.map((l) => listingFeatures(l, { maxImages: settings.image.maxPerListing }));
+  const titleModel = buildIdf(all.map((f) => f.titleTokens));
+  const descModel = buildIdf(all.filter((f) => f.desc).map((f) => f.desc.tokens));
+
+  // Gli annunci rinnovati (stesso oggetto, link nuovo) lasciano il posto a
+  // quello nuovo: abbinamento e decisioni manuali passano a lui.
+  const info = new Map(listings.map((l) => [l.id, l]));
+  const renewals = listings.some((l) => l.gone) ? findRenewals(all, info, { titleModel, settings }) : [];
+  const renewalOf = new Map(renewals.filter((r) => r.sure).map((r) => [r.oldId, r.id]));
+  const feats = renewalOf.size ? all.filter((f) => !renewalOf.has(f.id)) : all;
   const byId = new Map(feats.map((f) => [f.id, f]));
-  const titleModel = buildIdf(feats.map((f) => f.titleTokens));
-  const descModel = buildIdf(feats.filter((f) => f.desc).map((f) => f.desc.tokens));
+  const { decisions: allDecisions, carried } = carryDecisions(decisions, renewalOf, info);
+  decisions = allDecisions;
   const shared = findSharedPhotos(feats, { calibration: settings.image.calibration });
   for (const f of feats) applySharedPhotos(f, shared);
   timings.features = now() - t0;
@@ -57,6 +68,15 @@ export function runMatching(listings, settingsIn = {}, decisions = [], onProgres
     const a = byId.get(d.aId); const b = byId.get(d.bId);
     if (a && b) candidateKeys.set(d.key, [a, b]);
   }
+  const inherited = new Set();
+  for (const r of renewals) {
+    if (!r.sure || !r.twin) continue;
+    const a = byId.get(renewalEnd(r.oldId, renewalOf)); const b = byId.get(renewalEnd(r.twin, renewalOf));
+    if (!a || !b || a.platform === b.platform) continue;
+    const key = pairKey(a.id, b.id);
+    inherited.add(key);
+    if (!candidateKeys.has(key)) candidateKeys.set(key, [a, b]);
+  }
   timings.candidates = now() - t1;
 
   // 3) Punteggio completo delle coppie candidate
@@ -71,6 +91,11 @@ export function runMatching(listings, settingsIn = {}, decisions = [], onProgres
     if (rejected.has(key)) continue;
     const r = scorePair(a, b, ctx);
     const isConfirmed = confirmed.has(key);
+    if (inherited.has(key) && r.score < settings.thresholds.probable) {
+      r.score = settings.thresholds.probable;
+      r.level = levelOf(r.score, settings.thresholds);
+      r.reasons.push({ kind: 'plus', text: 'Era già collegato all\'annuncio di prima, poi rinnovato con un altro link' });
+    }
     if (!isConfirmed && r.score < settings.thresholds.possible) continue;
     // Ordine stabile: aId è l'annuncio della prima piattaforma in ordine alfabetico (ebay < vinted).
     const [aId, bId] = a.platform <= b.platform ? [a.id, b.id] : [b.id, a.id];
@@ -89,6 +114,18 @@ export function runMatching(listings, settingsIn = {}, decisions = [], onProgres
     used.add(m.aId); used.add(m.bId);
     matches.push(m);
   }
+  // Il doppio di un annuncio sparito assomiglia anche a un annuncio ancora in
+  // vendita e senza doppio: va guardato prima di dire che è stato venduto.
+  const isGone = (id) => !!info.get(id)?.gone;
+  const goneMatch = new Map();
+  for (const m of matches) if (isGone(m.aId) !== isGone(m.bId)) goneMatch.set(isGone(m.aId) ? m.bId : m.aId, m);
+  for (const x of goneMatch.size ? alternatives : []) {
+    if (x.score < settings.thresholds.probable) break;
+    for (const [open, alt] of [[x.aId, x.bId], [x.bId, x.aId]]) {
+      const m = goneMatch.get(open);
+      if (m && !m.alt && !isGone(alt) && !used.has(alt)) m.alt = { id: alt, score: x.score };
+    }
+  }
   timings.assignment = now() - t3;
   timings.total = now() - t0;
 
@@ -97,6 +134,8 @@ export function runMatching(listings, settingsIn = {}, decisions = [], onProgres
 
   return {
     matches,
+    renewals,
+    carried,
     alternatives: alternatives.length,
     stats: {
       listings: listings.length,
@@ -108,6 +147,22 @@ export function runMatching(listings, settingsIn = {}, decisions = [], onProgres
       timings: Object.fromEntries(Object.entries(timings).map(([kk, v]) => [kk, Math.round(v)])),
     },
   };
+}
+
+// Le decisioni prese su un annuncio poi rinnovato valgono per quello nuovo.
+// `carried`: quelle da salvare, perché per il nuovo non ce n'erano.
+function carryDecisions(decisions, renewalOf, info) {
+  if (!renewalOf.size) return { decisions, carried: [] };
+  const known = new Set(decisions.map((d) => d.key));
+  const carried = [];
+  for (const d of decisions) {
+    const aId = renewalEnd(d.aId, renewalOf); const bId = renewalEnd(d.bId, renewalOf);
+    const key = pairKey(aId, bId);
+    if (known.has(key) || !info.has(aId) || !info.has(bId)) continue;
+    known.add(key);
+    carried.push({ ...d, key, aId, bId });
+  }
+  return { decisions: [...decisions, ...carried], carried };
 }
 
 // Contesto di confronto (modelli IDF) costruito una volta su tutti gli annunci.

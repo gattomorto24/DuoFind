@@ -40,6 +40,7 @@ async function loadStatus() {
       $('#upd-link').addEventListener('click', (e) => { e.preventDefault(); send({ type: 'openApp', hash: '#/dashboard' }); window.close(); });
     }
     $('#last').textContent = s.lastUpdate ? `Aggiornato ${rel(s.lastUpdate)} · si aggiorna da solo` : 'Si aggiorna da solo';
+    if (s.remote) $('#foot').textContent = `DuoFind Remote acceso: il tuo sito vede ${s.remote}.`;
     $('#v-pending').textContent = s.vintedPending;
     $('#v-publish').disabled = !s.vintedPending;
   } catch (e) {
@@ -140,6 +141,7 @@ async function loadDuoAi() {
 }
 loadDuoAi();
 $('#migration-open').addEventListener('click', () => send({ type: 'openApp', hash: '#/migrazione' }).then(() => window.close()));
+$('#checks-open').addEventListener('click', () => send({ type: 'openApp', hash: '#/verifiche' }).then(() => window.close()));
 $('#sales-open').addEventListener('click', () => send({ type: 'openApp', hash: '#/venduti' }).then(() => window.close()));
 $('#v-publish').addEventListener('click', () => send({ type: 'openTool', page: 'vinted' }).then(() => window.close(), (e) => { $('#last').textContent = e.message; }));
 $('#v-tools').addEventListener('click', () => send({ type: 'openApp', hash: '#/vinted' }).then(() => window.close()));

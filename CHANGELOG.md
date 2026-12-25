@@ -2,6 +2,18 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.7.0
+
+**DuoFind Remote: segui e comandi DuoFind dal telefono. E la sezione «Verifiche» per gli annunci scomparsi.**
+
+- **DuoFind Remote** è facoltativo e spento finché non lo attivi. Dal telefono vedi se il computer di casa è online, che cosa sta facendo, a che punto è e che cosa non è riuscito.
+- Puoi mettere in pausa, riprendere, saltare o riprovare un annuncio, e creare nuove code: partono da sole dopo quella in corso, oppure all'ora che scegli.
+- I dati passano da un progetto Supabase tuo, che crei una volta sola: la guida è in `docs/REMOTE_SETUP.md`. Password, cookie e sessioni di eBay e Vinted restano sul computer.
+- Se manca la connessione il lavoro continua e il telefono si aggiorna quando torna. Se l'esito di una pubblicazione è incerto, DuoFind cerca l'annuncio su Vinted prima di riprovare.
+- Il computer deve restare acceso, con Chrome aperto e senza sospensione. Si collega da «Impostazioni», «DuoFind Remote».
+- **Verifiche** elenca, in due schede, gli annunci spariti da eBay e da Vinted. Se un oggetto è stato venduto o tolto da una parte ed è ancora in vendita dall'altra, DuoFind chiede se toglierlo.
+- Un annuncio rinnovato con un altro link non viene scambiato per venduto: DuoFind confronta foto e titolo, non l'indirizzo.
+
 ## 2.6.1
 
 **Descrizione, foto e titolo degli annunci eBay letti nel modo giusto.**

@@ -38,6 +38,9 @@ import { fetchLatestRelease, normalizeRepo, compareVersions, CHECK_EVERY_MS } fr
 import { inventoryUpdateDue } from '../app/js/services/auto-update.js';
 // CronoBridge (compilazione assistita degli annunci): ascolta i propri messaggi.
 import '../cronobridge/background.js';
+// DuoFind Remote (facoltativo): stato, code e comandi da un sito, tramite il tuo progetto Supabase.
+import { createRemote, REMOTE_MESSAGES } from './remote/index.js';
+import { buildCatalog, SHOP_CATALOG } from './remote/catalog.js';
 
 const APP_URL = chrome.runtime.getURL('app/index.html');
 const EXT_ORIGIN = chrome.runtime.getURL('');
@@ -241,7 +244,9 @@ async function status() {
   const up = await updateState().catch(() => null);
   const t = settings.thresholds;
   const live = matches.filter((m) => m.status !== 'rejected');
+  const far = await remote.handle({ type: 'remoteState' }).catch(() => null);
   return {
+    remote: far?.enabled ? far.name : null,
     ebay, vinted,
     duplicates: live.filter((m) => m.status === 'confirmed' || m.score >= t.probable).length,
     review: live.filter((m) => m.status !== 'confirmed' && m.score >= t.possible && m.score < t.probable).length,
@@ -596,7 +601,7 @@ const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'pr
   'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'bgRunNow', 'bgDone', 'bgState',
   'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen']);
 const PILOT_ACTIONS = new Set(['cbAutoPause', 'cbAutoResume', 'cbAutoStop', 'cbAutoAdvance']);
-for (const type of [...PILOT_ACTIONS, 'cbAutoVerify']) FROM_EXTENSION.add(type);
+for (const type of [...PILOT_ACTIONS, 'cbAutoVerify', ...REMOTE_MESSAGES]) FROM_EXTENSION.add(type);
 const FROM_PLATFORM_PAGE = new Set(['prefs', 'lookup', 'captureRecord', 'openApp']);
 const FROM_BRIDGE = new Set(['ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions']);
@@ -620,6 +625,7 @@ function allowed(msg, sender) {
 async function handle(msg, sender) {
   if (PILOT_ACTIONS.has(msg.type) && !sender.url?.startsWith(EXT_ORIGIN) && !['localhost', '127.0.0.1'].includes(hostOf(sender.url))
     && !await autopilot.owns(sender.tab?.id)) throw new Error('Questa scheda non appartiene al lotto di Duo AI.');
+  if (REMOTE_MESSAGES.includes(msg.type)) return remote.handle(msg);
   switch (msg.type) {
     case 'ping': return { version: chrome.runtime.getManifest().version };
     case 'status': return status();
@@ -674,7 +680,7 @@ async function handle(msg, sender) {
       if (autoStartCtl) throw new Error('Duo AI sta già avviando o verificando il lotto.');
       return autopilot.retry();
     case 'bgRunNow': return startBackground({ manual: !!msg.manual });
-    case 'bgDone': return finishBackground();
+    case 'bgDone': return finishBackground(msg.report);
     case 'bgState': return backgroundState();
     case 'updateState': return updateState();
     case 'checkUpdate': return checkUpdate({ force: true });
@@ -763,7 +769,7 @@ async function verifyPublications(settings, ctl, { manual = false, online = true
 
 async function startCheckedAutopilot(msg, resume = false) {
   if (autoStartCtl) throw new Error('Duo AI sta già avviando o verificando il lotto.');
-  const ctl = { stopped: false, phase: 'Leggo la coda…' };
+  const ctl = { stopped: false, phase: 'Leggo la coda…', jobId: msg.jobId };
   autoStartCtl = ctl;
   try {
     const state = await autopilot.state();
@@ -890,25 +896,31 @@ async function startBackground({ manual = false } = {}) {
     ]);
     if (!inventoryUpdateDue({ settings, lastUpdate, lastAttempt })) return { waiting: true };
   }
+  const opened = await openWorker(`manual=${manual ? 1 : 0}`, { manual });
+  return opened ? { started: true, manual } : { running: true, manual: !!(await backgroundState()).manual };
+}
+
+/** Apre il documento nascosto; false se sta già lavorando. */
+async function openWorker(query, info) {
   if (await workerOpen()) {
     const { bg } = await chrome.storage.session.get('bg');
     // Documento rimasto aperto troppo a lungo: si chiude e si riparte.
     if (bg?.startedAt && Date.now() - bg.startedAt > WORKER_MAX_MS) await finishBackground();
-    else return { running: true, manual: !!bg?.manual };
+    else return false;
   }
-  if (!creatingWorker) {
-    creatingWorker = chrome.offscreen.createDocument({
-      url: `${WORKER_URL}?manual=${manual ? 1 : 0}`,
-      reasons: ['DOM_PARSER', 'BLOBS'],
-      justification: 'Aggiornamento automatico dei tuoi annunci eBay e Vinted e confronto dei duplicati, anche con DuoFind chiuso',
-    }).then(() => chrome.storage.session.set({ bg: { startedAt: Date.now(), manual } }))
-      .finally(() => { creatingWorker = null; });
-  }
+  if (creatingWorker) { await creatingWorker; return false; }
+  creatingWorker = chrome.offscreen.createDocument({
+    url: `${WORKER_URL}?${query}`,
+    reasons: ['DOM_PARSER', 'BLOBS'],
+    justification: 'Aggiornamento automatico dei tuoi annunci eBay e Vinted e confronto dei duplicati, anche con DuoFind chiuso',
+  }).then(() => chrome.storage.session.set({ bg: { startedAt: Date.now(), ...info } }))
+    .finally(() => { creatingWorker = null; });
   await creatingWorker;
-  return { started: true, manual };
+  return true;
 }
 
-async function finishBackground() {
+async function finishBackground(report) {
+  await remote.backgroundDone(report);
   await chrome.storage.session.remove('bg');
   try { if (await workerOpen()) await chrome.offscreen.closeDocument(); } catch { /* già chiuso */ }
   // Gli annunci Vinted possono essere cambiati: si aggiorna l'armadio di CronoBridge.
@@ -1091,8 +1103,38 @@ async function runReleaseCheck(force) {
 
 async function backgroundState() {
   const { bg } = await chrome.storage.session.get('bg');
-  return { running: await workerOpen(), ...(bg || {}) };
+  const open = await workerOpen();
+  return { running: open, open, ...(bg || {}) };
 }
+
+// ---------------------------------------------------------------- DuoFind Remote
+
+async function remoteCatalog() {
+  const saved = await chrome.storage.local.get(['queue', ARCHIVE_KEY, PUBLICATION_REVIEW]);
+  const [listings, matches, settings, shop, duo] = await Promise.all([
+    repo.getAllListings(), repo.getAllMatches(), repo.loadSettings(), repo.getMeta(SHOP_CATALOG), autopilot.options(),
+  ]);
+  const held = heldPublicationKeys(saved.queue || [], saved[ARCHIVE_KEY], saved[PUBLICATION_REVIEW]);
+  const queue = { ...queueSummary(saved.queue || [], held), history: publishedEbayHistory(saved[ARCHIVE_KEY]) };
+  const result = buildCatalog({ listings, matches, settings, queue, shop, options: duo.options, vintedCatalog: duo.catalog });
+  result.meta.counts.ready = queue.ready;
+  return result;
+}
+
+const remote = createRemote({
+  startChecked: startCheckedAutopilot,
+  starting: () => autoStartCtl?.phase || null,
+  abortStart: () => { if (autoStartCtl) autoStartCtl.stopped = true; },
+  verify: checkAutopilotPublications,
+  openWorker,
+  workerInfo: backgroundState,
+  stopWorker: () => { const ch = new BroadcastChannel('duofind'); ch.postMessage({ type: 'bg-stop', from: 'remote' }); setTimeout(() => ch.close(), 500); },
+  heldKeys: async () => {
+    const { queue = [], [ARCHIVE_KEY]: archive, [PUBLICATION_REVIEW]: review } = await chrome.storage.local.get(['queue', ARCHIVE_KEY, PUBLICATION_REVIEW]);
+    return heldPublicationKeys(queue, archive, review);
+  },
+  catalog: remoteCatalog,
+});
 
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name !== ALARM) return;

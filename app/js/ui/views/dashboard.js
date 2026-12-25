@@ -176,7 +176,7 @@ export function renderDashboard(main, ctx) {
     const linked = !missingProfiles(state.settings).length;
     main.innerHTML = `${moveFolderBanner()}${updateBanner()}<div class="panel"><div class="empty">${ICONS.link}
       <h3>Benvenuto in DuoFind</h3>
-      <p>Trova gli annunci che hai sia su eBay sia su Vinted.<br>Tutto resta su questo computer.</p>
+      <p>Trova gli annunci che hai sia su eBay sia su Vinted.<br>Tutto resta su questo computer, finché non accendi DuoFind Remote.</p>
       <div class="row-actions" style="justify-content:center">
         <button class="btn primary" data-profiles>${ICONS.link}${linked ? 'I tuoi profili' : 'Collega i tuoi profili'}</button>
         ${linked && state.extension.available ? `<button class="btn" data-check>${ICONS.play}Leggi i profili ora</button>` : ''}

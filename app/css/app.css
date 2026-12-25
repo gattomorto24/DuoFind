@@ -575,3 +575,25 @@ input[type="checkbox"].switch:focus-visible { outline: 2px solid var(--accent); 
 .migration .mig-bar-n { font-weight: 650; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .migration .mig-bar .icon-btn { color: #c9ccd8; }
 .migration .mig-bar .icon-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+
+/* «Verifiche»: annuncio sparito a sinistra, doppio o annuncio rinnovato a destra */
+.checks-page > * + * { margin-top: 16px; }
+.checks-page > .panel:first-child .seg { margin-top: 12px; }
+.vf-group h2 { display: flex; align-items: center; gap: 8px; }
+.vf-group h2 svg { width: 18px; height: 18px; color: var(--text-2); }
+.vf-list { list-style: none; margin: 0; padding: 0; }
+.vf-row { padding: 14px 0; border-top: 1px solid var(--border); }
+.vf-pair { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); gap: 12px; align-items: center; }
+.vf-side { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.vf-side > img, .vf-side > .thumb-ph { flex: none; }
+.vf-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.vf-title { color: inherit; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.vf-title:hover { text-decoration: underline; }
+.vf-arrow svg { width: 18px; height: 18px; color: var(--text-2); }
+.vf-ask { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; margin-top: 12px; }
+.vf-ask p { margin: 0; flex: 1 1 320px; }
+@media (max-width: 700px) {
+  .vf-pair { grid-template-columns: minmax(0, 1fr); }
+  .vf-arrow { display: none; }
+  .checks-page .panel-head { flex-wrap: wrap; }
+}

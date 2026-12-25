@@ -115,7 +115,7 @@ async function setKeep(id, on, ctx) {
 }
 
 /** «Ho cancellato»: controlla che l'annuncio non sia più in vendita. */
-async function recheck(ids, ctx) {
+export async function recheck(ids, ctx) {
   const list = ids.map((id) => state.byId.get(id)).filter(Boolean);
   if (!list.length) return;
   const sum = await ctx.checkStatus(list);

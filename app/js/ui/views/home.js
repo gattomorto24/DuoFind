@@ -4,11 +4,12 @@ import { updateBanner } from '../update-ui.js';
 import { moveFolderBanner } from '../move-folder-ui.js';
 import { missingProfilesBanner, profilesBrief } from '../profiles.js';
 import { wire } from './dashboard.js';
+import { checksHomeCard } from './checks.js';
 
 export function renderHome(main, ctx) {
   const pending = state.vintedQueue?.ready || 0;
   const last = state.lastUpdate?.at;
-  main.innerHTML = `${moveFolderBanner()}${updateBanner()}${missingProfilesBanner()}
+  main.innerHTML = `${moveFolderBanner()}${updateBanner()}${missingProfilesBanner()}${checksHomeCard()}
     <div class="grid two migration-home">
       <section class="panel migration-panel">
         <h2>${ICONS.folder} Migrazione eBay → Vinted</h2>

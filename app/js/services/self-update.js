@@ -22,7 +22,7 @@ import { compareVersions } from './update-check.js';
 // File dei vecchi aggiornamenti con programma esterno (fino alla 1.6.0): non servono più.
 export const LEGACY = ['aggiorna.ps1', 'Aggiorna DuoFind.cmd', 'attiva-aggiornamenti.ps1', 'Attiva aggiornamenti con un tasto.cmd', 'updater'];
 // Cartelle che non fanno parte dell'estensione (sorgenti, strumenti).
-const NOT_EXTENSION = new Set(['tools', 'tests', 'updater', 'dist', 'node_modules']);
+const NOT_EXTENSION = new Set(['tools', 'tests', 'updater', 'dist', 'node_modules', 'remote-web', 'supabase', 'docs']);
 // Programmi di Windows: DuoFind non li scrive mai.
 const BLOCKED = /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|wsf|wsh|lnk|scr|msi|msp|dll|reg|hta|cpl|jar|url)$/i;
 const KEEP_BACKUPS = 2;

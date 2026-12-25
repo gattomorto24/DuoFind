@@ -14,6 +14,7 @@ import { openProfilesDialog } from '../profiles.js';
 import { updatePanelHtml, wireUpdatePanel } from '../update-ui.js';
 import { backupNow, restoreBackup, exportListings, copyPhotosToFolder, rehashAll, wipeAll } from '../data-actions.js';
 import { isModern, setUiLegacy } from '../ui-mode.js';
+import { remotePanelHtml, wireRemotePanel } from '../remote-ui.js';
 
 const fmtMb = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(1).replace('.', ',')} GB` : `${Math.max(0, Math.round(b / 1048576))} MB`);
 const ENGINE_KEYS = ['weights', 'thresholds', 'penalties', 'caps', 'floors', 'image', 'candidates', 'oneToOne'];
@@ -23,6 +24,7 @@ let advancedOpen = false;
 export const SETTINGS_TABS = [
   ['sync', 'zap', 'Aggiornamento automatico', true],
   ['foto', 'image', 'Foto', true],
+  ['remote', 'send', 'DuoFind Remote', false],
   ['aspetto', 'layout', 'Aspetto', false],
   ['dati', 'database', 'Dati e backup', false],
   ['aggiornamenti', 'download', 'Aggiornamenti di DuoFind', false],
@@ -190,6 +192,7 @@ export function renderSettings(main, ctx, params = {}) {
     <div class="toolbar" style="margin:14px 0 0"><button class="btn" id="reset">${ICONS.undo}Valori predefiniti del punteggio</button></div>
     </details>`)}
     <div class="save-bar" ${modern && !tabs.find(([k]) => k === tab)?.[3] ? 'hidden' : ''}><button class="btn primary" id="save">${ICONS.check}Salva impostazioni</button><span class="muted small">${modern ? 'Vale per le schede Aggiornamento automatico, Foto e Punteggio.' : 'Il tema si salva da solo.'}</span></div>
+    ${sec('remote', remotePanelHtml())}
     ${sec('aspetto', `<section class="panel">
       <div class="panel-head"><div><h2>Aspetto</h2>${modern ? '<p class="muted small">Si salva da solo.</p>' : ''}</div></div>
       <div class="seg" id="theme">${[['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([k, l]) => `<button data-theme-opt="${k}" class="${(s.theme || 'auto') === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -201,7 +204,7 @@ export function renderSettings(main, ctx, params = {}) {
       <div class="panel-head"><div><h2>Informazioni</h2></div>
         <a class="btn primary" href="#/novita" id="open-release-notes">${ICONS.sparkle || ''}Note di rilascio</a></div>
       <p class="small">Nelle <a href="#/novita">note di rilascio</a> trovi tutte le versioni dalla 2.0 in poi, con le novità e il giorno e l'ora di pubblicazione.</p>
-      <p class="small">DuoFind — confronto locale degli annunci eBay e Vinted, con CronoBridge per pubblicare su Vinted. Nessun account, nessun server, nessun servizio a pagamento. Licenza MIT.</p>
+      <p class="small">DuoFind — confronto locale degli annunci eBay e Vinted, con CronoBridge per pubblicare su Vinted. Nessun account e nessun server, a meno che tu non accenda DuoFind Remote. Licenza MIT.</p>
       ${state.update?.repo ? `<p class="small">Versione <b>${esc(state.update.current)}</b> · <a href="https://github.com/${esc(state.update.repo)}" target="_blank" rel="noopener noreferrer">codice su GitHub</a> · <a href="https://github.com/${esc(state.update.repo)}/releases" target="_blank" rel="noopener noreferrer">tutte le versioni e le novità</a></p>` : ''}
       <p class="small muted">Contiene codice adattato da <a href="https://github.com/timithegamer/Resell-tracker" target="_blank" rel="noopener noreferrer">Resell Tracker</a> (MIT, © 2026 Timo Grohe). Dettagli in THIRD_PARTY_NOTICES.md.</p>
       <p class="small muted">Estensione: ${state.extension.available ? `collegata (${esc(state.extension.mode)}, v${esc(state.extension.version || '?')})` : 'non rilevata'}.</p>
@@ -221,6 +224,7 @@ export function renderSettings(main, ctx, params = {}) {
   main.querySelector('#ui-legacy').addEventListener('change', (e) => guard(() => setUiLegacy(e.target.checked)));
 
   wireUpdatePanel(main);
+  wireRemotePanel(main);
   const adv = main.querySelector('#adv');
   adv.addEventListener('toggle', () => { advancedOpen = adv.open; });
 

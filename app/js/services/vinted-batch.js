@@ -3,7 +3,7 @@
 import * as repo from '../db/repo.js';
 import { profilesOf, readEbayProfile } from './profile-sync.js';
 import { buildRecord } from '../import/records.js';
-import { matchInWorker, slim } from './analysis.js';
+import { matchInWorker, matchInput, saveMatchResult } from './analysis.js';
 import { packageCandidates, KEY_PREFIX, isClosed, maybeCutPhotos, needsEnrichment, packagePhotos, queueItemFromListing } from './vinted-package.js';
 import { startStatusCheck } from './status-check.js';
 import { request as extensionRequest } from './extension-client.js';
@@ -40,9 +40,8 @@ export function batchCandidates(listings, { matches = [], settings, inQueue = ne
 
 export async function compareForBatch(settings, { match = matchInWorker } = {}) {
   const listings = await repo.getAllListings();
-  const result = await match(listings.map(slim), settings, await repo.getAllDecisions());
-  await repo.replaceMatches(result.matches);
-  await repo.replaceItems(repo.buildItems(listings, result.matches, settings.thresholds));
+  const result = await match(await matchInput(listings, settings), settings, await repo.getAllDecisions());
+  await saveMatchResult(listings, result, settings);
   return { listings, matches: result.matches };
 }
 

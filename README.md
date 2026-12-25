@@ -2,19 +2,28 @@
 
 Trova i tuoi annunci presenti sia su **eBay** sia su **Vinted**, controlla se sono ancora in vendita e prepara su Vinted quelli che hai solo su eBay (con **CronoBridge**, incluso).
 
+**Verifiche** elenca, in due schede, gli annunci spariti da eBay e da Vinted fra un controllo e l’altro. Prima di dire che un annuncio è stato venduto DuoFind cerca sulla stessa piattaforma un annuncio con le stesse foto e lo stesso titolo: se c’è, è stato rinnovato con un altro link. Se è sparito davvero e dall’altra parte è ancora in vendita, chiede se toglierlo ([`renewals.js`](app/js/engine/renewals.js), [`disappeared.js`](app/js/services/disappeared.js)).
+
 **Venduti** mostra le inserzioni collegate che risultano ancora online su un portale quando l’articolo è venduto o manca dall’altro. DuoFind conserva gli annunci chiusi nell’archivio per controllare questi casi.
 
-Tutto resta sul tuo computer: nessun account, nessun server, nessuna password. DuoFind legge solo le pagine pubbliche dei tuoi annunci e dei tuoi profili; davanti a una verifica anti-robot o a un «troppe richieste» si ferma e te lo dice.
+Tutto resta sul tuo computer: nessun account, nessun server, nessuna password (a meno che tu non accenda [DuoFind Remote](docs/REMOTE_SETUP.md), facoltativo). DuoFind legge solo le pagine pubbliche dei tuoi annunci e dei tuoi profili; davanti a una verifica anti-robot o a un «troppe richieste» si ferma e te lo dice.
 
 ## Duo AI · Pilota automatico
 
 **Vinted › Duo AI · Pilota automatico** (e la sezione Duo AI nella coda di CronoBridge, che si apre con «Apri CronoBridge» dal riquadro dell'estensione) lavora la coda di CronoBridge in una scheda di Vinted: compila, controlla, pubblica (o salva la bozza, o solo «Prova») e passa al successivo, con una pausa fra uno e l'altro. Salta gli annunci a cui manca qualcosa e si ferma davanti a una verifica anti-robot, alla pagina di accesso o a un esito non chiaro; non aggira nessun controllo. Le regole di Vinted non permettono gli strumenti automatici: l'account può essere limitato, il rischio è di chi lo usa. Codice: [`cronobridge/autopilot.js`](cronobridge/autopilot.js), [`autopilot-core.js`](cronobridge/autopilot-core.js), [`autopilot-service.js`](cronobridge/autopilot-service.js); impostazioni (le stesse in DuoFind e CronoBridge): [`duo-ai-form.js`](cronobridge/duo-ai-form.js), in CronoBridge [`duo-ai-panel.js`](cronobridge/duo-ai-panel.js).
 
+## DuoFind Remote (facoltativo)
+
+Segui e comandi DuoFind dal telefono mentre il computer di casa lavora: stato vero, avanzamento, annunci non riusciti, nuove code che partono dopo quella in corso, pausa, ripresa, riprova. Il computer apre solo connessioni in uscita verso un progetto Supabase tuo; password, cookie e sessioni di eBay e Vinted restano sul computer. Se la rete manca il lavoro continua.
+
+- [Prima configurazione](docs/REMOTE_SETUP.md) · [Se qualcosa non va](docs/REMOTE_TROUBLESHOOTING.md) · [Come è fatto](docs/REMOTE_ARCHITECTURE.md)
+- Agente: [`extension/remote/`](extension/remote); sito: [`remote-web/`](remote-web); database: [`supabase/`](supabase); prove: [`tests/remote/`](tests/remote).
+
 ## Interfaccia
 
 Dalla 2.0 DuoFind ha un'interfaccia nuova:
 
-- **barra delle sezioni** a sinistra (in fondo allo schermo sulle finestre strette) con Migrazione, Venduti, Vinted, Importa e Impostazioni;
+- **barra delle sezioni** a sinistra (in fondo allo schermo sulle finestre strette) con Migrazione, Verifiche, Venduti, Vinted, Importa e Impostazioni;
 - **Home** con accesso alla migrazione per categorie, ai venduti e all’aggiornamento;
 - **menu Strumenti** in alto: i comandi meno frequenti, divisi in gruppi con icona e spiegazione;
 - **Ctrl+K**: cerca annunci, sezioni e comandi;
@@ -105,6 +114,7 @@ Nessuna dipendenza da installare: JavaScript puro (moduli ES), PowerShell 5.1 di
 | `extension/` | service worker, popup e script delle pagine eBay/Vinted |
 | `cronobridge/` | CronoBridge: compilazione degli annunci su Vinted, a mano o con il pilota automatico |
 | `tests/` | test automatici, solo con dati inventati |
+| `remote-web/`, `supabase/`, `docs/` | sito, database e guide di DuoFind Remote (fuori dal pacchetto dell'estensione) |
 | `tools/` | test, pacchetto, release, aggiornamento |
 
 ## Licenza

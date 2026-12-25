@@ -4,6 +4,7 @@ import * as repo from '../db/repo.js';
 import { FINAL_STATES } from './listing-status.js';
 import { profilesOf } from './profile-sync.js';
 import { toDelete, readFreshness, lastImportAt } from './to-delete.js';
+import { disappeared } from './disappeared.js';
 
 export const state = {
   loaded: false,
@@ -19,6 +20,7 @@ export const state = {
   lastUpdate: null,
   lastAutomaticAttempt: null,
   lastCompleteRead: null,
+  profileReads: null,
   keep: new Set(), // annunci da tenere anche se il doppio è venduto
 
   movedToExtension: null,
@@ -33,13 +35,14 @@ export const subscribe = (fn) => { listeners.add(fn); return () => listeners.del
 export const emit = () => listeners.forEach((fn) => { try { fn(state); } catch (e) { console.error(e); } });
 
 export async function loadState() {
-  const [listings, matches, decisions, settings, imports, lastAnalysis, lastStatusCheck, lastProfileSync, lastUpdate, deletedLog, movedToExtension, lastCompleteRead, keep, lastAutomaticAttempt] = await Promise.all([
+  const [listings, matches, decisions, settings, imports, lastAnalysis, lastStatusCheck, lastProfileSync, lastUpdate, deletedLog, movedToExtension, lastCompleteRead, keep, lastAutomaticAttempt, profileReads] = await Promise.all([
     repo.getAllListings(), repo.getAllMatches(), repo.getAllDecisions(), repo.loadSettings(), repo.listImports(), repo.getMeta('lastAnalysis'),
     repo.getMeta('lastStatusCheck'), repo.getMeta('lastProfileSync'), repo.getMeta('lastUpdate'), repo.getMeta('deletedLog'), repo.getMeta('movedToExtension'),
-    repo.getMeta('lastCompleteRead'), loadKeep(), repo.getMeta('lastAutomaticAttempt'),
+    repo.getMeta('lastCompleteRead'), loadKeep(), repo.getMeta('lastAutomaticAttempt'), repo.getMeta('profileReads'),
   ]);
   state.movedToExtension = movedToExtension;
   state.lastCompleteRead = lastCompleteRead || {};
+  state.profileReads = profileReads || {};
   state.keep = new Set(keep);
   state.lastStatusCheck = lastStatusCheck;
   state.lastProfileSync = lastProfileSync;
@@ -101,8 +104,11 @@ export function derive() {
   })]));
   const cleanup = { ...toDelete({ listings: state.listings, view: { matchOf, reviewOf }, keep: state.keep }), fresh };
 
+  // Spariti dall'ultimo controllo («Verifiche», disappeared.js).
+  const gone = disappeared({ listings: state.listings, view: { matchOf, reviewOf }, keep: state.keep, lastCompleteRead: state.lastCompleteRead, reads: state.profileReads });
+
   state.view = {
-    cleanup,
+    cleanup, gone,
     availability, closedOnOneSide, closedOnOneSideIds,
     accepted, review, matchOf, reviewOf,
     ebay, vinted, others,

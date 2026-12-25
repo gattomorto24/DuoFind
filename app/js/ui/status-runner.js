@@ -65,6 +65,12 @@ export function updateSummary(sum) {
   return { parts, stops, held };
 }
 
+/** Dopo un giro: annunci spariti che sono ancora in vendita dall'altra parte. */
+function toastGone(before) {
+  const n = state.view.gone?.todo || 0;
+  if (n > before) toast(n === 1 ? 'Un annuncio è sparito da una parte e va verificato: aprilo in Verifiche' : `${fmtNum(n)} annunci spariti da verificare: aprili in Verifiche`, 'err', 12000);
+}
+
 function toastUpdate(sum, { auto }) {
   const { parts, stops, held } = updateSummary(sum);
   const text = parts.length ? parts.join(' · ') : 'Tutto già aggiornato';
@@ -93,7 +99,7 @@ function showBackground(d) {
 async function endBackground() {
   const was = bg;
   if (!was && !bgUpdate && !bgAnalysis) return; // giro senza lavoro: niente da mostrare
-  const before = { dup: state.view.accepted?.length || 0, review: state.view.review?.length || 0 };
+  const before = { dup: state.view.accepted?.length || 0, review: state.view.review?.length || 0, gone: state.view.gone?.todo || 0 };
   bg?.card.remove();
   bg = null;
   onChange();
@@ -104,6 +110,7 @@ async function endBackground() {
     const dup = state.view.accepted.length; const review = state.view.review.length;
     if (manual || dup !== before.dup || review !== before.review) toast(`Doppi aggiornati: ${fmtNum(dup)} doppi, ${fmtNum(review)} da controllare`, 'ok', 6000);
   }
+  toastGone(before.gone);
   bgUpdate = null; bgAnalysis = null;
 }
 

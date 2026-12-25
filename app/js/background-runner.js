@@ -52,7 +52,7 @@ async function round(manual) {
     job = null;
     update = brief({ ...sum, manual });
     post({ type: 'bg-update-done', manual, sum: update });
-    if (sum.cancelled) return;
+    if (sum.cancelled) return { cancelled: true };
   }
   // Confronto automatico quando arrivano annunci, foto o descrizioni nuove.
   const fresh = work ? await repo.getAllListings() : listings;
@@ -65,22 +65,48 @@ async function round(manual) {
     notifyChange('all');
     post({ type: 'bg-analysis-done', manual, summary: { at: r.at, durationMs: r.durationMs, matches: r.matches, listingCount: r.listingCount } });
   }
+  return { result: { checked: update?.checks?.done || 0, stops: update?.stops || null, durationMs: update?.durationMs || 0 } };
+}
+
+// Lotto chiesto da DuoFind Remote: scelta degli annunci, confronto, lettura
+// delle pagine eBay e aggiunta alla coda, come col tasto di Duo AI.
+async function remoteTask() {
+  const { task } = await chrome.runtime.sendMessage({ type: 'remoteTask' });
+  if (!task) return;
+  const done = (result) => chrome.runtime.sendMessage({ type: 'remoteTaskDone', id: task.id, result });
+  try {
+    await navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
+      if (!lock) return done({ busy: true });
+      const { runRemoteTask } = await import('./services/remote-task.js');
+      const ctl = {};
+      job = { stop: () => { ctl.stopped = true; } };
+      return done(await runRemoteTask(task, {
+        ctl,
+        onProgress: (text) => { progress({ step: 'lotto', manual: false, phase: text }); chrome.runtime.sendMessage({ type: 'remoteTaskProgress', id: task.id, phase: text }).catch(() => {}); },
+      }));
+    });
+  } catch (e) { await done({ error: e?.message || String(e) }); }
+  notifyChange('all');
 }
 
 async function main() {
-  const manual = new URLSearchParams(location.search).get('manual') === '1';
+  const query = new URLSearchParams(location.search);
+  const manual = query.get('manual') === '1';
+  let report = null;
   try {
+    if (query.get('task') === '1') { await remoteTask(); return; }
     await navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
-      if (!lock) { post({ type: 'bg-busy', manual }); return; }
-      await round(manual);
+      if (!lock) { post({ type: 'bg-busy', manual }); report = { error: 'Un’altra scheda di DuoFind sta già aggiornando l’archivio' }; return; }
+      report = await round(manual);
     });
   } catch (e) {
     console.error('[DuoFind] giro in background', e);
     post({ type: 'bg-error', manual, message: e?.message || String(e) });
+    report = { error: e?.message || String(e) };
   } finally {
     phase = null;
     post({ type: 'bg-end', manual });
-    chrome.runtime.sendMessage({ type: 'bgDone' }).catch(() => {});
+    chrome.runtime.sendMessage({ type: 'bgDone', report }).catch(() => {});
   }
 }
 

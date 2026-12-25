@@ -252,6 +252,11 @@ dati di accesso, non fa ricerche sui siti e non invia dati a nessun server.
 CronoBridge è stato modificato: la sincronizzazione con un server esterno
 (Supabase) è stata tolta, l'archivio dei pubblicati resta sul computer.
 
+Unica eccezione, spenta finché non la accendi tu: DuoFind Remote
+(Impostazioni > DuoFind Remote). Manda al TUO progetto Supabase stato,
+titoli, prezzi, categorie e indirizzi delle miniature, per seguire il lavoro
+dal telefono. Mai password, cookie, descrizioni o sessioni di eBay e Vinted.
+
 
 PERMESSI DELL'ESTENSIONE
 

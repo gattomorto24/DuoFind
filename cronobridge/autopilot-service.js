@@ -76,7 +76,7 @@ async function tabExists(tabId) {
 /** Ferma il giro. Se era a metà di «Carica», quell'annuncio non si ripete da solo. */
 async function halt(current, reason) {
   const next = { ...current, running: false, resumable: true, paused: false, phase: 'idle', reason, finishedAt: new Date().toISOString() };
-  await write(next);
+  // Prima l'annuncio, poi lo stato: chi vede il lotto fermo trova già segnato l'esito incerto.
   if (current.phase === 'submitting' && current.key) {
     const { queue = [] } = await chrome.storage.local.get('queue');
     const item = queue.find((q) => q.key === current.key && q.status === 'pending');
@@ -85,6 +85,7 @@ async function halt(current, reason) {
       await chrome.storage.local.set({ queue });
     }
   }
+  await write(next);
   await releaseControl(current.tabId);
   return next;
 }
@@ -112,6 +113,8 @@ export async function state() {
  * Avvia il giro in una scheda nuova.
  * @param {object} options vedi autopilot-core.js
  * @param {string[]} [exclude] chiavi da non pubblicare (già su Vinted, vendute…)
+ * @param {{stopped?: boolean, jobId?: string}} [ctl] jobId: lotto chiesto da DuoFind Remote;
+ *   le sue opzioni valgono solo per quel lotto, le tue di Duo AI non cambiano.
  */
 export async function start(options, exclude = [], onlyKeys = null, ctl = {}, bookSource = false) {
   if ((await state()).running) throw new Error('Il pilota automatico è già al lavoro');
@@ -122,6 +125,7 @@ export async function start(options, exclude = [], onlyKeys = null, ctl = {}, bo
   if (optionError) throw new Error(optionError);
   const run = {
     ...opts,
+    ...(ctl.jobId ? { jobId: ctl.jobId } : {}),
     bookSource,
     running: true,
     runId: crypto.randomUUID(),
@@ -133,7 +137,7 @@ export async function start(options, exclude = [], onlyKeys = null, ctl = {}, bo
   };
   if (core.nextIndex(saved.queue || [], run) < 0) throw new Error('Non c\'è nessun annuncio in coda che il pilota possa fare');
   if (ctl.stopped) throw new Error('Avvio interrotto.');
-  await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'idle', [core.OPTIONS_KEY]: opts });
+  await chrome.storage.local.set({ targetPlatform: 'vinted', workflowState: 'idle', ...(ctl.jobId ? {} : { [core.OPTIONS_KEY]: opts }) });
   return openRun(run, ctl);
 }
 
@@ -263,6 +267,68 @@ export async function retry() {
   const reset = resetFailures(queue, heldPublicationKeys(queue, archive, review));
   if (reset.size) await chrome.storage.local.set({ queue, ...(current ? { [core.STATE_KEY]: withoutFailures(current, reset) } : {}) });
   return state();
+}
+
+/**
+ * Come retry(), ma solo per questi annunci. Un esito incerto si rimette in
+ * gioco soltanto con `uncertain`: chi lo chiede ha già controllato su Vinted.
+ */
+export async function retryKeys(keys, { uncertain = false } = {}) {
+  const current = await read();
+  if (current?.running) throw new Error('Metti in pausa Duo AI prima di rimettere in coda i saltati.');
+  const wanted = new Set(keys);
+  const { queue = [] } = await chrome.storage.local.get('queue');
+  const reset = new Set();
+  for (const q of queue) {
+    if (!wanted.has(q.key) || q.status !== 'pending' || !(core.canRetryItem(q) || q.autoCheck || (uncertain && q.autoError))) continue;
+    delete q.autoError;
+    delete q.autoCheck;
+    reset.add(q.key);
+  }
+  if (reset.size) await chrome.storage.local.set({ queue, ...(current ? { [core.STATE_KEY]: withoutFailures(current, reset) } : {}) });
+  return reset.size;
+}
+
+/** Cambia un annuncio in coda e rilegge: il pilota riscrive la coda mentre lavora. */
+export async function editQueue(key, patch) {
+  for (let i = 0; i < 4; i++) {
+    const { queue = [] } = await chrome.storage.local.get('queue');
+    const at = queue.findIndex((q) => q.key === key);
+    if (at < 0) throw new Error('L’annuncio non è più nella coda.');
+    const same = Object.entries(patch).every(([k, v]) => JSON.stringify(queue[at][k]) === JSON.stringify(v));
+    if (same && i) return;
+    queue[at] = { ...queue[at], ...patch };
+    await chrome.storage.local.set({ queue });
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/**
+ * Immagine della sola scheda del pilota, e solo mentre mostra il modulo di
+ * vendita o un annuncio: mai accesso, messaggi, profilo o altre finestre.
+ * @returns {Promise<Blob>} JPEG largo al massimo 1000 px
+ */
+export async function screenshot() {
+  const current = await read();
+  const tab = current?.tabId == null ? null : await chrome.tabs.get(current.tabId).catch(() => null);
+  if (!tab) throw new Error('La scheda di Vinted usata da Duo AI non è aperta.');
+  let url; try { url = new URL(tab.url); } catch { url = null; }
+  if (!url || !/(^|\.)vinted\.(it|com)$/i.test(url.hostname) || !(core.isNewListingPath(url.pathname) || core.isSuccessPath(url.pathname))) {
+    throw new Error('La scheda mostra una pagina che non si fotografa (accesso, profilo o messaggi).');
+  }
+  if (!await hasDebugger()) throw new Error('Manca il permesso di Chrome per fotografare la scheda.');
+  const borrowed = !attached.has(tab.id);
+  if (borrowed) await chrome.debugger.attach({ tabId: tab.id }, '1.3').catch((e) => { if (!/already attached/i.test(String(e?.message || e))) throw e; });
+  try {
+    const { data } = await cdp(tab.id, 'Page.captureScreenshot', { format: 'jpeg', quality: 70 });
+    const full = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${data}`)).blob());
+    const scale = Math.min(1, 1000 / full.width);
+    const canvas = new OffscreenCanvas(Math.round(full.width * scale), Math.round(full.height * scale));
+    canvas.getContext('2d').drawImage(full, 0, 0, canvas.width, canvas.height);
+    return await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.6 });
+  } finally {
+    if (borrowed) await chrome.debugger.detach({ tabId: tab.id }).catch(() => {});
+  }
 }
 
 if (globalThis.chrome?.runtime?.onMessage) {
