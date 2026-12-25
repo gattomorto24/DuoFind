@@ -19,6 +19,8 @@
 //    in <div class="ux-image-carousel-item"><img … data-zoom-src=…>, ripetuta
 //    due volte (miniature e vista grande), col totale nell'alt «Foto 1 di 18».
 
+import { cleanSellerText, isEbayPageText } from '../services/ebay-description.js';
+
 /** eBay accetta fino a 24 foto per annuncio. */
 export const EBAY_PHOTO_LIMIT = 24;
 
@@ -175,24 +177,39 @@ export function isEbayBoilerplate(value) {
  * La descrizione del venditore dal documento di itm.ebaydesc.com, oppure ''.
  * Se eBay cambiasse il nome del contenitore vale il corpo di quel documento,
  * che contiene solo la descrizione: mai il titolo, gli script o i dati JSON.
+ * Con il titolo dell'annuncio: se il venditore ha scritto solo spedizione e
+ * pagamenti, la descrizione è il titolo.
  */
-export function descriptionFromPage(page) {
+export function descriptionFromPage(page, title = '') {
   const own = sellerDescriptionHtml(page);
-  if (own !== null) return htmlToText(own);
   const body = String(page || '').match(/<body\b[^>]*>([\s\S]*)$/i);
-  const text = body ? htmlToText(body[1].replace(/<\/body>[\s\S]*$/i, '')) : '';
-  return isEbayBoilerplate(text) ? '' : text;
+  const whole = body ? htmlToText(body[1].replace(/<\/body>[\s\S]*$/i, '')) : '';
+  let raw = own !== null ? htmlToText(own) : whole;
+  // Certi modelli sono scritti male: il riquadro si chiude subito (resta solo
+  // «---div>-») e il testo del venditore continua sotto.
+  if (own !== null && !cleanSellerText(raw) && whole) raw = whole;
+  // Una pagina di controllo del browser non è una descrizione.
+  if (CHALLENGE.test(raw)) return '';
+  return listingDescription(raw, title).slice(0, 10000);
+}
+
+const CHALLENGE = /javascript is disabled|enable javascript|pardon our interruption|access denied|checking your browser|controlla(?:ndo)? il (?:tuo )?browser/i;
+
+/** Il testo del venditore ripulito; se non ne resta nulla, il titolo. */
+export function listingDescription(raw, title) {
+  const text = String(raw || '').trim();
+  // Il testo delle pagine di eBay non è una descrizione: va riletta, non sostituita.
+  if (isEbayBoilerplate(text) || isEbayPageText(text)) return '';
+  return cleanSellerText(text) || cleanSellerText(title);
 }
 
 /**
- * Descrizioni salvate dalle versioni prima della 2.6.1: potevano cominciare
- * con «eBay» (il titolo del documento, anche con un pezzo di tag) o essere
- * una frase di eBay. Restituisce il testo del venditore, oppure ''.
+ * Descrizioni salvate dalle versioni precedenti: potevano cominciare con «eBay»
+ * (il titolo del documento, anche con un pezzo di tag) o essere una frase di
+ * eBay. Restituisce il testo del venditore, oppure ''.
  */
 export function repairStoredDescription(value) {
-  const text = String(value || '').trim();
-  if (isEbayBoilerplate(text)) return '';
-  return text.replace(/^ebay\b[\s:–—-]*(?:(?:div|p)\s*>+[\s:–—-]*)?/i, '').trim();
+  return listingDescription(value, '');
 }
 
 // ---------------------------------------------------------------- Categoria

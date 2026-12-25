@@ -126,7 +126,7 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
     if (s) { await sleep(500); s = (await snapshot(r.tabId, readIsbn)) || s; } // la pagina di un annuncio chiuso cambia ancora
     if (!s) return { status: 0, html: '', finalUrl: url, error: 'impossibile leggere la pagina aperta' };
     if (s.signedIn && !r.incognito) return ACCOUNT;
-    const out = { status: s.status || 200, html: s.html || '', finalUrl: s.url || url, isbn: s.isbn || '' };
+    const out = { status: s.status || 200, html: s.html || '', finalUrl: s.url || url, isbn: s.isbn || '', bookSpecs: s.bookSpecs || null };
     if (after) await after(out);
     return out;
   });

@@ -22,9 +22,9 @@ describe('Pagina eBay: descrizione e foto', (it) => {
     assert.equal(htmlToText('<div style="display:none">mai chiuso <p>Testo vero'), 'mai chiuso\n\nTesto vero');
     assert.equal(htmlToText('prezzo 5 < 10 <b>ok</b>'), 'prezzo 5 < 10 ok');
   });
-  it('un testo del venditore che nomina eBay o la spedizione resta intero', () => {
+  it('un testo del venditore che nomina la spedizione resta; la parola «eBay» si toglie', () => {
     const own = 'Visita il Negozio eBay per altre offerte.\n\nSpedizione, restituzioni e pagamenti: leggere bene.';
-    assert.equal(descriptionFromPage(ebayDescriptionPage(`<p>${own.split('\n\n').join('</p><p>')}</p>`)), own);
+    assert.equal(descriptionFromPage(ebayDescriptionPage(`<p>${own.split('\n\n').join('</p><p>')}</p>`)), own.replace(' eBay', ''));
   });
   it('descrizioni salvate prima: ripulite o da rileggere', () => {
     assert.equal(repairStoredDescription('eBay div> - Volume completo.'), 'Volume completo.');

@@ -170,7 +170,7 @@ async function saveCaptured(raw, { partial = false, withPreview = true } = {}) {
   const row = { ...raw };
   let descriptionMissing = false;
   if (row.platform === 'ebay' && !partial) {
-    row.description = await ebayDescription(row.externalId, 1);
+    row.description = await ebayDescription(row.externalId, 1, row.title);
     if (!row.description) descriptionMissing = true;
   }
   const built = buildRecord(row, MAPPING, { platform: row.platform, source: 'extension' });
@@ -453,7 +453,7 @@ async function ebayItemPage(t, { description = false, readIsbn = true } = {}) {
       if (!description || parseListingUrl(p.finalUrl)?.externalId !== t.externalId) return;
       listing = classifyListingPage({ platform: 'ebay', externalId: t.externalId, ...p });
       // Il riquadro della descrizione può finire di caricarsi dopo la pagina.
-      const text = listing.data && await ebayDescription(t.externalId);
+      const text = listing.data && await ebayDescription(t.externalId, 8, listing.data.title);
       if (text) listing.data.description = text;
     },
   }));
@@ -480,6 +480,9 @@ async function checkListing(msg) {
   if (onEbay && r.state === 'active' && page.isbn && parseListingUrl(page.finalUrl)?.externalId === t.externalId) {
     r.data = { ...(r.data || {}), isbn: page.isbn };
   }
+  if (onEbay && r.state === 'active' && page.bookSpecs && parseListingUrl(page.finalUrl)?.externalId === t.externalId) {
+    r.data = { ...(r.data || {}), bookSpecs: page.bookSpecs };
+  }
   return {
     ...r, method: onEbay ? 'tab' : 'fetch', url: t.url, finalUrl: page.finalUrl, httpStatus: page.status, retryAfterMs: page.retryAfterMs || 0, checkedAt: new Date().toISOString(),
     ...(page.resting ? { resting: true } : {}), ...(page.own ? { own: true } : {}), ...(page.account ? { account: true } : {}),
@@ -491,7 +494,7 @@ async function checkListing(msg) {
  * della pagina appena aperta (fino a 4 s di attesa); altrimenti la pagina
  * pubblica della descrizione (itm.ebaydesc.com), una richiesta normale.
  */
-async function ebayDescription(itemId, tries = 8) {
+async function ebayDescription(itemId, tries = 8, title = '') {
   if (!/^\d{9,15}$/.test(String(itemId))) return '';
   const key = `desc:${itemId}`;
   for (let i = 0; i < tries; i++) {
@@ -501,7 +504,7 @@ async function ebayDescription(itemId, tries = 8) {
   }
   const page = await fetchPage(descriptionPageUrl(itemId), 'itm.ebaydesc.com');
   if (page.status !== 200 || !page.html) return '';
-  return descriptionFromPage(page.html).slice(0, 20000);
+  return descriptionFromPage(page.html, title);
 }
 
 // Elenco pubblico delle inserzioni di un venditore eBay (una pagina dei

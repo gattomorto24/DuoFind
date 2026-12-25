@@ -166,12 +166,14 @@
     if (msg.type === 'pageSnapshot') {
       try {
         const nav = performance.getEntriesByType('navigation')[0];
+        const item = msg.readIsbn === false ? null : X?.extractItem(document, location.href);
         reply({
           url: location.href,
           status: (nav && nav.responseStatus) || 0,
           readyState: document.readyState,
           signedIn: globalThis.DuoFindEbayList ? globalThis.DuoFindEbayList.signedIn(document) : null,
-          isbn: msg.readIsbn === false ? '' : X?.extractItem(document, location.href)?.isbn || '',
+          isbn: item?.isbn || '',
+          bookSpecs: item?.bookSpecs || null,
           html: document.documentElement.outerHTML.slice(0, 8 * 1024 * 1024),
         });
       } catch (e) {

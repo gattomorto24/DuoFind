@@ -1162,7 +1162,7 @@
         const refreshedItem = await refreshOfficialEbayDescription(item);
         const description = refreshedItem.description;
         if (description) {
-          const applied = await setDescriptionVerified(formatListingDescription(description));
+          const applied = await setDescriptionVerified(fitDescription(formatListingDescription(description)));
           showPanelNotice(applied ? "Descrizione ufficiale ricompilata." : "Descrizione trovata, ma Vinted non l'ha ancora accettata: premi Ricompila una volta che il campo e visibile.");
         } else {
           clearAutomaticEbayPlaceholder();
@@ -1227,7 +1227,9 @@
       // Testo fisso di Duo AI in fondo (spedizione, saluti…), così com'è scritto.
       const max = findDescriptionInput(["description", "descrizione"])?.maxLength;
       if (replacement && max > 0 && descriptionValue.length > max) return { descriptionMax: max };
-      const expectedDescription = replacement ? descriptionValue : withDescriptionSuffix(formatListingDescription(descriptionValue), options.descriptionSuffix);
+      // Il testo fisso in fondo resta intero: si accorcia solo la descrizione.
+      const room = (max > 0 ? max : DESCRIPTION_LIMIT) - (options.descriptionSuffix ? String(options.descriptionSuffix).trim().length + 2 : 0);
+      const expectedDescription = replacement ? descriptionValue : withDescriptionSuffix(fitDescription(formatListingDescription(descriptionValue), room), options.descriptionSuffix);
       let descriptionFixed = expectedDescription ? await setDescriptionVerified(expectedDescription, replacement) : false;
       await setPriceVerified(priceValue, params.price || workingItem.originalPrice || workingItem.price);
       const imageSources = dedupeImageSources([
@@ -2075,16 +2077,25 @@
     return text.replace(/(\p{L})/u, char => char.toLocaleUpperCase("it-IT"));
   }
 
+  // Vinted accetta al massimo 2000 caratteri: si taglia a fine frase o riga.
+  const DESCRIPTION_LIMIT = 2000;
+  function fitDescription(text = "", limit = DESCRIPTION_LIMIT) {
+    if (text.length <= limit) return text;
+    const cut = text.slice(0, limit + 1);
+    const end = Math.max(cut.lastIndexOf("\n"), cut.lastIndexOf(". ") + 1);
+    return text.slice(0, end > limit / 2 ? end : cut.lastIndexOf(" ")).trim();
+  }
+
   function formatListingDescription(value = "") {
     let text = cleanMarketplaceDescription(value);
     if (currentPlatform.key === "vinted") {
       text = text.split("\n").map(line => line
         .replace(/^(?:ebay\b\s*)?(?:div|p)\s*>+\s*[-:–—\s]*/i, "")
         .replace(/\b(?:https?:\/\/)?(?:[a-z0-9-]+\.)*ebay\.[a-z]{2,}(?:\.[a-z]{2,})?(?:\/[^\s<>()]*)?/gi, "")
-        .replace(/\b(?:(?:su|da|di)\s+)?ebay\b/gi, "")
-        .replace(/^\s*[-:–—|>.,;]+\s*/, "")
+        .replace(/\b(?:(?:su|sul|sulla|da|di|in|tramite|via|on)\s+)?e-?bay\b/gi, "")
+        .replace(/^\s*[:–—|>.,;]+\s*/, "")
         .replace(/\s+([,.!?;:])/g, "$1")
-        .trim()).filter(Boolean).join("\n");
+        .trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
     }
     return sentenceCaseDescription(text);
   }
@@ -2104,7 +2115,8 @@
     return text
       .split("\n")
       .map(cleanDescriptionLine)
-      .filter(line => line && !isMarketplaceDescriptionNoise(line))
+      // Le righe vuote separano le parti del testo: si tengono.
+      .filter(line => !line || !isMarketplaceDescriptionNoise(line))
       .join("\n")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
@@ -2113,7 +2125,8 @@
   function cleanDescriptionLine(value = "") {
     return cleanText(value)
       .replace(/^(?:descrizione|description)\s*[:=\-]\s*/i, "")
-      .replace(/^(?:[>+*#_=|/\\-]\s*)+/, "")
+      // Il trattino singolo di un elenco («- Autore») si tiene.
+      .replace(/^(?:(?:[>+*#_=|/\\]|-(?=\s*[-:>]))\s*)+/, "")
       .replace(/(?:\s*[+=_*#|]{2,}\s*)+/g, " ")
       .replace(/(?:\s*-{3,}\s*)+/g, " ")
       .replace(/\s*(?:\|\s*|-+\s*)eBay(?:\.[a-z.]+)?\s*$/i, "")
@@ -2165,15 +2178,19 @@
           itemUrl: item.itemUrl || item.ebayUrl,
           ebayUrl: item.ebayUrl || item.itemUrl,
           itemNumber: item.itemNumber || item.itemId || "",
-          itemId: item.itemId || item.itemNumber || ""
+          itemId: item.itemId || item.itemNumber || "",
+          title: item.title || "",
+          description: item.description || ""
         }
       });
       // È già solo il testo del venditore: niente filtri, e gli a capo restano.
       const officialDescription = String(result?.description || "").trim();
+      // La copia salvata ripulita dal service worker: "" se era testo di eBay.
+      const saved = typeof result?.savedDescription === "string" ? result.savedDescription : String(item.description || "");
       // Una risposta valida dell'endpoint ha sempre priorita sulla copia
       // memorizzata: evita di riproporre testi promozionali o vecchi.
-      const description = officialDescription || (hasUsableEbayDescription(item.description) ? String(item.description).trim() : "");
-      if (!description || !officialDescription) return item;
+      const description = officialDescription || (hasUsableEbayDescription(saved) ? saved.trim() : "");
+      if (!officialDescription && description === String(item.description || "")) return item;
       const nextItem = {
         ...item,
         description,

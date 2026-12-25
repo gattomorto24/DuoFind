@@ -13,6 +13,7 @@ import { renderSettings } from './ui/views/settings.js';
 import { renderReleaseNotes } from './ui/views/release-notes.js';
 import { renderVinted } from './ui/views/vinted.js';
 import { renderMigration } from './ui/views/migration.js';
+import { renderCatalogs } from './ui/views/catalogs.js';
 import { renderSales } from './ui/views/sales.js';
 import { renderChecks } from './ui/views/checks.js';
 import { checkStatusUI, scheduleAutoStatusCheck, setStatusHooks, backgroundRunning } from './ui/status-runner.js';
@@ -35,6 +36,7 @@ const ROUTES = {
   migrazione: { title: 'Migrazione eBay → Vinted', icon: 'folder', render: renderMigration },
   verifiche: { title: 'Verifiche', icon: 'inbox', render: (m, c, p) => renderChecks(m, c, p), count: () => state.view.gone?.todo || 0, alert: true },
   venduti: { title: 'Venduti', icon: 'review', render: renderSales },
+  cataloghi: { title: 'Cataloghi libri', icon: 'list', render: renderCatalogs },
   duplicati: { title: 'Doppi', icon: 'copy', render: (m, c) => renderMatches(m, c, { mode: 'dup' }), count: () => state.view.accepted.length },
   verificare: { title: 'Da controllare', icon: 'review', render: (m, c) => renderMatches(m, c, { mode: 'review' }), count: () => state.view.review.length },
   'solo-ebay': { title: 'Solo eBay', icon: 'single', render: (m, c, p) => renderListings(m, c, { fixedPlatform: 'ebay', onlySingles: true, params: p }), count: () => state.view.soloEbay.length },
@@ -45,7 +47,7 @@ const ROUTES = {
   impostazioni: { title: 'Impostazioni', icon: 'settings', render: (m, c, p) => renderSettings(m, c, p) },
   novita: { title: 'Note di rilascio', icon: 'sparkle', render: (m) => renderReleaseNotes(m) },
 };
-const NAV = [['', ['dashboard', 'migrazione', 'verifiche', 'venduti']], ['Strumenti', ['vinted', 'importa', 'impostazioni', 'novita']]];
+const NAV = [['', ['dashboard', 'migrazione', 'verifiche', 'venduti', 'cataloghi']], ['Strumenti', ['vinted', 'importa', 'impostazioni', 'novita']]];
 
 let current = { name: 'dashboard', params: {} };
 

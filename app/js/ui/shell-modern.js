@@ -24,6 +24,7 @@ export const SECTIONS = [
   { key: 'checks', title: 'Verifiche', icon: 'inbox', routes: ['verifiche'] },
   { key: 'sales', title: 'Venduti', icon: 'review', routes: ['venduti'] },
   { key: 'vinted', title: 'Vinted', icon: 'send', routes: ['vinted'] },
+  { key: 'books', title: 'Libri', icon: 'list', routes: ['cataloghi'] },
   { key: 'import', title: 'Importa', icon: 'upload', routes: ['importa'], bottom: true },
   { key: 'settings', title: 'Impostazioni', icon: 'settings', routes: ['impostazioni', 'novita'], bottom: true },
 ];
@@ -34,6 +35,7 @@ export const PAGES = {
   migrazione: { tab: 'Migrazione eBay → Vinted', sub: 'Categorie del negozio e annunci ancora da pubblicare' },
   verifiche: { tab: 'Verifiche', sub: 'Annunci spariti da eBay o da Vinted: controlla se toglierli anche dall\'altra parte' },
   venduti: { tab: 'Venduti', sub: 'Disponibilità degli articoli collegati fra eBay e Vinted' },
+  cataloghi: { tab: 'Cataloghi libri', sub: 'Il file dei tuoi libri per Comprovendolibri, AbeBooks e Maremagnum' },
   verificare: { tab: 'Da controllare', sub: 'Potrebbero essere lo stesso oggetto: guarda le foto e decidi tu' },
   annunci: { tab: 'Tutti', sub: 'Tutti i tuoi annunci eBay e Vinted, con filtri e ricerca' },
   duplicati: { tab: 'Doppi', sub: 'Lo stesso oggetto su eBay e su Vinted' },

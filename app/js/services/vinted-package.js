@@ -8,7 +8,7 @@ import { FINAL_STATES } from './listing-status.js';
 import { isOther } from './accounts.js';
 import { toCsv } from '../import/csv.js';
 import { writeZipAsync } from '../lib/zip.js';
-import { repairStoredDescription } from '../import/ebay-page.js';
+import { repairStoredDescription, listingDescription } from '../import/ebay-page.js';
 import '../../../cronobridge/autopilot-core.js';
 
 const core = globalThis.CronoBridgeAutopilotCore;
@@ -58,14 +58,16 @@ export function packagePhotos(l) {
 /** Voce della coda di CronoBridge per un annuncio eBay di DuoFind. */
 export function queueItemFromListing(l, now = new Date().toISOString()) {
   const price = priceText(l.price);
-  const description = repairStoredDescription(l.description);
+  const title = core.listingTitle(l.title) || String(l.title || '').slice(0, 100);
+  // Solo spedizione e pagamenti: al posto della descrizione va il titolo.
+  const description = listingDescription(l.description, title);
   return {
     key: `${KEY_PREFIX}${l.id}`,
     itemId: l.externalId || '',
     itemNumber: l.externalId || '',
     ebayUrl: ebayUrl(l),
     itemUrl: ebayUrl(l),
-    title: core.listingTitle(l.title) || String(l.title || '').slice(0, 100),
+    title,
     description: description.slice(0, 10000),
     descriptionSource: description ? 'duofind' : '',
     originalPrice: price,

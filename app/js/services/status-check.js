@@ -139,8 +139,9 @@ export function startStatusCheck({
     const at = new Date().toISOString();
     await repo.patchListings([[l.id, {
       ...(r.state === 'unknown' && !r.data?.images?.length ? { photosTriedAt: at } : { photosCheckedAt: at, ...(l.platform === 'ebay' ? { galleryReadAt: at } : {}) }),
-      ...(readIsbn && l.platform === 'ebay' && r.state === 'active' && cfg.fillMissing !== false ? { isbnCheckedAt: at } : {}),
+      ...(readIsbn && l.platform === 'ebay' && r.state === 'active' && cfg.fillMissing !== false ? { isbnCheckedAt: at, bookDataCheckedAt: at } : {}),
       ...(sheet && r.data ? { sheet: { at, description: String(r.data.description || '').trim().slice(0, 20000), photos: r.data.fullImages || r.data.images || [], category: r.data.category || [] } } : {}),
+      ...(l.platform === 'ebay' && r.data?.bookSpecs ? { bookSpecs: r.data.bookSpecs } : {}),
     }]]).catch(() => {});
     sum.read.push(l.id);
     onRead(l.id);

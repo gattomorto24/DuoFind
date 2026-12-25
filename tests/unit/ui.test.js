@@ -204,7 +204,7 @@ describe('Comandi e sezioni della 2.0', (it) => {
     assert.ok(pub.disabled && /estensione/i.test(pub.disabled));
   });
   it('ogni pagina sta in una sola sezione e ha titolo e descrizione', () => {
-    const routes = ['dashboard', 'migrazione', 'verifiche', 'venduti', 'vinted', 'importa', 'impostazioni', 'novita'];
+    const routes = ['dashboard', 'migrazione', 'verifiche', 'venduti', 'cataloghi', 'vinted', 'importa', 'impostazioni', 'novita'];
     for (const r of routes) {
       assert.equal(SECTIONS.filter((s) => s.routes.includes(r)).length, 1, `pagina ${r}`);
       assert.ok(PAGES[r]?.tab && PAGES[r]?.sub, `titolo di ${r}`);

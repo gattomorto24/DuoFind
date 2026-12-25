@@ -75,6 +75,20 @@
     return '';
   };
 
+  // Dati del libro dalle specifiche dell'oggetto, per i cataloghi libri.
+  function bookSpecsOf(spec) {
+    const out = {
+      author: pick(spec, ['autore', 'autori', 'author']),
+      publisher: pick(spec, ['editore', 'casa editrice', 'publisher']),
+      year: pick(spec, ['anno di pubblicazione', 'anno', 'publication year', 'anno di stampa']),
+      binding: pick(spec, ['formato', 'rilegatura', 'format']),
+      language: pick(spec, ['lingua', 'language']),
+      genre: pick(spec, ['genere', 'argomento', 'genre', 'topic']),
+    };
+    const found = Object.entries(out).filter(([, v]) => v).map(([k, v]) => [k, String(v).slice(0, 200)]);
+    return found.length ? Object.fromEntries(found) : null;
+  }
+
   function ebayItem(doc, info) {
     const ld = jsonLdProducts(doc)[0] || {};
     const offer = ldOffer(ld.offers);
@@ -95,7 +109,8 @@
       externalId: info.externalId,
       url: `https://${info.domain}/itm/${info.externalId}`,
       title,
-      // Mai dai dati della pagina: la descrizione del venditore è nel riquadro.
+      // La descrizione non si prende da qui (i dati strutturati hanno testo di
+      // eBay): arriva dal riquadro del venditore, vedi ebaydesc.js.
       description: '',
       descriptionUrl: descFrame ? descFrame.getAttribute('src') : null,
       price: price === '' ? null : price,
@@ -108,6 +123,7 @@
       sku: pick(spec, ['mpn', 'codice prodotto', 'style code', 'codice modello']),
       isbn: pick(spec, ['isbn', 'isbn-10', 'isbn-13', 'isbn 10', 'isbn 13']) || ld.isbn || (/^97[89]\d{10}$/.test(String(ld.gtin13 || '')) ? ld.gtin13 : ''),
       images,
+      bookSpecs: bookSpecsOf(spec),
     };
   }
 

@@ -753,6 +753,13 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.ok(/Volume completo/i.test(win.mock.published[0].description));
     assert.ok(!/ebay|div>/i.test(win.mock.published[0].description));
   }));
+  it('Duo AI: la descrizione resta com’è scritta, con gli a capo e senza «eBay»', () => withPage('', async (win) => {
+    win.start([item(1, { description: 'Volume di Mario Rossi.\n\nScheda Tecnica\n- Autore: Mario Rossi\nVenduto su eBay.', ebayUrl: 'https://www.ebay.it/itm/300000000001' })],
+      { category: 'Narrativa', isbn: '9788812345670' });
+    const s = await finished(win);
+    assert.equal(s.done, 1, JSON.stringify(s.blocked));
+    assert.equal(win.mock.published[0].description, 'Volume di Mario Rossi.\n\nScheda Tecnica\n- Autore: Mario Rossi\nVenduto.');
+  }));
   it('Duo AI: testo in fondo anche con una descrizione troppo lunga', () => withPage('?maxdesc=80', async (win) => {
     win.start([item(1, { description: 'Un romanzo inventato '.repeat(20) })], { descriptionSuffix: 'Spedisco entro 24 ore.' });
     const s = await finished(win);

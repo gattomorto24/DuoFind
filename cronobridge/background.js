@@ -8,7 +8,7 @@
 //  - la descrizione eBay si chiede senza simulare la pagina di provenienza;
 //  - FETCH_IMAGE scarica solo foto dei siti degli annunci.
 
-import { EBAY_PHOTO_LIMIT, descriptionFromPage, descriptionPageUrl, galleryPhotos, repairStoredDescription } from "../app/js/import/ebay-page.js";
+import { EBAY_PHOTO_LIMIT, descriptionFromPage, descriptionPageUrl, galleryPhotos, listingDescription } from "../app/js/import/ebay-page.js";
 
 const IMAGE_EXT = /\.(?:jpe?g|png|webp|gif)(?:\?|$)/i;
 const ARCHIVE_DB = "ebay-vinted-archive";
@@ -100,7 +100,7 @@ async function extractListing(item) {
     // Le card eBay mostrano spesso il testo promozionale di eBay ("Le migliori
     // offerte…"), non la descrizione del venditore. Se il frame non ha ancora
     // risposto usiamo il suo endpoint solo come secondo tentativo.
-    const fetchedDescription = directDescription || await withinRequestBudget(() => fetchDescription(itemNumber)) || "";
+    const fetchedDescription = directDescription || await withinRequestBudget(() => fetchDescription(itemNumber, item.title || page.title)) || "";
     const information = buildEbayInformation2({
       item,
       page,
@@ -177,8 +177,9 @@ async function refreshEbayDescription(item = {}) {
   if (!isEbayUrl(url)) return { ok: false, description: "", source: "" };
   const itemNumber = item.itemNumber || item.itemId || url.match(/\d{8,15}/)?.[0] || "";
   try {
-    const description = (await fetchDescription(itemNumber)).slice(0, 10000);
-    return { ok: Boolean(description), description, source: description ? "ebay_item" : "" };
+    const description = await fetchDescription(itemNumber, item.title);
+    // La copia salvata, ripulita: chi compila il modulo usa questa se eBay non risponde.
+    return { ok: Boolean(description), description, source: description ? "ebay_item" : "", savedDescription: listingDescription(item.description, item.title) };
   } catch {
     return { ok: false, description: "", source: "" };
   }
@@ -242,7 +243,7 @@ async function discoverEbayListing(url) {
     const pageResult = await pagePromise;
     if (pageResult.error) throw pageResult.error;
     const page = pageResult.page;
-    const fallbackDescription = directDescription ? "" : await withinRequestBudget(() => fetchDescription(page.itemNumber)) || "";
+    const fallbackDescription = directDescription ? "" : await withinRequestBudget(() => fetchDescription(page.itemNumber, page.title)) || "";
     const information = buildEbayInformation2({
       item: {},
       page,
@@ -680,7 +681,7 @@ function buildEbayInformation2({ item = {}, page = null, openedListing = null, d
   // Solo il testo del venditore: dal suo documento, dal riquadro della pagina
   // aperta o, se eBay non risponde, quello già salvato (ripulito).
   const sellerDescription = directDescription || opened.description;
-  const description = sellerDescription || repairStoredDescription(item.description);
+  const description = sellerDescription || listingDescription(item.description, title);
   // La galleria dell'annuncio, tutta e nell'ordine del venditore. Le foto
   // della card (che può contenerne di altri oggetti) valgono solo senza.
   const gallery = mergeEbayListingImages(page?.images || [], opened.images || []);
@@ -826,11 +827,11 @@ function detectSourcePlatform(url = "") {
 // La descrizione del venditore sta in un documento a parte, uno per annuncio
 // (vedi ebay-page.js). Richiesta normale, senza aprire schede; "" se il
 // venditore non ha scritto niente o eBay non risponde.
-async function fetchDescription(itemNumber) {
+async function fetchDescription(itemNumber, title = "") {
   if (!/^\d{8,15}$/.test(String(itemNumber || ""))) return "";
   try {
     const response = await fetch(descriptionPageUrl(itemNumber), { credentials: "omit" });
-    return response.ok ? descriptionFromPage(await response.text()) : "";
+    return response.ok ? descriptionFromPage(await response.text(), title) : "";
   } catch {
     return "";
   }
