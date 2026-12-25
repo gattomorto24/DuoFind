@@ -108,3 +108,38 @@ export function describeSource(s = {}, meta = {}) {
   if (s.price_min != null || s.price_max != null) bits.push(s.price_min == null ? `fino a ${euro(s.price_max)}` : s.price_max == null ? `da ${euro(s.price_min)}` : `da ${euro(s.price_min)} a ${euro(s.price_max)}`);
   return bits.join(', ') || 'Tutti quelli non ancora su Vinted';
 }
+
+const SITE = { ebay: 'eBay', vinted: 'Vinted' };
+const READING = { update: 'Aggiorna l’archivio', full: 'Sincronizzazione completa', check: 'Controlla gli annunci' };
+const READING_STEP = { avvio: 'Comincia', profili: 'Legge i profili', pagine: 'Controlla gli annunci', foto: 'Salva le foto', annunci: 'Salva gli annunci in cartelle', analisi: 'Cerca i doppi' };
+const megabytes = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1).replace('.', ',')} GB` : `${num(Math.max(1, b / 1e6))} MB`);
+const profileText = (p) => (p.total != null ? `${num(p.found)} di ${num(p.total)}` : p.found ? num(p.found) : '');
+const profileLine = (p, live) => ({
+  name: [SITE[p.site], p.name].filter(Boolean).join(' '), state: p.state, share: p.state === 'done' ? 1 : p.total ? Math.min(1, p.found / p.total) : 0, error: p.error || '',
+  text: { waiting: live ? 'in attesa' : 'mai letto', reading: profileText(p) || 'comincia', done: plural(p.found, 'annuncio', 'annunci'), partial: [profileText(p), 'letto in parte'].filter(Boolean).join(', ') }[p.state] || '',
+});
+/**
+ * Letture dell'archivio raccontate dal computer: quella in corso e com'è andata l'ultima.
+ * @returns {null|{now: object|null, profiles: object[], when: string, full: object|null}} null: quel DuoFind non le racconta
+ */
+export function readingState(session, now) {
+  const r = session?.activity?.reading;
+  if (!r) return null;
+  const c = r.now;
+  const next = t(r.next_at);
+  return {
+    now: c ? {
+      kind: c.kind, title: READING[c.kind] || READING.update, auto: !c.manual, step: c.stopping ? 'Si ferma' : READING_STEP[c.step] || READING_STEP.avvio, phase: c.phase || '',
+      count: c.total ? `${num(c.done)} di ${num(c.total)}` : '', share: c.total ? Math.min(1, c.done / c.total) : null,
+      profiles: (c.profiles || []).map((p) => profileLine(p, true)),
+      extra: [c.to_read > c.read ? `letti ${num(c.read)} di ${num(c.to_read)}` : '', c.photos ? `${num(c.photos)} foto, ${megabytes(c.bytes)}` : '', c.left_ms ? `mancano circa ${lasting(Math.max(60000, c.left_ms))}` : '', c.started_at ? `da ${lasting(Math.max(1000, now - t(c.started_at)))}` : ''].filter(Boolean).join(' · '),
+    } : null,
+    profiles: (r.profiles || []).map((p) => profileLine(p, false)),
+    when: [r.read_at ? `Letti ${when(r.read_at, now).replace(/^(?=\d+:)/, 'alle ')}` : r.profiles?.length ? 'Mai letti finora' : 'Nessun profilo impostato su questo computer',
+      !r.profiles?.length ? '' : r.auto === false ? 'lettura automatica spenta' : next ? (next > now ? `prossima lettura ${when(r.next_at, now).replace(/^(?=\d+:)/, 'alle ')}` : 'prossima lettura fra poco') : ''].filter(Boolean).join(', '),
+    full: r.full ? {
+      title: r.full.complete ? 'Finita' : r.full.cancelled ? 'Fermata' : 'Finita in parte', tone: r.full.complete ? 'good' : r.full.stop ? 'warn' : 'off', stop: r.full.stop || '',
+      text: `${when(r.full.at, now)} · ${num(r.full.done)} di ${num(r.full.total)} annunci`,
+    } : null,
+  };
+}

@@ -19,6 +19,8 @@ import { parseVintedProfileInput, parseWardrobePage, WARDROBE_MAX_PAGES } from '
 import { buildRecord } from '../import/records.js';
 import { challengeOf, checkTarget, FINAL_STATES, isDenied } from './listing-status.js';
 import { OTHER, accountKey, isOther, otherAccountListings } from './accounts.js';
+import { clearReading, nextTry, savedReading, saveReading } from './ebay-reading.js';
+import { readsSlowly, rememberSlow } from './status-check.js';
 import { parallelPages, syncIntervalHours } from '../engine/defaults.js';
 
 const KEYS = ['platform', 'externalId', 'url', 'title', 'price', 'currency', 'condition', 'brand', 'size', 'images'];
@@ -55,6 +57,8 @@ export function missingProfiles(settings) {
   return ['ebay', 'vinted'].filter((k) => !p[k].length && !skip[k]);
 }
 
+/** Nome breve del profilo, per chi guarda l'avanzamento. */
+export const profileName = (platform, who) => (platform === 'ebay' ? who.user || who.store : who.login || who.memberId) || '';
 export const profileLabel = (platform, who) => (platform === 'ebay' ? `${who.user || `negozio ${who.store}`} (${who.domain})` : `${who.login || `membro ${who.memberId}`} (${who.domain})`);
 
 /** È ora di risincronizzare? */
@@ -71,12 +75,12 @@ export function syncDue(settings, lastSync, now = Date.now()) {
 // poi ci si ferma. Una verifica anti-robot o un accesso da fare non si ritentano.
 const refused = (r) => r?.status === 403 && isDenied(challengeOf(r.status, r.html || '', r.finalUrl || ''));
 const MAX_REFUSALS = 2;
-async function politely(fn, { sleep, ctl, onWait, denied = false }) {
+async function politely(fn, { sleep, ctl, onWait, denied = false, pauses = 0 }) {
   for (let slow = 0; ;) {
     const r = await fn();
     const no = denied && refused(r);
     if (r?.status !== 429 && !no) return r;
-    if (++slow > (no ? MAX_REFUSALS : MAX_SLOWDOWNS) || ctl?.stopped) return { ...r, gaveUp: true };
+    if (++slow > (pauses || (no ? MAX_REFUSALS : MAX_SLOWDOWNS)) || ctl?.stopped) return { ...r, gaveUp: true };
     const ms = Math.max(Number(r.retryAfterMs) || 0, (no ? 180000 : 60000) * slow);
     // Attese lunghe a pezzi: così «Ferma» vale subito e chi guarda vede il tempo che manca.
     const step = ms > 60000 ? 20000 : ms;
@@ -119,6 +123,7 @@ export async function resolveEbaySeller(who, { request = extensionRequest } = {}
   let r;
   try { r = await request('sellerPage', { store: who.store, domain: who.domain }, 120000); } catch (e) { return { error: e.message }; }
   const problem = challengeOf(r.status || 0, r.html || '', r.finalUrl || '');
+  if (r.status === 429 || refused(r)) return { blocked: true, refused: true, error: `eBay non concede altre pagine per ora (HTTP ${r.status})` };
   if (problem) return { blocked: true, error: `eBay: ${problem}. DuoFind non la aggira: apri eBay nel browser, completa l'eventuale verifica e riprova.` };
   if (r.status === 404 || r.status === 410) return { error: `Negozio eBay «${who.store}» non trovato: controlla il link` };
   if (r.status >= 400 || !r.status) return { error: `eBay ha risposto con un errore (HTTP ${r.status || 'nessuna risposta'})` };
@@ -129,19 +134,24 @@ export async function resolveEbaySeller(who, { request = extensionRequest } = {}
 
 /**
  * Tutte le inserzioni in vendita di un venditore eBay.
+ * `resume`: riparte da una lettura lasciata a metà (rilegge l'ultima pagina, nel
+ * caso l'elenco sia scalato); `onSaved`: riceve il punto raggiunto a ogni pagina;
+ * `pauses`: quante attese fare prima di rinunciare (0: quelle normali).
+ * Con `refused: true` eBay non concede altre pagine per ora.
  * @returns {Promise<{items: object[], total: number|null, complete: boolean, pages: number, otherSellers: number, error?: string, blocked?: boolean}>}
  */
-export async function readEbayProfile(whoIn, { request = extensionRequest, sleep = sleepMs, delayMs = 3000, onProgress = () => {}, ctl = {}, categoryId = "", storeCategory = null, onPage = null, parallel = 1 } = {}) {
-  const found = new Map();
-  let total = null; let page = 1; let otherSellers = 0;
+export async function readEbayProfile(whoIn, { request = extensionRequest, sleep = sleepMs, delayMs = 3000, onProgress = () => {}, ctl = {}, categoryId = "", storeCategory = null, onPage = null, parallel = 1, resume = null, onSaved = null, pauses = 0 } = {}) {
+  const found = new Map((resume?.items || []).map((it) => [it.externalId, it]));
+  const from = Math.max(1, resume?.page || 1);
+  let total = resume?.total ?? null; let page = from; let otherSellers = 0;
   const maxPages = storeCategory ? STORE_CATEGORY_MAX_PAGES : SELLER_MAX_PAGES;
   let pageSize = SELLER_PAGE_SIZE;
-  let who = whoIn;
+  let who = resume?.user ? { ...whoIn, user: resume.user } : whoIn;
   let ahead = [];
   if (!who.user && who.store) {
     onProgress(`eBay: lettura del negozio ${who.store}`);
     const r = await resolveEbaySeller(who, { request });
-    if (r.error) return finish(found, total, false, { pages: 0, otherSellers, error: r.error, blocked: !!r.blocked });
+    if (r.error) return finish(found, total, false, { pages: 0, otherSellers, error: r.error, blocked: !!r.blocked, refused: !!r.refused });
     who = r.who;
     await sleep(delayMs);
   }
@@ -150,7 +160,7 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
   }, 120000));
   while (page <= maxPages) {
     if (ctl.stopped) return finish(found, total, false, { pages: page, otherSellers, stopped: true });
-    onProgress(`eBay ${who.user}: pagina ${page}${total !== null ? ` · ${found.size} di ${total} inserzioni` : ''}`);
+    onProgress(`eBay ${who.user}: pagina ${page}${total !== null ? ` · ${found.size} di ${total} inserzioni` : ''}`, { found: found.size, total });
     let r;
     try {
       if (!ahead.length && parallel > 1 && page > 1 && total > 0) {
@@ -160,20 +170,23 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
       }
       if (ahead.length) {
         const response = ahead.shift();
-        if (response.error) throw response.error;
-        r = response.value;
+        if (response?.error) throw response.error;
+        r = response?.value;
       }
-      // Pagine insieme rifiutate: si riprende da questa, una alla volta.
-      const early = r?.status === 429 || refused(r) ? r : null;
-      if (early) { ahead = []; parallel = 1; }
+      // Pagine insieme rifiutate: si riprende da questa, una alla volta. Quelle
+      // arrivate bene restano valide: chiederle di nuovo consumerebbe altre letture.
+      const slowed = (x) => x?.status === 429 || refused(x);
+      const early = slowed(r) ? r : null;
+      if (early) { ahead = ahead.map((x) => (x?.value?.status === 200 && !slowed(x.value) ? x : null)); while (ahead.length && !ahead.at(-1)) ahead.pop(); parallel = 1; }
       if (!r || early) {
         let first = early;
         r = await politely(() => { const x = first; first = null; return x || fetchPage(page); }, {
-          sleep, ctl, denied: true, onWait: (ms) => onProgress(`eBay chiede di rallentare: riprendo fra ${Math.round(ms / 1000)} s`),
+          sleep, ctl, denied: true, pauses, onWait: (ms) => onProgress(`eBay chiede di rallentare: riprendo fra ${Math.round(ms / 1000)} s`),
         });
       }
     } catch (e) { return finish(found, total, false, { pages: page, otherSellers, error: e.message }); }
-    if (r.status === 429) return finish(found, total, false, { pages: page, otherSellers, error: 'eBay continua a chiedere di rallentare' });
+    if (ctl.stopped && r.gaveUp) return finish(found, total, false, { pages: page, otherSellers, stopped: true });
+    if (r.status === 429 || refused(r)) return finish(found, total, false, { pages: page, otherSellers, refused: true, error: `eBay non concede altre pagine per ora (HTTP ${r.status})` });
     const problem = challengeOf(r.status, r.html || '', r.finalUrl || '');
     if (problem) return finish(found, total, false, { pages: page, otherSellers, blocked: true, error: `eBay: ${problem}. DuoFind non la aggira: apri eBay nel browser, completa l'eventuale verifica e riprova.` });
     if (r.status >= 400 || !r.status) return finish(found, total, false, { pages: page, otherSellers, error: `eBay ha risposto con un errore (HTTP ${r.status || 'nessuna risposta'})` });
@@ -186,7 +199,7 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
     }
     const parsed = parseSellerSearchHtml(r.html, who);
     if (storeCategory && page === 1 && parsed.hasNext && parsed.items.length) pageSize = parsed.items.length;
-    if (total === null) total = parsed.total;
+    if (total === null || (resume && page === from && parsed.total !== null)) total = parsed.total;
     otherSellers += parsed.otherSellers;
     let fresh = 0;
     for (const it of parsed.items) {
@@ -198,9 +211,10 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
       return finish(found, total, false, { pages: page, otherSellers, limited: true });
     }
     if (!parsed.hasNext) return finish(found, total, true, { pages: page, otherSellers });
-    if (!fresh) return finish(found, total, false, { pages: page, otherSellers, error: 'eBay ha ripetuto la stessa pagina dell\'elenco' });
+    if (!fresh && !(resume && page === from)) return finish(found, total, false, { pages: page, otherSellers, error: 'eBay ha ripetuto la stessa pagina dell\'elenco' });
+    if (onSaved) await onSaved({ user: who.user, page, total, items: [...found.values()] });
     page++;
-    if (!ahead.length) await sleep(delayMs);
+    if (!ahead[0]) await sleep(delayMs);
   }
   return finish(found, total, false, { pages: page - 1, otherSellers, error: `elenco troppo lungo (oltre ${maxPages} pagine)` });
 }
@@ -218,7 +232,7 @@ export async function readVintedProfile(who, { request = extensionRequest, sleep
   }, 120000));
   while (page <= WARDROBE_MAX_PAGES) {
     if (ctl.stopped) return finish(found, total, false, { pages: page, stopped: true });
-    onProgress(`Vinted ${who.login || who.memberId}: pagina ${page}${totalPages ? ` di ${totalPages}` : ''}${total !== null ? ` · ${found.size} di ${total} articoli` : ''}`);
+    onProgress(`Vinted ${who.login || who.memberId}: pagina ${page}${totalPages ? ` di ${totalPages}` : ''}${total !== null ? ` · ${found.size} di ${total} articoli` : ''}`, { found: found.size, total });
     let r;
     try {
       if (!ahead.length && parallel > 1 && page > 1 && totalPages >= page) {
@@ -285,6 +299,34 @@ const markedMissingBefore = (l) => {
 };
 
 /**
+ * Il profilo eBay un pezzo per volta: riparte dal punto salvato, conserva ogni
+ * pagina letta e, se eBay non ne concede altre, dice quando riprende da solo.
+ */
+async function readEbayInSteps(who, options, settings) {
+  const saved = await savedReading(who);
+  const startedAt = saved?.startedAt || new Date().toISOString();
+  const slow = await readsSlowly('ebay');
+  let point = saved;
+  const r = await readEbayProfile(who, {
+    ...options, pauses: 1, resume: saved?.items?.length ? saved : null,
+    ...(slow ? { parallel: 1, delayMs: options.delayMs * 2 } : {}),
+    onSaved: async (p) => { point = { ...p, startedAt, tries: 0, retryAt: null }; await saveReading(who, point); },
+  });
+  if (r.refused) await rememberSlow('ebay');
+  if (r.complete || (!r.error && !r.stopped)) { await clearReading(who); return r; }
+  // Una verifica da completare a mano o «Ferma» non fanno ripartire niente da soli.
+  const advanced = r.items.length > (saved?.items?.length || 0);
+  const again = r.stopped || (r.blocked && !r.refused) ? { tries: 0, retryAt: null } : nextTry(saved?.tries, advanced);
+  await saveReading(who, { page: 1, total: null, items: [], ...point, startedAt, ...again });
+  if (r.refused) {
+    const kept = r.items.length ? ` Ho tenuto ${r.total ? `${r.items.length} inserzioni su ${r.total}` : `${r.items.length} inserzioni`}` : ' Non ho ancora potuto leggere niente';
+    const at = new Date(again.retryAt).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    r.error += `.${kept}: ${settings?.sync?.auto === false ? 'quando premi «Aggiorna» riparto da lì' : `riprendo da solo verso le ${at}, dal punto in cui sono arrivato`}. Se non vuoi aspettare, carica il rapporto di eBay da «Importa».`;
+  }
+  return r;
+}
+
+/**
  * Legge i profili configurati e aggiorna l'archivio.
  * @returns {Promise<{at: string, platforms: object, missing: object[], stops: object}>}
  */
@@ -294,6 +336,9 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
   const listings = await repo.getAllListings();
   const byId = new Map(listings.map((l) => [l.id, l]));
   const report = { at: new Date().toISOString(), platforms: {}, missing: [], stops: {} };
+  // Un rigo per profilo: chi guarda vede a che punto è ognuno.
+  const rows = new Map(['ebay', 'vinted'].filter((k) => platforms.includes(k)).flatMap((site) => profiles[site].map((who) => [who, { site, name: profileName(site, who), state: 'waiting', found: 0, total: null }])));
+  const say = (phase, who, patch) => { if (who) Object.assign(rows.get(who), patch); onProgress({ phase, profiles: [...rows.values()].map((r) => ({ ...r })) }); };
 
   for (const platform of ['ebay', 'vinted']) {
     if (!platforms.includes(platform)) continue;
@@ -306,11 +351,9 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
     for (const who of list) {
       const label = profileLabel(platform, who);
       labels.push(platform === 'ebay' ? (who.user || who.store) : (who.login || who.memberId));
-      const read = platform === 'ebay' ? readEbayProfile : readVintedProfile;
-      const r = await read(who, {
-        request, sleep, delayMs: delay(platform), onProgress: (t) => onProgress({ phase: t }), ctl,
-        strictCount: platform === 'vinted', parallel: parallelPages(settings, platform),
-      });
+      const options = { request, sleep, delayMs: delay(platform), onProgress: (t, seen) => say(t, who, { state: 'reading', ...seen }), ctl, parallel: parallelPages(settings, platform) };
+      const r = platform === 'ebay' ? await readEbayInSteps(who, options, settings) : await readVintedProfile(who, { ...options, strictCount: true });
+      say(`${NAME[platform]}: salvo gli annunci letti`, who, { state: r.complete ? 'done' : 'partial', found: r.items.length, total: r.total });
       res.profiles.push({ label, found: r.items.length, total: r.total, complete: r.complete, pages: r.pages, error: r.error || null });
       if (r.error) report.stops[platform] = [report.stops[platform], `${label}: ${r.error}`].filter(Boolean).join(' · ');
       if (!r.complete) res.complete = false;
@@ -353,45 +396,112 @@ export async function syncProfiles({ settings, request = extensionRequest, sleep
     }
     if (res.complete) {
       const seen = new Set(records.map((r) => r.id));
-      // Profilo cambiato: gli annunci dell'account di prima non sono spariti.
-      const { aside: others, kept } = otherAccountListings({ platform, listings, seen, profiles: list, imports: await repo.listImports(), readAt: report.at });
-      const otherIds = new Set([...others, ...kept].map((l) => l.id));
-      res.otherAccount = others.length;
-      const aside = others.filter((l) => !isOther(l));
-      res.setAside = aside.length;
-      await repo.setAvailability(aside.map((l) => [l.id, {
-        state: OTHER, detail: `Non è del profilo ${labels.join(', ')}, collegato adesso: DuoFind l'ha messo da parte`,
-        checkedAt: now, method: 'profile-other', evidence: ['elenco del profilo letto per intero'],
-      }]), { notify: false });
-      const missing = listings.filter((l) => l.platform === platform && checkTarget(l) && !seen.has(l.id) && !otherIds.has(l.id) && !FINAL_STATES.has(l.availability?.state));
-      res.missing = missing.length;
-      report.missing.push(...missing);
-      // DuoFind sa che c'erano: ora sono «Forse venduto» finché la pagina
-      // dell'annuncio non dice di più. Non quelli che la pagina ha già
-      // trovato nascosti o esauriti (nel profilo pubblico non compaiono).
-      await repo.setAvailability(missing.filter((l) => !markedMissingBefore(l)).map((l) => [l.id, {
-        state: 'missing', detail: `Non c'è più nel profilo ${labels.join(', ')}: probabilmente venduto o mancante`,
-        checkedAt: now, method: 'profile-missing', evidence: ['elenco del profilo letto per intero'],
-      }]), { notify: false });
+      const gone = await settleAbsent({ platform, listings, seen, profiles: list, labels, at: report.at, now });
+      Object.assign(res, { otherAccount: gone.others, setAside: gone.aside, missing: gone.missing.length });
+      report.missing.push(...gone.missing);
     }
     report.platforms[platform] = res;
   }
   // Una lettura della sola Vinted non rende fresco anche l'elenco eBay.
   if (platforms.includes('ebay') && platforms.includes('vinted')) {
     await repo.setMeta('lastProfileSync', { at: report.at, platforms: report.platforms, stops: report.stops, interrupted: !!ctl.stopped || Object.keys(report.stops).length > 0 });
-  }
+  } else if (platforms.includes('ebay')) await noteEbayRead(report.platforms.ebay, report.stops.ebay);
   // Ultima lettura completa per piattaforma: resta anche se un giro
   // successivo si ferma a metà (serve a «Da cancellare»).
   const complete = Object.entries(report.platforms).filter(([, r]) => r.complete).map(([k]) => k);
-  if (complete.length) {
-    const prev = (await repo.getMeta('lastCompleteRead')) || {};
-    await repo.setMeta('lastCompleteRead', { ...prev, ...Object.fromEntries(complete.map((k) => [k, report.at])) });
-    // Quanti annunci c'erano in questa lettura e in quella prima («Verifiche»).
-    const reads = (await repo.getMeta('profileReads')) || {};
-    for (const k of complete) reads[k] = { at: report.at, live: report.platforms[k].live, prev: reads[k] ? { at: reads[k].at, live: reads[k].live } : null };
-    await repo.setMeta('profileReads', reads);
-  }
+  if (complete.length) await noteComplete(Object.fromEntries(complete.map((k) => [k, report.platforms[k].live])), report.at);
   return report;
+}
+
+/**
+ * Elenco letto per intero: cosa fare degli annunci che non ci sono.
+ * @param {{platform: string, listings: object[], seen: Set<string>, profiles: object[], labels: string[], at: string, now: string}} p
+ */
+async function settleAbsent({ platform, listings, seen, profiles, labels, at, now, evidence = 'elenco del profilo letto per intero' }) {
+  // Profilo cambiato: gli annunci dell'account di prima non sono spariti.
+  const { aside: others, kept } = otherAccountListings({ platform, listings, seen, profiles, imports: await repo.listImports(), readAt: at });
+  const otherIds = new Set([...others, ...kept].map((l) => l.id));
+  const aside = others.filter((l) => !isOther(l));
+  await repo.setAvailability(aside.map((l) => [l.id, {
+    state: OTHER, detail: `Non è del profilo ${labels.join(', ')}, collegato adesso: DuoFind l'ha messo da parte`,
+    checkedAt: now, method: 'profile-other', evidence: [evidence],
+  }]), { notify: false });
+  const missing = listings.filter((l) => l.platform === platform && checkTarget(l) && !seen.has(l.id) && !otherIds.has(l.id) && !FINAL_STATES.has(l.availability?.state));
+  // DuoFind sa che c'erano: ora sono «Forse venduto» finché la pagina
+  // dell'annuncio non dice di più. Non quelli che la pagina ha già
+  // trovato nascosti o esauriti (nel profilo pubblico non compaiono).
+  await repo.setAvailability(missing.filter((l) => !markedMissingBefore(l)).map((l) => [l.id, {
+    state: 'missing', detail: `Non c'è più nel profilo ${labels.join(', ')}: probabilmente venduto o mancante`,
+    checkedAt: now, method: 'profile-missing', evidence: [evidence],
+  }]), { notify: false });
+  return { others: others.length, aside: aside.length, missing };
+}
+
+async function noteComplete(live, at) {
+  await repo.setMeta('lastCompleteRead', { ...((await repo.getMeta('lastCompleteRead')) || {}), ...Object.fromEntries(Object.keys(live).map((k) => [k, at])) });
+  // Quanti annunci c'erano in questa lettura e in quella prima («Verifiche»).
+  const reads = (await repo.getMeta('profileReads')) || {};
+  for (const [k, n] of Object.entries(live)) reads[k] = { at, live: n, prev: reads[k] ? { at: reads[k].at, live: reads[k].live } : null };
+  await repo.setMeta('profileReads', reads);
+}
+
+// Solo eBay (ripresa o rapporto): il resto dell'ultima lettura resta com'era.
+async function noteEbayRead(res, stop) {
+  const last = await repo.getMeta('lastProfileSync');
+  const { ebay: before, ...stops } = last?.stops || {};
+  if (stop) stops.ebay = stop;
+  await repo.setMeta('lastProfileSync', { at: last?.at || new Date().toISOString(), platforms: { ...last?.platforms, ...(res ? { ebay: res } : {}) }, stops, interrupted: Object.keys(stops).length > 0 });
+}
+
+// ---------------------------------------------------------------- Rapporto ufficiale di eBay
+
+const REPORT_MAX_AGE_MS = 24 * 3600e3;
+/** È il rapporto delle inserzioni attive di Seller Hub (e non quello degli ordini)? */
+export const isActiveReport = (headers) => headers.some((h) => /available quantity|quantit\S* disponibil/i.test(h))
+  && !headers.some((h) => /order number|numero (?:dell.)?ordine|buyer|acquirente/i.test(h));
+
+/**
+ * Il rapporto può valere come lettura completa del profilo eBay? Restituisce il
+ * motivo per cui no, oppure null. ids: gli annunci del file (ebay:<numero>).
+ */
+export function reportProblem({ ids, listings, settings, fileAt, now = Date.now() }) {
+  const profiles = profilesOf(settings).ebay;
+  if (profiles.length !== 1) return profiles.length ? 'Hai collegato più profili eBay e il rapporto ne riguarda uno solo.' : 'Collega prima il tuo profilo eBay.';
+  if (now - fileAt > REPORT_MAX_AGE_MS) return 'Il file ha più di un giorno: scaricane uno nuovo.';
+  const inFile = new Set(ids);
+  const known = listings.filter((l) => l.platform === 'ebay' && l.externalId && l.availability?.state === 'active');
+  if (known.length >= 10 && known.filter((l) => inFile.has(l.id)).length < known.length / 2) return 'Manca più di metà degli annunci eBay che conosco: forse è di un altro account o non è completo.';
+  return null;
+}
+
+/**
+ * Rapporto delle inserzioni attive appena importato: vale come una lettura
+ * completa del profilo, senza chiedere pagine a eBay.
+ * @param {{ids: string[], listings: object[], settings: object}} p listings: l'archivio prima dell'importazione
+ */
+export async function applyEbayReport({ ids, listings, settings }) {
+  const [who] = profilesOf(settings).ebay;
+  const at = new Date().toISOString();
+  const labels = [profileName('ebay', who)];
+  const seen = new Set(ids);
+  await repo.setAvailability(ids.map((id) => [id, { state: 'active', detail: detailFor('ebay', 'active', labels), checkedAt: at, method: 'profile', evidence: ['rapporto delle inserzioni attive di eBay'] }]), { notify: false });
+  const owner = accountKey('ebay', who);
+  await repo.patchListings(ids.map((id) => [id, { owner }]));
+  const gone = await settleAbsent({ platform: 'ebay', listings, seen, profiles: [who], labels, at, now: at, evidence: 'rapporto delle inserzioni attive di eBay' });
+  await noteComplete({ ebay: ids.length }, at);
+  await clearReading(who);
+  const known = new Set(listings.map((l) => l.id));
+  await noteEbayRead({
+    profiles: [{ label: profileLabel('ebay', who), found: ids.length, total: ids.length, complete: true, pages: 0, error: null }],
+    found: ids.length, live: ids.length, total: ids.length, added: ids.filter((id) => !known.has(id)).length, updated: 0, complete: true,
+    missing: gone.missing.length, otherAccount: gone.others, setAside: gone.aside,
+  }, null);
+  const update = await repo.getMeta('lastUpdate');
+  if (update?.stops?.ebay || update?.resumeAt) {
+    const { ebay: before, ...stops } = update.stops || {};
+    await repo.setMeta('lastUpdate', { ...update, stops, resumeAt: null, interrupted: Boolean(update.cancelled) || Object.keys(stops).length > 0 });
+  }
+  return { active: ids.length, missing: gone.missing.length };
 }
 
 // ---------------------------------------------------------------- Pulizia

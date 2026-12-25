@@ -12,13 +12,16 @@
 import * as repo from '../db/repo.js';
 import { notifyChange } from '../db/db.js';
 import { request as extensionRequest } from './extension-client.js';
-import { startStatusCheck, dueForCheck, RETRY_AFTER_STOP_MS } from './status-check.js';
+import { startStatusCheck, dueForCheck, readsSlowly, RETRY_AFTER_STOP_MS } from './status-check.js';
 import { syncProfiles, syncDue, profilesOf } from './profile-sync.js';
 import { needsPhotoVisit, archiveTargets, archivePhotos } from './photo-archive.js';
 import { ownListings } from './accounts.js';
+import { resumeTime } from './ebay-reading.js';
 import { syncIntervalHours } from '../engine/defaults.js';
 
 const ARCHIVE_BATCH = 400;
+// Pagine eBay per le foto in un giro, finché eBay chiede di andare piano.
+const SLOW_BATCH = 30;
 // Annunci spariti da aprire in un giro. Il profilo ha già detto che non ci sono
 // più: la pagina serve solo a sapere perché, e può aspettare il giro dopo.
 export const MISSING_BATCH = { ebay: 120, vinted: 40 };
@@ -68,11 +71,15 @@ export function pageChecksFor({ listings: all, missing = [], settings, auto, now
   return [...out.values()];
 }
 
+/** Una lettura eBay lasciata a metà va ripresa adesso? */
+export const resumeDue = (lastUpdate, now = Date.now()) => Boolean(lastUpdate?.resumeAt) && Date.parse(lastUpdate.resumeAt) <= now;
+
 /** C'è lavoro per un giro automatico? */
 export function inventoryUpdateDue({ settings, lastUpdate, lastAttempt, now = Date.now() }) {
   if (settings?.sync?.auto === false) return false;
   const updated = Date.parse(lastUpdate?.at) || 0;
   const attempted = Date.parse(lastAttempt) || 0;
+  if (resumeDue(lastUpdate, now) && now - attempted >= 20 * 60e3) return true;
   if (lastUpdate?.interrupted && now - updated < RETRY_AFTER_STOP_MS) return false;
   return now - Math.max(updated, attempted) >= syncIntervalHours(settings) * 3600000;
 }
@@ -80,7 +87,7 @@ export function inventoryUpdateDue({ settings, lastUpdate, lastAttempt, now = Da
 export function autoWork({ listings, settings, lastSync, lastUpdate, lastAttempt, now = Date.now() }) {
   if (!inventoryUpdateDue({ settings, lastUpdate, lastAttempt, now })) return null;
   const work = {
-    sync: settings?.sync?.auto !== false && syncDue(settings, lastSync, now),
+    sync: settings?.sync?.auto !== false && (syncDue(settings, lastSync, now) || resumeDue(lastUpdate, now)),
     checks: pageChecksFor({ listings, settings, auto: true, now }).length,
     archive: settings?.photos?.archive !== false ? archiveTargets(listings, settings, now).length : 0,
   };
@@ -109,16 +116,19 @@ export function startUpdate({
       if (!manual) await repo.setMeta('lastAutomaticAttempt', sum.at);
       // 1. Profili
       const lastSync = await repo.getMeta('lastProfileSync');
-      if (manual ? profilesOf(settings).ebay.length + profilesOf(settings).vinted.length > 0 : (settings?.sync?.auto !== false && syncDue(settings, lastSync, now))) {
+      // Ripresa: si finisce il profilo eBay, senza rileggere Vinted.
+      const resuming = !manual && settings?.sync?.auto !== false && !syncDue(settings, lastSync, now) && resumeDue(await repo.getMeta('lastUpdate'), now);
+      if (manual ? profilesOf(settings).ebay.length + profilesOf(settings).vinted.length > 0 : resuming || (settings?.sync?.auto !== false && syncDue(settings, lastSync, now))) {
         emit({ step: 'profili', phase: 'Lettura dei profili…' });
-        sum.sync = await syncProfiles({ settings, request, sleep, ctl, minDelayMs, onProgress: (p) => emit({ step: 'profili', ...p }) });
+        sum.sync = await syncProfiles({ settings, request, sleep, ctl, minDelayMs, ...(resuming ? { platforms: ['ebay'] } : {}), onProgress: (p) => emit({ step: 'profili', ...p }) });
         Object.assign(sum.stops, sum.sync.stops);
         notifyChange('listings');
       }
       // 2. Verifiche pagina per pagina
       if (!ctl.stopped) {
         const listings = await repo.getAllListings();
-        const list = pageChecksFor({ listings, missing: sum.sync?.missing || [], settings, auto: !manual, now });
+        const gentle = !manual && await readsSlowly('ebay') ? { ...settings, photos: { ...settings.photos, batch: Math.min(SLOW_BATCH, Number(settings.photos?.batch) || SLOW_BATCH) } } : settings;
+        const list = pageChecksFor({ listings, missing: sum.sync?.missing || [], settings: gentle, auto: !manual, now });
         if (list.length) {
           check = startStatusCheck({
             listings: list.filter((l) => !sum.stops[l.platform]), settings, request,
@@ -145,7 +155,7 @@ export function startUpdate({
       try {
         await repo.setMeta('lastUpdate', {
           at: sum.at, durationMs: sum.durationMs, manual, interrupted: sum.interrupted, cancelled: sum.cancelled, stops: sum.stops,
-          deleted: sum.deleted, kept: sum.kept, held: sum.held,
+          deleted: sum.deleted, kept: sum.kept, held: sum.held, resumeAt: await resumeTime(profilesOf(settings).ebay),
           sync: sum.sync ? { platforms: sum.sync.platforms, missing: sum.sync.missing.length } : null,
           checks: sum.checks ? { done: sum.checks.done, total: sum.checks.total, counts: sum.checks.counts, filled: sum.checks.filled, later: sum.checks.later || 0 } : null,
           archive: sum.archive ? { saved: sum.archive.saved, failed: sum.archive.failed, bytes: sum.archive.bytes } : null,

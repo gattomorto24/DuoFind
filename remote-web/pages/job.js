@@ -2,7 +2,7 @@
 import { html } from '../scripts/dom.js';
 import { S, loadItems, now, sessionOf, sorted, changed } from '../scripts/store.js';
 import { describeSource, isActive, jobState, jobTitle, MODES, num, TYPES, when } from '../scripts/format.js';
-import { button, empty, itemRow, jobButtons, jobNumbers, pill, skeleton, stateOf, strip, ui } from '../scripts/parts.js';
+import { button, empty, itemRow, jobButtons, jobNumbers, pill, readingNow, skeleton, stateOf, strip, ui } from '../scripts/parts.js';
 import { eventRow } from './home.js';
 import { commandRow } from './live.js';
 import { itemActions } from './fix.js';
@@ -38,7 +38,7 @@ export function render() {
   return html`<section class="machine"><header>${pill(jobState(j, now()))}${j.phase ? html`<span class="muted">${j.phase}</span>` : ''}</header>
       ${j.total ? strip(j, items) : ''}<p class="numbers">${jobNumbers(j, sessionOf(d), st?.fresh)}</p>
       ${j.attention ? html`<div class="note warn"><b>${j.attention.title}</b><br>${j.attention.message}${j.attention.local ? html`<br><b>Va risolto davanti al computer.</b>` : ''}</div>` : ''}${j.error ? html`<div class="note bad">${j.error}</div>` : ''}${j.finished_at && j.result?.note ? html`<div class="note">${j.result.note}</div>` : ''}
-      ${jobButtons(j)}${j.origin === 'remote' ? html`<div class="buttons">${button('job-copy', 'copy', 'Duplica', { kind: 'quiet', data: { id: j.id } })}</div>` : ''}</section>
+      ${j.type === 'sync' && isActive(j) && d ? readingNow(sessionOf(d), st, { title: false }) : ''}${jobButtons(j)}${j.origin === 'remote' ? html`<div class="buttons">${button('job-copy', 'copy', 'Duplica', { kind: 'quiet', data: { id: j.id } })}</div>` : ''}</section>
     <div class="home"><div class="home-main"><section><header class="sec"><h2>Annunci</h2></header>
       ${items?.size ? html`<div class="chips">${FILTERS.filter(([k]) => n[k]).map(([k, l]) => html`<button type="button" data-act="set" data-path="items" data-value="${k}" aria-pressed="${String(ui.items === k)}">${l} <em>${num(n[k])}</em></button>`)}</div>
         <ul class="list">${list.slice(0, ui.more).map((i) => itemRow(i, { actions: itemActions(i) }))}</ul>${list.length > ui.more ? button('more-items', '', `Mostra altri ${Math.min(100, list.length - ui.more)}`) : ''}`

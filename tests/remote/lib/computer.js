@@ -13,6 +13,7 @@ Object.defineProperty(globalThis, 'chrome', { configurable: true, get: () => als
 
 const { createAgent } = await import('../../../extension/remote/agent.js');
 const { createEngine } = await import('../../../extension/remote/engine.js');
+const { createReading } = await import('../../../extension/remote/reading.js');
 const { RemoteError } = await import('../../../extension/remote/client.js');
 const autopilot = await import('../../../cronobridge/autopilot-service.js');
 const core = globalThis.CronoBridgeAutopilotCore;
@@ -45,15 +46,18 @@ export function createComputer(d, { name = 'PC di casa', archive = [] } = {}) {
       update: async (t, p) => Object.assign(tabs.get(t), p), reload: async () => {}, remove: async (t) => { tabs.delete(t); }, sendMessage: async () => ({ ready: true }),
     },
   };
+  let reading;
   const run = (fn) => als.run({ chrome }, fn);
   const c = {
     name, local, net, tabs, time, version: '2.7.0', update: { latest: '2.7.0', newer: false, folder: 'ready' }, updateResult: null, restarts: 0, verify: { count: 0, possible: [] }, startError: null, prepareError: null, holdStart: null,
     get agent() { return agent; },
+    /** Le letture dell'archivio: `doc` è la pagina che le racconta, `facts` quello che l'archivio ricorda. */
+    get reading() { return reading; }, doc: true, facts: {},
   };
 
   function boot() {
     const hooks = {
-      starting: () => null, abortStart() {}, stopWorker() {}, heldKeys: async () => new Set(), workerInfo: async () => ({ open: Boolean(worker) }),
+      starting: () => null, abortStart() {}, stopWorker() {}, heldKeys: async () => new Set(), workerInfo: async () => ({ open: Boolean(worker) }), reading: () => reading.view(),
       async startChecked(msg, resume) {
         if (c.startError) { const e = c.startError; c.startError = null; throw new Error(e); }
         const st = await autopilot.state();
@@ -86,6 +90,7 @@ export function createComputer(d, { name = 'PC di casa', archive = [] } = {}) {
       },
       catalog: async () => ({ items: archive.filter((q) => !(local.data.queue || []).some((x) => x.key === q.key && x.status === 'published')).map((q) => ({ item_key: q.key.replace('duofind:', ''), title: q.title, price_cents: 1000, category: q.sourceCategory, store_categories: [], image_url: null, source_url: q.ebayUrl, state: 'todo' })), meta: { counts: { todo: archive.length, sent: archive.length, cut: 0 }, categories: [{ name: 'Libri e riviste', count: archive.length }], conditions: core.CONDITIONS, parcels: core.PARCELS, photo_max: core.PHOTO_MAX, photo_min: core.PHOTO_MIN, attempts: core.ATTEMPTS, price_rounds: core.PRICE_ROUNDS, vinted_categories: ['Libri e media > Libri > Narrativa', 'Libri e media > Libri > Saggistica'], defaults: core.normalizeOptions({}) } }),
     };
+    reading = createReading({ store: { get: (k) => session.get(k), set: (v) => session.set(v), remove: (k) => session.remove(k) }, alive: async () => c.doc, facts: async () => structuredClone(c.facts), changed: () => {}, now: () => Date.now() + time.shift });
     engine = createEngine(hooks);
     engine.screenshot = async () => new Blob([randomBytes(2000)], { type: 'image/jpeg' });
     agent = createAgent({

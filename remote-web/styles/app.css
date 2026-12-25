@@ -158,3 +158,6 @@ dialog .list { background: none; } .menu { margin: 0 -10px; } .menu-item { width
 @keyframes sheet { from { transform: translateY(40%); opacity: .4; } }
 .note .buttons { margin-top: 10px; }
 .note .btn { text-decoration: none; }
+.reading { display: grid; gap: 8px; min-width: 0; } .reading h3 .muted { font-weight: 400; font-size: .88rem; } .reading .numbers { margin: 0; } .reading .spin, .profiles .spin { margin-right: 7px; } .also { border-top: 1px solid var(--line); padding-top: 14px; }
+.profiles { display: grid; } .profiles li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding: 9px 0; border-top: 1px solid var(--line); font-size: .93rem; } .profiles b { font-weight: 600; min-width: 0; overflow-wrap: anywhere; } .profiles .waiting span { color: var(--text-2); } .profiles .partial span { color: var(--warn-text); } .profiles .strip, .profiles small { flex-basis: 100%; }
+.row-top.full { margin-top: 12px; align-items: center; }

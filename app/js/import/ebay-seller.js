@@ -154,8 +154,9 @@ export function sellerSearchUrl(user, domain = 'ebay.it', page = 1, categoryId =
     const query = new URLSearchParams({ _blrs: 'recall_filtering', _dkr: '1', _oac: '1', _ssn: user, iconV2Request: 'true', store_cat: id, store_name: store, _ipg: String(SELLER_PAGE_SIZE), _pgn: String(p) });
     return `https://www.${d}/sch/i.html?${query}`;
   }
+  // _sop=10: dal più recente. Un ordine fisso serve a riprendere da metà senza saltare annunci.
   const category = /^\d{1,10}$/.test(String(categoryId)) ? `&_sacat=${categoryId}` : '';
-  return `https://www.${d}/sch/i.html?_ssn=${encodeURIComponent(user)}&_ipg=${SELLER_PAGE_SIZE}&_pgn=${p}&rt=nc${category}`;
+  return `https://www.${d}/sch/i.html?_ssn=${encodeURIComponent(user)}&_ipg=${SELLER_PAGE_SIZE}&_pgn=${p}&rt=nc&_sop=10${category}`;
 }
 
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();

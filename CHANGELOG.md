@@ -2,6 +2,17 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.7.2
+
+**La lettura di eBay riprende da dove si era fermata, e dal telefono vedi a che punto è.**
+
+- Se eBay chiede di rallentare, DuoFind tiene gli annunci già letti e più tardi riparte da quella pagina. Prima ricominciava ogni volta da capo, e con molti annunci non arrivava mai in fondo.
+- Riprende da solo dopo mezz'ora, con attese più lunghe se eBay continua a rifiutare. Prima aspettava il giorno dopo. Nel messaggio trovi quanti annunci ha già e a che ora riprova.
+- Dopo un rifiuto legge più piano per 12 ore, una pagina alla volta. Le verifiche anti-robot fermano sempre la lettura: DuoFind non le aggira.
+- **Se non vuoi aspettare**, scarica da eBay il rapporto delle inserzioni attive (Seller Hub, Rapporti, Download) e caricalo in «Importa». Vale come una lettura completa: aggiunge i nuovi annunci e segna quelli spariti, senza aprire le pagine di eBay.
+- **DuoFind Remote:** in «Panoramica» e in «Dal vivo» vedi la lettura dei profili e la sincronizzazione in corso, con quanti annunci ha letto per ogni profilo. Quando il computer è fermo trovi l'ultima lettura e l'ora della prossima.
+- Verso il tuo Supabase vanno i nomi pubblici dei profili, i numeri e le frasi di stato, non gli annunci. Non serve rieseguire `supabase/setup.sql`.
+
 ## 2.7.1
 
 **Tutti i tuoi annunci in cartelle sul computer, aggiornamento di DuoFind dal telefono, e niente più blocchi se cambi account o se eBay rallenta.**

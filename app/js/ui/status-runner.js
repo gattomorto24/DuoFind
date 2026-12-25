@@ -11,6 +11,7 @@ import { stateInfo } from '../services/listing-status.js';
 import { startUpdate, updateRunning, autoWork } from '../services/auto-update.js';
 import { missingProfiles } from '../services/profile-sync.js';
 import { startFullSync, fullSyncRunning } from '../services/full-sync.js';
+import { readingReport } from '../services/reading-report.js';
 import { steadySleep } from '../lib/steady-sleep.js';
 import { inExtension, request } from '../services/extension-client.js';
 
@@ -162,12 +163,14 @@ async function run(listings, { auto }) {
     card.querySelector('[data-stop]').addEventListener('click', () => { job?.stop(); card.querySelector('[data-stop]').disabled = true; });
   };
   draw();
+  const report = readingReport({ kind: 'check', manual: true });
   let sum;
   try {
-    job = startStatusCheck({ listings, settings: state.settings, onProgress: draw });
+    job = startStatusCheck({ listings, settings: state.settings, onProgress: (p) => { draw(p); report.update({ step: 'pagine', ...p }); } });
     onChange();
     sum = await job.done;
   } finally {
+    report.end();
     card.remove();
     onChange();
   }
@@ -288,15 +291,17 @@ export async function fullSyncUI(root, { again = false } = {}) {
       drawUpdate(card, { ...p, step: p.step === 'annunci' ? 'cartelle' : p.step, phase: facts.join(' · ') }, { auto: false, onStop: () => job?.stop() });
     };
     draw();
+    const report = readingReport({ kind: 'full', manual: true });
     // Chiudere la scheda ferma il lavoro: il browser lo chiede prima.
     const leaving = (e) => { e.preventDefault(); e.returnValue = ''; };
     addEventListener('beforeunload', leaving);
     try {
-      job = startFullSync({ root, settings: state.settings, again, extension: state.extension, sleep: steadySleep, onProgress: draw });
+      job = startFullSync({ root, settings: state.settings, again, extension: state.extension, sleep: steadySleep, onProgress: (p) => { draw(p); report.update(p); } });
       onChange();
       return await job.done;
     } finally {
       removeEventListener('beforeunload', leaving);
+      report.end();
       card.remove();
       onChange();
     }

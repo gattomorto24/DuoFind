@@ -298,7 +298,7 @@ describe('Importazione dal profilo eBay', async (it) => {
     assert.ok(parseSellerInput('https://www.vinted.it/member/1').error);
     assert.ok(parseSellerInput('nome con spazi').error);
     assert.ok(parseSellerInput('').error);
-    assert.equal(sellerSearchUrl('venditore_finto', 'ebay.it', 2), 'https://www.ebay.it/sch/i.html?_ssn=venditore_finto&_ipg=240&_pgn=2&rt=nc');
+    assert.equal(sellerSearchUrl('venditore_finto', 'ebay.it', 2), 'https://www.ebay.it/sch/i.html?_ssn=venditore_finto&_ipg=240&_pgn=2&rt=nc&_sop=10');
     assert.equal(sellerSearchUrl('a b'), null);
     assert.equal(sellerSearchUrl('x1', 'evil.example').startsWith('https://www.ebay.it/'), true);
   });

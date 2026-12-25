@@ -10,6 +10,7 @@ import { notifyChange } from './db/db.js';
 import { startUpdate, autoWork, inventoryUpdateDue } from './services/auto-update.js';
 import { runAnalysis, analysisDue } from './services/analysis.js';
 import { missingProfiles } from './services/profile-sync.js';
+import { readingReport } from './services/reading-report.js';
 
 export const LOCK = 'duofind-status-check';
 // Nel documento nascosto chrome.runtime è ridotto (niente getManifest).
@@ -18,14 +19,15 @@ const channel = new BroadcastChannel('duofind');
 const post = (m) => { try { channel.postMessage({ ...m, from: 'bg', at: Date.now() }); } catch { /* nessuna scheda in ascolto */ } };
 
 let job = null;
+let report = null; // racconto per DuoFind Remote: solo i giri di aggiornamento
 let phase = null;
 channel.onmessage = (e) => {
   const d = e.data || {};
-  if (d.type === 'bg-stop') { if (job) { job.stop(); post({ type: 'bg-progress', ...phase, stopping: true }); } }
+  if (d.type === 'bg-stop') { if (job) { job.stop(); progress({ ...phase, stopping: true }); } }
   if (d.type === 'bg-ping' && phase) post({ type: 'bg-progress', ...phase });
 };
 
-const progress = (p) => { phase = p; post({ type: 'bg-progress', ...p }); };
+const progress = (p) => { phase = p; post({ type: 'bg-progress', ...p }); report?.update(p); };
 
 // Solo i numeri: il riepilogo passa alle schede aperte.
 function brief(sum) {
@@ -45,6 +47,7 @@ async function round(manual) {
   const nothingYet = missingProfiles(settings).length === 2 && !listings.length;
   const work = manual || (!nothingYet && !!autoWork({ listings, settings, lastSync, lastUpdate, lastAttempt }));
   let update = null;
+  report = readingReport({ kind: 'update', manual });
   if (work) {
     progress({ step: 'avvio', manual, phase: 'Avvio…' });
     job = startUpdate({ settings, manual, extension: EXTENSION, onProgress: (p) => progress({ ...p, manual }) });
@@ -95,21 +98,22 @@ async function remoteTask() {
 async function main() {
   const query = new URLSearchParams(location.search);
   const manual = query.get('manual') === '1';
-  let report = null;
+  let outcome = null;
   try {
     if (query.get('task') === '1') { await remoteTask(); return; }
     await navigator.locks.request(LOCK, { ifAvailable: true }, async (lock) => {
-      if (!lock) { post({ type: 'bg-busy', manual }); report = { error: 'Un’altra scheda di DuoFind sta già aggiornando l’archivio' }; return; }
-      report = await round(manual);
+      if (!lock) { post({ type: 'bg-busy', manual }); outcome = { error: 'Un’altra scheda di DuoFind sta già aggiornando l’archivio' }; return; }
+      outcome = await round(manual);
     });
   } catch (e) {
     console.error('[DuoFind] giro in background', e);
     post({ type: 'bg-error', manual, message: e?.message || String(e) });
-    report = { error: e?.message || String(e) };
+    outcome = { error: e?.message || String(e) };
   } finally {
     phase = null;
     post({ type: 'bg-end', manual });
-    chrome.runtime.sendMessage({ type: 'bgDone', report }).catch(() => {});
+    await report?.end();
+    chrome.runtime.sendMessage({ type: 'bgDone', report: outcome }).catch(() => {});
   }
 }
 

@@ -190,7 +190,7 @@ export function profilesBrief() {
     const who = p[k].map((x) => esc(k === 'ebay' ? (x.user || x.store) : (x.login || x.memberId))).join(', ');
     const info = !p[k].length
       ? (skip ? '<span class="muted">non usato</span>' : '<span style="color:var(--critical-text)">non collegato</span>')
-      : `<b>${who}</b>${last ? ` <span class="muted">· ${fmtNum(last.found)} in vendita</span>` : ''}${stop ? ` <span class="tiny" style="color:var(--critical-text)" title="${esc(stop)}">· fermo</span>` : ''}`;
+      : `<b>${who}</b>${last ? ` <span class="muted">· ${fmtNum(last.found)} in vendita</span>` : ''}${stop ? ` <span class="tiny" style="color:var(--critical-text)" title="${esc(stop)}">· fermo</span>${k === 'ebay' ? ' <a class="tiny" href="#/importa">Carica il rapporto</a>' : ''}` : ''}`;
     return `<div class="brief-row">${platformBadge(k)}<span class="small">${info}</span></div>`;
   }).join('');
 }

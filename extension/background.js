@@ -38,6 +38,9 @@ import { SORTER_KEY, SORTER_META_KEY, PROFILE_KEY, ARCHIVE_KEY, mergeWardrobe, s
 import { fetchLatestRelease, normalizeRepo, compareVersions, CHECK_EVERY_MS } from '../app/js/services/update-check.js';
 import { folderState } from '../app/js/services/remote-update.js';
 import { inventoryUpdateDue } from '../app/js/services/auto-update.js';
+import { profileLabel, profileName, profilesOf } from '../app/js/services/profile-sync.js';
+import { syncIntervalHours } from '../app/js/engine/defaults.js';
+import { createReading, readingFacts } from './remote/reading.js';
 // CronoBridge (compilazione assistita degli annunci): ascolta i propri messaggi.
 import '../cronobridge/background.js';
 // DuoFind Remote (facoltativo): stato, code e comandi da un sito, tramite il tuo progetto Supabase.
@@ -601,7 +604,7 @@ async function openApp(hash = '') {
 
 // Chi può chiedere cosa.
 const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
-  'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'bgRunNow', 'bgDone', 'bgState',
+  'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'bgRunNow', 'bgDone', 'bgState', 'readingProgress', 'readingEnd',
   'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen', 'folderChanged']);
 const PILOT_ACTIONS = new Set(['cbAutoPause', 'cbAutoResume', 'cbAutoStop', 'cbAutoAdvance']);
 for (const type of [...PILOT_ACTIONS, 'cbAutoVerify', ...REMOTE_MESSAGES]) FROM_EXTENSION.add(type);
@@ -685,6 +688,8 @@ async function handle(msg, sender) {
     case 'bgRunNow': return startBackground({ manual: !!msg.manual });
     case 'bgDone': return finishBackground(msg.report);
     case 'bgState': return backgroundState();
+    case 'readingProgress': return reading.progress(msg.reading, sender.documentId);
+    case 'readingEnd': return reading.end(msg.id);
     case 'updateState': return updateState();
     case 'checkUpdate': return checkUpdate({ force: true });
     case 'setUpdateRepo': return setUpdateRepo(msg.repo);
@@ -1136,8 +1141,25 @@ async function updateInfo() {
   return value;
 }
 
+// Letture in corso e ultime letture dei profili, per il telefono.
+const reading = createReading({
+  store: chrome.storage.session,
+  alive: async (doc) => (doc ? (await chrome.runtime.getContexts({ documentIds: [doc] })).length > 0 : workerOpen()),
+  async facts() {
+    // La chiave dell'ultima «Sincronizzazione completa» è LAST_FULL_SYNC in app/js/services/full-sync.js.
+    const [settings, lastSync, lastUpdate, lastAttempt, lastFull] = await Promise.all([repo.loadSettings(), ...['lastProfileSync', 'lastUpdate', 'lastAutomaticAttempt', 'lastFullSync'].map((k) => repo.getMeta(k))]);
+    const p = profilesOf(settings);
+    return readingFacts({
+      profiles: ['ebay', 'vinted'].flatMap((site) => p[site].map((who) => ({ site, name: profileName(site, who), label: profileLabel(site, who) }))),
+      lastSync, lastUpdate, lastAttempt, lastFull, auto: settings?.sync?.auto !== false, everyHours: syncIntervalHours(settings),
+    });
+  },
+  changed: () => remote.changed(),
+});
+
 const remote = createRemote({
   updateInfo,
+  reading: () => reading.view(),
   checkUpdate: async () => { const u = await checkUpdate({ force: true }); updateSeen = null; if (u.lastError) throw new Error(u.lastError); return u; },
   restart: async () => { const u = await updateState(); return restartAfterUpdate(u.current, u.disk); },
   startChecked: startCheckedAutopilot,

@@ -15,7 +15,7 @@ import { platformBadge } from '../components.js';
 import { formatCents } from '../../engine/price.js';
 import { fingerprint } from '../../import/records.js';
 import { parseListingUrl } from '../../import/platforms.js';
-import { profilesOf, missingProfiles } from '../../services/profile-sync.js';
+import { profilesOf, missingProfiles, applyEbayReport, isActiveReport, reportProblem } from '../../services/profile-sync.js';
 import { openProfilesDialog } from '../profiles.js';
 
 const extensionDocs = 'docs/05-estensione.md';
@@ -31,6 +31,7 @@ export function renderImport(main, ctx) {
           <li>Crea il rapporto delle <b>inserzioni attive</b> (Active listings) e scarica il CSV</li>
           <li>Importalo qui: titolo, prezzo, numero oggetto e data vengono riconosciuti da soli</li>
         </ol>
+        <p class="small" style="margin:0"><b>eBay chiede di rallentare?</b> Il rapporto non passa dalle pagine pubbliche: aggiorna subito nuovi, in vendita e spariti.</p>
         <p class="note">Il report di eBay non contiene le foto: con l'estensione DuoFind attiva, gli aggiornamenti automatici aprono la pagina di questi annunci (un gruppo per volta), ne leggono le foto e ne salvano una copia sul computer.</p>
         <div class="actions"><label class="btn primary">${ICONS.upload}Scegli il CSV eBay<input type="file" accept=".csv,.tsv,.txt" hidden data-pick="ebay"></label></div>
       </section>
@@ -146,6 +147,7 @@ async function openWizard(file, { platform = null, source = null, extraImages = 
     table: src.tables.sort((a, b) => b.records.length - a.records.length)[0],
     platform: src.platform || platform,
     analyze: true,
+    whole: true, // rapporto eBay: vale come lettura completa del profilo
     mapping: null,
   };
   const setTable = async (t) => {
@@ -155,6 +157,7 @@ async function openWizard(file, { platform = null, source = null, extraImages = 
     st.remembered = !!saved;
   };
   await setTable(st.table);
+  if (!st.platform && isActiveReport(st.table.headers)) st.platform = 'ebay'; // rapporto di Seller Hub trascinato qui
   const fileSource = source || (/\.zip$/i.test(file.name) ? 'zip' : /\.json$/i.test(file.name) ? 'json' : /\.html?$/i.test(file.name) ? 'html' : 'csv');
 
   const m = openModal(`${modalHead(`Importa ${esc(file.name)}`, 'Controlla l\'associazione delle colonne e l\'anteprima, poi importa.')}
@@ -168,6 +171,7 @@ async function openWizard(file, { platform = null, source = null, extraImages = 
     const localRefs = photoRefs.filter((p) => p.name);
     const found = localRefs.filter((p) => images.has(String(p.name).toLowerCase())).length;
     const existing = built.items.filter((x) => state.byId.has(x.record.id)).length;
+    const report = ebayReport(st, built, file);
     const platforms = built.items.reduce((acc, x) => { acc[x.record.platform] = (acc[x.record.platform] || 0) + 1; return acc; }, {});
     m.querySelector('#wz').innerHTML = `
       ${src.tables.length > 1 ? `<label class="field" style="margin-bottom:12px">Tabella da importare<select id="wz-table">${src.tables.map((t, i) => `<option value="${i}"${t === st.table ? ' selected' : ''}>${esc(t.label)} — ${t.records.length} righe, ${t.headers.length} colonne</option>`).join('')}</select></label>` : ''}
@@ -181,6 +185,8 @@ async function openWizard(file, { platform = null, source = null, extraImages = 
             <option value="ebay"${st.platform === 'ebay' ? ' selected' : ''}>eBay</option>
             <option value="vinted"${st.platform === 'vinted' ? ' selected' : ''}>Vinted</option></select></label>
           <label class="check" style="margin-top:10px"><input type="checkbox" id="wz-analyze" ${st.analyze ? 'checked' : ''}> Analizza subito le foto (consigliato con foto locali)</label>
+          ${report ? `<label class="check" style="margin-top:10px"><input type="checkbox" id="wz-whole" ${st.whole && !report.problem ? 'checked' : ''} ${report.problem ? 'disabled' : ''}> È l'elenco completo dei miei annunci eBay: aggiorna anche quelli che non ci sono più</label>
+          ${report.problem ? `<p class="small muted" style="margin:4px 0 0">${esc(report.problem)} Importo gli annunci senza toccare gli altri.</p>` : ''}` : ''}
           <div style="margin-top:12px">
             <b class="small">Foto</b>
             <p class="small muted" style="margin:2px 0 6px">${fmtNum(photoRefs.length)} riferimenti a foto${localRefs.length ? ` · ${fmtNum(found)}/${fmtNum(localRefs.length)} file locali trovati` : ''}</p>
@@ -213,6 +219,7 @@ async function openWizard(file, { platform = null, source = null, extraImages = 
     m.querySelector('#wz-table')?.addEventListener('change', async (e) => { await setTable(src.tables[Number(e.target.value)]); draw(); });
     m.querySelector('#wz-platform').addEventListener('change', (e) => { st.platform = e.target.value || null; draw(); });
     m.querySelector('#wz-analyze').addEventListener('change', (e) => { st.analyze = e.target.checked; });
+    m.querySelector('#wz-whole')?.addEventListener('change', (e) => { st.whole = e.target.checked; });
     m.querySelectorAll('[data-field]').forEach((s) => s.addEventListener('change', () => { st.mapping[s.dataset.field] = s.value || null; draw(); }));
     const addFiles = (e) => { indexImageFiles([...e.target.files], images); draw(); };
     m.querySelector('#wz-dir')?.addEventListener('change', addFiles);
@@ -226,14 +233,25 @@ async function openWizard(file, { platform = null, source = null, extraImages = 
     closeModal();
     await guard(async () => {
       await repo.setSetting(`mapping:${headerSignature(st.table.headers)}`, mapping);
+      const report = ebayReport(st, buildRecords(st.table.records, st.mapping, { platform: st.platform, source: fileSource }), file);
+      const before = state.listings;
       const summary = await ctx.withProgress(`Importazione di ${file.name}`, (progress) => importRecords({
         records: st.table.records, mapping, platform: st.platform, source: fileSource, fileName: file.name,
         files: images, extension: state.extension, analyzePhotos: st.analyze, onProgress: progress,
       }));
+      if (report && !report.problem && st.whole) summary.report = await applyEbayReport({ ids: report.ids, listings: before, settings: state.settings });
       await ctx.refresh();
       showSummary(summary, ctx);
     });
   });
+}
+
+// Rapporto delle inserzioni attive di eBay: gli annunci che contiene e, se non può valere come elenco completo, perché.
+function ebayReport(st, built, file) {
+  if (!isActiveReport(st.table.headers) || !built.items.length || built.items.some((x) => x.record.platform !== 'ebay' || !x.record.externalId)) return null;
+  const ids = built.items.map((x) => x.record.id);
+  const problem = built.errors.length ? 'Alcune righe del file non sono leggibili.' : reportProblem({ ids, listings: state.listings, settings: state.settings, fileAt: file.lastModified });
+  return { ids, problem };
 }
 
 const filterValid = (mapping, headers) => Object.fromEntries(Object.entries(mapping).filter(([, h]) => h === null || headers.includes(h)));
@@ -246,6 +264,7 @@ function showSummary(s, ctx) {
       <dt>Nuovi annunci</dt><dd class="num">${fmtNum(c.added)}</dd>
       <dt>Aggiornati</dt><dd class="num">${fmtNum(c.updated)}</dd>
       <dt>Invariati</dt><dd class="num">${fmtNum(c.unchanged)}</dd>
+      ${s.report ? `<dt>In vendita su eBay</dt><dd class="num">${fmtNum(s.report.active)}</dd><dt>Non ci sono più</dt><dd class="num">${fmtNum(s.report.missing)}</dd>` : ''}
       <dt>Righe scartate</dt><dd class="num">${fmtNum(c.errors)}</dd>
       <dt>Doppi nel file</dt><dd class="num">${fmtNum(c.duplicatesInFile)}</dd>
       <dt>Foto analizzate</dt><dd class="num">${c.photos ? `${fmtNum(c.photosOk)} su ${fmtNum(c.photos)}${c.photosFailed ? ` (${fmtNum(c.photosFailed)} non riuscite)` : ''}` : 'nessuna per ora'}</dd>

@@ -23,6 +23,8 @@ const DENIED_PAUSE_MS = 3 * 60000;
 const MAX_DENIED = 2;
 const SLOW_FOR_MS = 12 * 3600 * 1000;
 export const SLOW_READS = 'slowReads'; // { ebay: '<fino a quando>' }
+export const readsSlowly = async (platform) => Date.parse((await repo.getMeta(SLOW_READS).catch(() => null))?.[platform] || 0) > Date.now();
+export const rememberSlow = async (platform) => repo.setMeta(SLOW_READS, { ...(await repo.getMeta(SLOW_READS)), [platform]: new Date(Date.now() + SLOW_FOR_MS).toISOString() }).catch(() => {});
 // Dopo una verifica interrotta (blocco o 429) quella automatica aspetta almeno un'ora.
 export const RETRY_AFTER_STOP_MS = 60 * 60 * 1000;
 
@@ -149,7 +151,7 @@ export function startStatusCheck({
     let parallel = platform === 'ebay' ? parallelPages(settings, platform) : 1;
     let slowed = false;
     const slowDown = () => { if (!slowed) { slowed = true; parallel = 1; delay *= 2; } };
-    if (Date.parse((await repo.getMeta(SLOW_READS).catch(() => null))?.[platform] || 0) > Date.now()) slowDown();
+    if (await readsSlowly(platform)) slowDown();
     const active = new Set();
     const stopped = () => ctl.stopped || Boolean(sum.stops[platform]);
     const pending = [...q];
@@ -197,7 +199,7 @@ export function startStatusCheck({
       const ms = r.denied ? DENIED_PAUSE_MS * inARow : Math.max(Number(r.retryAfterMs) || 0, cooldownMs * inARow);
       slowDown();
       hold = pause(ms, r.denied ? 'rifiuta altre letture' : 'chiede di rallentare').finally(() => { hold = null; });
-      if (r.denied) await repo.setMeta(SLOW_READS, { ...(await repo.getMeta(SLOW_READS)), [platform]: new Date(Date.now() + SLOW_FOR_MS).toISOString() }).catch(() => {});
+      if (r.denied) await rememberSlow(platform);
     }
 
     /** Legge un annuncio; false se va riletto dopo la pausa. */

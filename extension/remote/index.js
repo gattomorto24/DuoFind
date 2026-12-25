@@ -67,6 +67,8 @@ export function createRemote(hooks) {
   wake();
 
   return {
+    /** È cambiata una lettura: la si racconta al prossimo giro. */
+    changed: safely(async () => { const c = await agent.config(); if (c.enabled) await agent.tick(); }),
     backgroundDone: safely(async (report) => { engine.workerClosed(); await agent.backgroundDone(report); }),
     async handle(msg) {
       switch (msg.type) {

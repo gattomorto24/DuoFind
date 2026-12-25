@@ -1,8 +1,8 @@
 // Panoramica: cosa sta succedendo adesso e se serve qualcosa.
 import { html, ICON } from '../scripts/dom.js';
 import { S, activeJob, devices, loadItems, now, queued, sessionOf, sorted } from '../scripts/store.js';
-import { clock, euro, jobState, jobTitle, lasting, num, plural, updateState } from '../scripts/format.js';
-import { empty, jobButtons, jobNumbers, jobRow, seenText, stateOf, statePill, strip, thumb } from '../scripts/parts.js';
+import { clock, euro, jobState, jobTitle, lasting, num, plural, readingState, updateState } from '../scripts/format.js';
+import { empty, jobButtons, jobNumbers, jobRow, readingNow, seenText, stateOf, statePill, strip, thumb } from '../scripts/parts.js';
 
 export const title = () => 'Panoramica';
 export const enter = () => { for (const d of devices()) { const j = activeJob(d.id); if (j && !S.items.has(j.id)) loadItems(j.id).catch(() => {}); } };
@@ -19,15 +19,18 @@ export function machine(device) {
   const st = stateOf(device); const session = sessionOf(device); const job = activeJob(device.id);
   if (job && !S.items.has(job.id) && !S.asked?.has(job.id)) { (S.asked ??= new Set()).add(job.id); loadItems(job.id).catch(() => {}); }
   const problem = job?.attention;
+  const reading = readingState(session, now()); const busy = reading?.now;
   const next = queued().find((j) => (!j.device_id || j.device_id === device.id) && j.auto_start);
   return html`<section class="machine ${st.fresh ? '' : 'old'}" data-row="m-${device.id}">
     <header>${statePill(st)}<span class="muted">${device.name}, ${seenText(st)}</span></header>
     ${job ? html`<h2><a href="#/job/${job.id}">${jobTitle(job)}</a></h2>
         ${st.fresh ? '' : html`<p class="warn-text">Non so se il lavoro sta andando avanti: qui sotto c’è l’ultima situazione ricevuta.</p>`}
         ${job.total ? strip(job, S.items.get(job.id)) : ''}<p class="numbers">${jobNumbers(job, session, st.fresh)}</p>
-        ${problem ? html`<div class="note warn"><b>${problem.title}</b><br>${problem.message}${problem.local ? html`<br><b>Va risolto davanti al computer.</b>` : ''}</div>` : current(session, st)}
-        ${jobButtons(job)}`
-      : html`<h2>${st.fresh ? 'Pronto a lavorare' : 'Nessuna notizia recente'}</h2><p class="muted">${next ? html`Prossima: <b>${jobTitle(next)}</b>, ${jobState(next, now())[0].toLowerCase()}.` : st.fresh ? 'La coda è vuota.' : 'Quando il computer si ricollega, la coda riparte da sola.'}</p>
+        ${problem ? html`<div class="note warn"><b>${problem.title}</b><br>${problem.message}${problem.local ? html`<br><b>Va risolto davanti al computer.</b>` : ''}</div>` : job.type === 'sync' && busy ? readingNow(session, st, { title: false }) : current(session, st)}
+        ${jobButtons(job)}${job.type !== 'sync' && busy ? html`<div class="also">${readingNow(session, st)}</div>` : ''}`
+      : busy ? html`<h2>${busy.title}</h2>${st.fresh ? '' : html`<p class="warn-text">Non so se sta andando avanti: qui sotto c’è l’ultima situazione ricevuta.</p>`}
+        ${readingNow(session, st, { title: false })}${next ? html`<p class="muted">Dopo: <b>${jobTitle(next)}</b>, ${jobState(next, now())[0].toLowerCase()}.</p>` : ''}`
+      : html`<h2>${st.fresh ? 'Pronto a lavorare' : 'Nessuna notizia recente'}</h2><p class="muted">${next ? html`Prossima: <b>${jobTitle(next)}</b>, ${jobState(next, now())[0].toLowerCase()}.` : st.fresh ? 'La coda è vuota.' : 'Quando il computer si ricollega, la coda riparte da sola.'}</p>${reading?.when ? html`<p class="muted"><a href="#/live">Profili</a>: ${reading.when.replace(/^./, (x) => x.toLowerCase())}.</p>` : ''}
         <div class="buttons"><a class="btn primary" href="#/new">${ICON.plus}<span>Nuova operazione</span></a></div>`}
   </section>`;
 }

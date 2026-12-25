@@ -64,10 +64,11 @@ export function startFullSync({
     job?.stop();
     wakeWriters();
   };
+  let profiles = [];
   const emit = (step, phase) => {
     const left = sum.toRead - sum.read;
     const pace = sum.read >= 5 ? (Date.now() - readFrom) / sum.read : 0;
-    onProgress({ step, phase, done: sum.done, total: sum.total, read: sum.read, toRead: sum.toRead, leftMs: left > 0 && pace ? left * pace : 0, photos: folders?.stats.photos || 0, bytes: folders?.stats.bytes || 0, stopping: ctl.stopped });
+    onProgress({ step, phase, profiles, done: sum.done, total: sum.total, read: sum.read, toRead: sum.toRead, leftMs: left > 0 && pace ? left * pace : 0, photos: folders?.stats.photos || 0, bytes: folders?.stats.bytes || 0, stopping: ctl.stopped });
   };
   const emitFolders = () => emit('annunci', readPhase);
 
@@ -79,7 +80,7 @@ export function startFullSync({
     job = startUpdate({
       settings: { ...settings, photos: { ...settings?.photos, collect: false, archive: false } }, manual: true, extension, request, minDelayMs,
       ...(sleep ? { sleep } : {}),
-      onProgress: (p) => emit('profili', typeof p.phase === 'string' ? p.phase : [p.phase?.ebay, p.phase?.vinted].filter(Boolean).join(' · ')),
+      onProgress: (p) => { profiles = p.profiles || profiles; emit('profili', typeof p.phase === 'string' ? p.phase : [p.phase?.ebay, p.phase?.vinted].filter(Boolean).join(' · ')); },
     });
     const update = await job.done;
     job = null;

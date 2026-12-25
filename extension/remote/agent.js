@@ -122,12 +122,33 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
     if (changed) event('job_attention', 'warning', `${job.title}: ${problem.message || problem.title}`, { job, data: { code: problem.code } });
   }
 
+  // ---------------------------------------------------------- Letture dei profili e sincronizzazioni
+
+  const READING = { update: TITLES.sync, full: 'Sincronizzazione completa', check: 'Controllo degli annunci' };
+  /** Un passo nuovo si racconta subito, i numeri che scorrono ogni qualche secondo. */
+  function observeReading(reading) {
+    const r = reading?.now; const was = S.reading;
+    const step = r ? hash([r.id, r.step, r.stopping, r.profiles.map((p) => p.state)]) : '';
+    const numbers = r ? hash(r) : '';
+    if (step !== (was?.step || '')) dirty(); else if (numbers !== (was?.numbers || '')) dirty(1);
+    if (was?.kind === 'full' && was.id !== r?.id) fullSyncOver(was, reading?.full);
+    S.reading = r ? { id: r.id, kind: r.kind, started_at: r.started_at, step, numbers } : null;
+  }
+  function fullSyncOver(was, full) {
+    // Il riepilogo è di questa volta? Se la scheda è stata chiusa a metà, è ancora quello vecchio.
+    if (!full || Date.parse(full.at) < Date.parse(was.started_at) - 60e3) return event('full_sync', 'warning', `${READING.full}: interrotta, la scheda di DuoFind è stata chiusa`);
+    const count = `${full.done} di ${full.total} annunci controllati`;
+    if (full.complete) return event('full_sync', 'success', `${READING.full}: finita, ${count}`);
+    return event('full_sync', full.cancelled && !full.stop ? 'info' : 'warning', `${READING.full}: ${full.cancelled ? 'fermata' : 'finita solo in parte'}, ${count}${full.stop ? `. ${full.stop}` : ''}`);
+  }
+
   // ---------------------------------------------------------- 1. Osservare il motore
 
   function observe(snap) {
     const run = snap.run;
     const sig = hash([run?.runId, run?.running, run?.phase, run?.key, run?.seen?.length, run?.nextAt, snap.stage?.at]);
     if (sig !== S.engineSig) { S.engineSig = sig; S.engineAt = now(); }
+    observeReading(snap.reading);
     if (!run?.runId) return;
     const mine = Object.values(S.jobs).filter((j) => j.type === 'publish' && j.status !== 'cancelled');
     let job = mine.find((j) => j.batch === run.startedAt) || mine.find((j) => j.id === run.jobId);
@@ -215,7 +236,7 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
     if (updating()) {
       if (S.update.status !== 'waiting') return driveUpdate();
       // Un lotto in pausa o fermo resta salvato: si può aggiornare. Uno al lavoro si lascia finire.
-      const busy = snap.run?.running || snap.starting || snap.background?.open || ops.size || ['preparing', 'running'].includes(job?.status);
+      const busy = snap.run?.running || snap.starting || snap.background?.open || snap.reading?.now || ops.size || ['preparing', 'running'].includes(job?.status);
       if (!busy) return driveUpdate();
       if (!job) return; // finisce quello che c'è, ma non comincia altro
     }
@@ -327,7 +348,8 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
 
   async function launch(job) {
     if (job.type === 'sync') {
-      const r = await engine.sync();
+      // Una scheda di DuoFind può star già leggendo per conto suo.
+      const r = (await engine.snapshot()).reading?.now ? { busy: true } : await engine.sync();
       if (r.busy) return later(job, 'Aspetta la fine dell’aggiornamento già in corso');
       return void setJob(job, { status: 'running', stage: 'run', phase: 'Legge i profili e controlla gli annunci' });
     }
@@ -465,7 +487,7 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
       case 'INSTALL_UPDATE':
         if (C.updates === false) return failed(UPDATES_OFF);
         if (!updating()) { S.update = { id: `update:${c.id}`, status: 'waiting', at: iso(serverNow()) }; event('update_requested', 'info', 'Aggiornamento di DuoFind chiesto dal telefono'); }
-        return done({ note: snap.run?.running || snap.background?.open || ['preparing', 'running'].includes(active()?.status) ? 'Parte appena finisce il lavoro in corso' : null });
+        return done({ note: snap.run?.running || snap.background?.open || snap.reading?.now || ['preparing', 'running'].includes(active()?.status) ? 'Parte appena finisce il lavoro in corso' : null });
       case 'START_JOB':
         if (job) return done({ note: 'Già avviata' });
         if (!entry) return failed('L’operazione non è più in coda');
@@ -658,16 +680,17 @@ export function createAgent({ store, api, engine, now = () => Date.now(), schedu
     const est = job ? estimate(job, job.params?.options?.pauseSec) : null;
     const c = job ? counts(job) : null;
     const phase = !job ? null : job.status === 'preparing' ? 'preparing' : current ? current.phase : run?.phase || null;
-    const local = !job && snap.background?.open;
+    const reading = snap.reading?.now;
+    const local = !job && (snap.background?.open || reading);
     const status = !job ? (local ? 'processing' : waiting().length ? 'waiting' : 'idle')
       : { attention: 'attention', paused: 'paused', running: 'processing', preparing: 'processing' }[job.status];
     return {
       id: S.session.id, started_at: S.session.started_at, status,
       engine: job?.attention?.code === 'stalled' ? 'stalled' : run ? 'running' : job?.status === 'attention' ? 'blocked' : 'idle',
-      operation: job ? job.title : local ? TITLES.sync : null, job_id: job?.id ?? null,
+      operation: job ? job.title : local ? READING[reading?.kind] || TITLES.sync : null, job_id: job?.id ?? null,
       marketplaces: job ? (job.type === 'publish' ? ['ebay', 'vinted'] : job.type === 'verify' ? ['vinted'] : job.type === 'prepare' ? ['ebay'] : ['ebay', 'vinted']) : [],
-      activity: current ? { key: current.key, title: current.title, price_cents: current.price_cents, category: current.category, image_url: current.image_url, images: current.images, images_done: snap.stage?.key === queueKey(current.key) ? snap.stage.photos ?? null : null, phase, phase_label: phaseLabel(phase), since: current.started_at, source: 'ebay', target: 'vinted', mode: job.params?.options?.mode || null }
-        : { phase, phase_label: job?.phase || phaseLabel(phase), next_at: run?.phase === 'waiting' && run.nextAt > now() ? iso(run.nextAt + (S.clock || 0)) : null },
+      activity: { ...(snap.reading ? { reading: snap.reading } : {}), ...(current ? { key: current.key, title: current.title, price_cents: current.price_cents, category: current.category, image_url: current.image_url, images: current.images, images_done: snap.stage?.key === queueKey(current.key) ? snap.stage.photos ?? null : null, phase, phase_label: phaseLabel(phase), since: current.started_at, source: 'ebay', target: 'vinted', mode: job.params?.options?.mode || null }
+        : { phase, phase_label: job?.phase || phaseLabel(phase), next_at: run?.phase === 'waiting' && run.nextAt > now() ? iso(run.nextAt + (S.clock || 0)) : null }) },
       progress: job ? { ...c, ...est, started_at: job.started_at } : {},
       attention: job?.attention || null, last_error: S.lastError?.message || null, last_error_at: S.lastError?.at || null,
       engine_event_at: S.engineAt ? iso(S.engineAt + (S.clock || 0)) : null,

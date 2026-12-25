@@ -1,7 +1,7 @@
 // Pezzi riusati dalle pagine: stato, striscia degli annunci, righe, pulsanti, fogli.
 import { html, https, ICON } from './dom.js';
 import { S, activeJob, now, sessionOf, waitingCommand } from './store.js';
-import { ago, clock, deviceState, etaText, euro, isOpen, itemState, jobState, jobTitle, num, plural, remaining, TYPES, when } from './format.js';
+import { ago, clock, deviceState, etaText, euro, isOpen, itemState, jobState, jobTitle, num, plural, readingState, remaining, TYPES, when } from './format.js';
 
 /** Stato dell'interfaccia (pagina, filtri, foglio aperto, campi). */
 export const ui = { route: 'home', arg: '', sheet: null, busy: new Set(), form: {}, w: null };
@@ -32,6 +32,25 @@ export function strip(job, items) {
   const total = Math.max(1, job.total); let x = 0;
   const part = (cls, n) => { const r = n ? html`<rect class="s-${cls}" x="${x}" y="0" width="${n}" height="1"/>` : ''; x += n; return r; };
   return html`<svg class="strip thin" viewBox="0 0 ${total} 1" preserveAspectRatio="none" role="img" aria-label="${label}"><rect class="s-pending" x="0" y="0" width="${total}" height="1"/>${part('completed', job.done)}${part('failed', job.failed)}${part('skipped', job.skipped)}</svg>`;
+}
+
+const bar = (share, label) => html`<svg class="strip thin" viewBox="0 0 100 1" preserveAspectRatio="none" role="img" aria-label="${label}"><rect class="s-pending" x="0" y="0" width="100" height="1"/><rect class="s-completed" x="0" y="0" width="${Math.round(share * 100)}" height="1"/></svg>`;
+const profileRows = (list, isFresh) => (list.length ? html`<ul class="profiles">${list.map((p) => html`<li class="${p.state}"><b>${p.name}</b><span>${p.state === 'reading' && isFresh ? html`<i class="spin" aria-hidden="true"></i>` : ''}${p.text}</span>${p.state === 'reading' && p.share ? bar(p.share, p.text) : ''}${p.error ? html`<small class="warn-text">${p.error}</small>` : ''}</li>`)}</ul>` : '');
+
+/** La lettura in corso su un computer: passo, numeri e un rigo per profilo. */
+export function readingNow(session, st, { title = true } = {}) {
+  const r = readingState(session, now())?.now;
+  if (!r) return '';
+  return html`<div class="reading">${title ? html`<h3>${r.title}${r.auto ? html` <span class="muted">in automatico</span>` : ''}</h3>` : ''}
+    <p class="numbers">${st.fresh ? html`<i class="spin" aria-hidden="true"></i>` : ''}${[r.step, r.count].filter(Boolean).join(': ')}</p>${r.share != null ? bar(r.share, r.count) : ''}
+    ${r.phase ? html`<p class="muted">${r.phase}</p>` : ''}${profileRows(r.profiles, st.fresh)}${r.extra ? html`<p class="tiny muted">${r.extra}</p>` : ''}</div>`;
+}
+/** Com'è andata l'ultima volta: profili uno per uno e sincronizzazione completa. */
+export function readingLast(session) {
+  const r = readingState(session, now());
+  if (!r) return '';
+  return html`<section><header class="sec"><h2>Profili</h2></header><p class="muted">${r.when}</p>${profileRows(r.profiles, false)}
+    ${r.full ? html`<div class="row-top full"><b>Sincronizzazione completa</b>${pill([r.full.title, r.full.tone])}</div><p class="muted">${r.full.text}</p>${r.full.stop ? html`<p class="warn-text">${r.full.stop}</p>` : ''}` : ''}</section>`;
 }
 
 export function jobNumbers(job, session, isFresh) {

@@ -5,7 +5,7 @@
   Cambia VERSION quando pubblichi una versione nuova: chi ha il sito aperto
   vede l'invito ad aggiornare.
 */
-const VERSION = '2';
+const VERSION = '3';
 const CACHE = `duofind-remote-${VERSION}`;
 const FILES = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'styles/app.css', 'assets/icon-180.png', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/icon-maskable-512.png', 'assets/vendor/supabase.js',
   ...['theme', 'app', 'dom', 'format', 'backend', 'store', 'parts', 'push'].map((n) => `scripts/${n}.js`),

@@ -2,7 +2,7 @@
 import { html } from '../scripts/dom.js';
 import { S, activeJob, devices, now, send, sessionOf, sorted, waitingCommand } from '../scripts/store.js';
 import { ago, clock, COMMANDS, COMMAND_STATES, deviceState, jobTitle, lasting, STATES, when } from '../scripts/format.js';
-import { button, commandStep, empty, fresh, itemRow, openSheet, pill, stateOf, ui } from '../scripts/parts.js';
+import { button, commandStep, empty, fresh, itemRow, openSheet, pill, readingLast, stateOf, ui } from '../scripts/parts.js';
 import { eventRow, machine } from './home.js';
 import { guard } from '../scripts/app.js';
 import { toast } from '../scripts/dom.js';
@@ -40,7 +40,7 @@ export function render() {
   return html`${devices().length > 1 ? html`<div class="segments">${devices().map((x) => html`<button type="button" data-act="set" data-path="liveDevice" data-value="${x.id}" aria-pressed="${String(x.id === d.id)}">${x.name}</button>`)}</div>` : ''}
     <div class="home"><div class="home-main">${machine(d)}
       <section><header class="sec"><h2>Appena lavorati</h2>${job ? html`<a href="#/job/${job.id}">Tutti gli annunci</a>` : ''}</header>${recent.length ? html`<ul class="list">${recent.map((i) => itemRow(i))}</ul>` : html`<p class="muted">Gli annunci finiti compaiono qui.</p>`}</section></div>
-    <div class="home-side">${facts(d)}
+    <div class="home-side">${readingLast(sessionOf(d))}${facts(d)}
       <div class="buttons">${button('ask-status', 'retry', waitingCommand('REQUEST_STATUS') ? 'Chiedo…' : 'Chiedi lo stato adesso', { small: true, data: { id: d.id }, disabled: Boolean(waitingCommand('REQUEST_STATUS')) })}
         ${button('ask-shot', 'camera', shooting ? 'Aspetto la schermata…' : 'Schermata', { small: true, data: { id: d.id }, disabled: !canShoot || Boolean(shooting) })}</div>
       ${canShoot ? '' : html`<p class="tiny muted">Le schermate sono spente su questo computer. Si accendono solo da lì: DuoFind, Impostazioni, DuoFind Remote.</p>`}

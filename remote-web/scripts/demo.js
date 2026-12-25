@@ -71,15 +71,33 @@ export function demoBackend() {
   let step = 1; let rest = 0;
   const active = () => T.jobs.find((j) => ['preparing', 'running', 'paused', 'attention'].includes(j.status));
   const after = (ms, fn) => setTimeout(fn, ms);
+  // Letture dei profili: una automatica è in corso quando si apre la demo.
+  const SHOPS = [{ site: 'ebay', name: 'negozio-demo', total: 412 }, { site: 'vinted', name: 'mercatino.demo', total: 268 }];
+  const facts = { profiles: SHOPS.map((p) => ({ ...p, state: 'done', found: p.total })), read_at: iso(-6 * HOUR), next_at: iso(-MIN), auto: true, full: { at: iso(-26 * HOUR), done: 655, total: 680, unread: 25, complete: false, cancelled: true, stop: null } };
+  let look = null; let lookAt = 0;
+  const read = (manual, over = () => {}) => { look = { id: uid(), kind: 'update', manual, started_at: iso(), over }; lookAt = 0; };
+  function reading() {
+    if (!look) return { ...facts, now: null };
+    const at = lookAt; const seen = [at * 90, (at - 5) * 80].map((x, i) => Math.max(0, Math.min(SHOPS[i].total, x))); const page = Math.max(0, at - 9) * 6;
+    const profiles = SHOPS.map((p, i) => ({ ...p, found: seen[i], total: seen[i] ? p.total : null, state: seen[i] >= p.total ? 'done' : (i ? at >= 5 : true) ? 'reading' : 'waiting' }));
+    const step = at < 9 ? 'profili' : 'pagine';
+    return { ...facts, now: { id: look.id, kind: look.kind, manual: look.manual, started_at: look.started_at, step, phase: step === 'profili' ? `${at < 5 ? 'eBay negozio-demo' : 'Vinted mercatino.demo'}: pagina ${(at % 5) + 1}` : `eBay ${page}/40`, done: step === 'pagine' ? page : 0, total: step === 'pagine' ? 40 : 0, stopping: false, profiles } };
+  }
+  function readOn() {
+    if (!look || ++lookAt <= 15) return;
+    const { over } = look; look = null; Object.assign(facts, { read_at: iso(), next_at: iso(6 * HOUR) }); over();
+  }
+  read(false);
   function saySession() {
     const j = active(); const it = j && itemsOf(j).find((i) => i.status === 'running'); const left = j ? itemsOf(j).filter((i) => ['pending', 'running'].includes(i.status)).length : 0;
-    const status = !j ? (T.jobs.some((x) => x.status === 'queued') ? 'waiting' : 'idle') : { running: 'processing', preparing: 'processing', paused: 'paused', attention: 'attention' }[j.status];
-    edit('sessions', session, { status, engine: j?.status === 'running' ? 'running' : j?.status === 'attention' ? 'blocked' : 'idle', operation: j?.title || null, job_id: j?.id || null, attention: j?.attention || null, engine_event_at: iso(),
-      activity: it ? { key: it.item_key, title: it.title, price_cents: it.price_cents, category: it.category, images: it.images, images_done: step === 1 ? Math.min(it.images, 2) : step > 1 ? it.images : null, phase: PHASES[step]?.[0], phase_label: PHASES[step]?.[1], since: it.started_at, source: 'ebay', target: 'vinted', mode: it.mode } : { phase_label: j?.status === 'running' ? 'Pausa fra due annunci' : j?.phase || '' },
+    const status = !j ? look ? 'processing' : (T.jobs.some((x) => x.status === 'queued') ? 'waiting' : 'idle') : { running: 'processing', preparing: 'processing', paused: 'paused', attention: 'attention' }[j.status];
+    edit('sessions', session, { status, engine: j?.status === 'running' ? 'running' : j?.status === 'attention' ? 'blocked' : 'idle', operation: j?.title || (look ? 'Aggiornamento dell’archivio' : null), job_id: j?.id || null, attention: j?.attention || null, engine_event_at: iso(),
+      activity: { reading: reading(), ...(it ? { key: it.item_key, title: it.title, price_cents: it.price_cents, category: it.category, images: it.images, images_done: step === 1 ? Math.min(it.images, 2) : step > 1 ? it.images : null, phase: PHASES[step]?.[0], phase_label: PHASES[step]?.[1], since: it.started_at, source: 'ebay', target: 'vinted', mode: it.mode } : { phase_label: j?.status === 'running' ? 'Pausa fra due annunci' : j?.phase || '' }) },
       progress: j ? { ...tally(j), remaining: left, eta_seconds: j.status === 'running' ? left * 95 : null, avg_seconds: 50, started_at: j.started_at } : {} });
   }
   function begin(j) {
-    if (['sync', 'verify'].includes(j.type)) { edit('jobs', j, { status: 'running', started_at: iso(), phase: 'Legge i profili' }); after(9000, () => { if (j.status === 'running') closeJob(j); }); return; }
+    if (j.type === 'sync') { edit('jobs', j, { status: 'running', started_at: iso(), phase: 'Legge i profili e controlla gli annunci' }); read(true, () => { if (j.status === 'running') closeJob(j); }); return; }
+    if (j.type === 'verify') { edit('jobs', j, { status: 'running', started_at: iso(), phase: 'Legge i profili' }); after(9000, () => { if (j.status === 'running') closeJob(j); }); return; }
     const used = new Set(T.job_items.map((i) => i.item_key)); const s = j.params.source;
     const pick = all.filter((a) => (s.kind === 'selection' ? s.ids.includes(a.key) : !used.has(a.key) && (!s.category || a.cat === s.category) && (s.price_min == null || a.price >= s.price_min) && (s.price_max == null || a.price <= s.price_max) && (!s.text || a.title.toLowerCase().includes(s.text.toLowerCase())))).slice(0, j.params.limit);
     pick.forEach((a, i) => T.job_items.push({ owner_id: OWNER, job_id: j.id, item_key: a.key, device_id: pc.id, ordinal: i, title: a.title, price_cents: a.price, category: a.to, image_url: null, images: 1 + (i % 6), source: 'ebay', target: 'vinted', mode: j.params.options.mode, status: 'pending', phase: null, problem: null, attempts: 0, source_url: null, target_url: null, started_at: null, finished_at: null, updated_at: iso() }));
@@ -88,7 +106,7 @@ export function demoBackend() {
   }
   function closeJob(j) { edit('jobs', j, { status: 'completed', phase: null, finished_at: iso(), ...tally(j) }); event('job_completed', j.failed ? 'warning' : 'success', `${j.title}: conclusa`, { job_id: j.id }); notify('job_completed', j.failed ? 'warning' : 'success', `${j.title}: conclusa`, j.total ? `${j.done} fatti, ${j.failed} da sistemare` : '', { job_id: j.id }); }
   function tick() {
-    edit('devices', pc, { last_seen_at: iso() });
+    edit('devices', pc, { last_seen_at: iso() }); readOn();
     const j = active();
     if (!j) { const next = T.jobs.filter((x) => x.status === 'queued' && x.device_id !== laptop.id && x.auto_start && !(x.run_at && x.run_at > iso())).sort((a, b) => b.priority - a.priority || a.position - b.position)[0]; if (next) begin(next); }
     else if (j.status === 'running' && !['sync', 'verify'].includes(j.type)) {
@@ -113,7 +131,7 @@ export function demoBackend() {
       case 'START_JOB': if (active()) return fail('C’è un’altra operazione in corso'); begin(j); return done();
       case 'PAUSE_JOB': if (j.status !== 'running') return fail('Non è in corso'); j.wantPause = true; edit('commands', c, { status: 'executing' }); { const w = setInterval(() => { if (j.status !== 'running') { clearInterval(w); done({ paused: true }); } }, 500); } return undefined;
       case 'RESUME_JOB': delete j.wantPause; if (c.payload.retry_failed) for (const i of itemsOf(j).filter((x) => x.status === 'failed')) edit('job_items', i, { status: 'pending', problem: null }); edit('jobs', j, { status: 'running', attention: null }); event('job_resumed', 'info', `${j.title}: ripresa`, { job_id: j.id }); return done();
-      case 'CANCEL_JOB': edit('jobs', j, { status: 'cancelled', finished_at: iso() }); event('job_cancelled', 'warning', `${j.title}: annullata`, { job_id: j.id }); return done();
+      case 'CANCEL_JOB': if (j.type === 'sync') look = null; edit('jobs', j, { status: 'cancelled', finished_at: iso() }); event('job_cancelled', 'warning', `${j.title}: annullata`, { job_id: j.id }); return done();
       case 'SKIP_ITEM': edit('job_items', it, { status: 'skipped', problem: null }); edit('jobs', j, tally(j)); return done();
       case 'RETRY_ITEM': if (it.status === 'attention' && !c.payload.confirmed_absent) { edit('job_items', it, { problem: { ...P.uncertain, found: false } }); return fail('Non l’ho trovato su Vinted: conferma che non c’è, poi riprova.'); } return again([it]);
       case 'RETRY_FAILED_ITEMS': return again(itemsOf(j).filter((i) => i.status === 'failed'));

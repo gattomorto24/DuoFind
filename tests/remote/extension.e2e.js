@@ -104,6 +104,17 @@ try {
     const c = await s.d.rpc(owner, 'send_command', { p_id: randomUUID(), p_device: device.id, p_type: 'REQUEST_STATUS', p_job: null, p_payload: {} });
     await until('completato', async () => (await row('commands', 'where id = $1', [c.id])).status === 'completed'); console.log(`      in ${Date.now() - t} ms`);
   });
+  await step('lettura dei profili in corso: si vede dal telefono, avanza, e sparisce se la scheda si chiude', async () => {
+    const now = async () => (await row('sessions', 'where ended_at is null')).activity?.reading?.now;
+    const other = await chrome.page('app/index.html');
+    const say = (step, found) => other.eval(`chrome.runtime.sendMessage(${JSON.stringify({ type: 'readingProgress', reading: { id: 'prova', kind: 'full', manual: true, step, phase: 'eBay negozio_finto: pagina 2', profiles: [{ site: 'ebay', name: 'negozio_finto', state: 'reading', found, total: 960 }] } })})`);
+    await say('profili', 240);
+    await until('sul telefono', async () => (await now())?.id === 'prova'); assert.equal((await now()).profiles[0].found, 240);
+    await say('annunci', 480); await until('avanza', async () => (await now())?.profiles[0].found === 480);
+    await other.close();
+    await until('scheda chiusa', async () => { await msg({ type: 'remoteSync' }); return (await now()) === null; }, 20000);
+    assert.match((await row('events', "where kind = 'full_sync'")).message, /interrotta/);
+  });
   await step('operazione su un archivio vuoto: finisce e lo spiega', async () => {
     const j = await s.d.rpc(owner, 'create_job', { p_id: randomUUID(), p_type: 'publish', p_title: 'Archivio vuoto', p_device: device.id, p_params: { source: { kind: 'filter' }, limit: 5, options: { mode: 'check' } } });
     const done = await until('conclusa', async () => { const x = await row('jobs', 'where id = $1', [j.id]); return ['completed', 'failed', 'attention'].includes(x.status) && x; }, 30000);

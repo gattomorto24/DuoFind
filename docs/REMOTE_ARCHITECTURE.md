@@ -126,3 +126,7 @@ Le parti del browser sono in `tests/unit/remote.test.js`, eseguito da `tools\run
 3. L'agente racconta che sta per riavviarsi, poi riavvia DuoFind. Al ritorno confronta la versione e chiude l'aggiornamento.
 
 Versione disponibile, permesso e avanzamento viaggiano in `devices.capabilities.update`. Il comando si spegne dal computer (Impostazioni, DuoFind Remote).
+
+## Letture dell'archivio
+
+Chi legge (documento nascosto o scheda di DuoFind) manda al service worker `readingProgress` e `readingEnd` (`app/js/services/reading-report.js`). `extension/remote/reading.js` tiene l'ultima situazione in `chrome.storage.session` e la scarta se la pagina che la raccontava è stata chiusa. L'agente la mette in `sessions.activity.reading`: `now` è la lettura in corso (o `null`), il resto è l'ultima lettura e l'ora della prossima. Escono solo nomi pubblici dei profili, numeri e frasi di stato. È una vista: non ci sono comandi nuovi né modifiche al database.

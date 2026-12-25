@@ -15,6 +15,7 @@ const FRESH = 'duofindRemoteFresh';
  *  - verify(): verifica dei pubblicati
  *  - openWorker(query, info): apre il documento nascosto; false se è occupato
  *  - workerInfo(): { open, ... }
+ *  - reading(): letture in corso e ultime letture dei profili (reading.js)
  *  - stopWorker(): chiede al documento nascosto di fermarsi
  *  - catalog(): { items, meta }
  *  - checkUpdate(), restart(): ultima release di GitHub; riavvio sui file nuovi
@@ -33,7 +34,7 @@ export function createEngine(hooks) {
     async snapshot() {
       const run = await autopilot.state();
       const s = await chrome.storage.local.get(['queue', core.STAGE_KEY, 'duofindMoved']);
-      return { run: run.runId ? run : null, queue: s.queue || [], stage: s[core.STAGE_KEY] || null, moved: Boolean(s.duofindMoved), starting: hooks.starting(), background: await hooks.workerInfo() };
+      return { run: run.runId ? run : null, queue: s.queue || [], stage: s[core.STAGE_KEY] || null, moved: Boolean(s.duofindMoved), starting: hooks.starting(), background: await hooks.workerInfo(), reading: await hooks.reading() };
     },
 
     // Le opzioni scelte da lontano si appoggiano a quelle di Duo AI su questo

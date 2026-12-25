@@ -34,6 +34,12 @@
 - **«Va risolto davanti al computer»**: verifica anti-robot, accesso scaduto o limiti del portale. DuoFind non prova ad aggirarli. Risolvi e premi **Riprendi**.
 - **Il computer non tornerà più**: apri l'operazione e usa **Chiudi senza computer**. L'annuncio lasciato a metà resta «da verificare».
 
+## Letture dei profili
+
+- **Non vedo la lettura in corso**: serve DuoFind 2.7.2 o successivo sul computer.
+- **«eBay non concede altre pagine per ora»**: DuoFind tiene quello che ha letto e riprende da solo all'ora indicata, da quel punto. Per non aspettare, sul computer carica in *Importa* il rapporto delle inserzioni attive di Seller Hub.
+- **«Interrotta, la scheda di DuoFind è stata chiusa»**: la *Sincronizzazione completa* lavora nella scheda aperta. Rilanciala dal computer: riparte da dove era.
+
 ## Schermate
 
 Sono spente di partenza: si accendono solo dal computer, in **Impostazioni › DuoFind Remote**. Mostrano la sola scheda di Vinted usata da Duo AI. Durante la cattura Chrome può mostrare l'avviso «DuoFind sta eseguendo il debug»: è normale. Se la scheda non è aperta non c'è niente da fotografare.
