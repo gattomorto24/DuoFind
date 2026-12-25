@@ -2,6 +2,17 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.8.0
+
+**Descrizioni pulite su Vinted e cataloghi dei libri per i portali.**
+
+- La descrizione è solo quella dell'oggetto: DuoFind toglie spedizione, pagamenti, contatti, numeri di telefono, «Note» e i titoli «Descrizione».
+- La parola «eBay» non viene mai scritta, neanche quando l'ha scritta il venditore.
+- Se il testo del venditore contiene solo condizioni di spedizione e pagamento, al posto della descrizione va il titolo dell'annuncio.
+- Legge anche i modelli scritti male, in cui prima restava soltanto «div».
+- Le descrizioni più lunghe di 2.000 caratteri, il massimo di Vinted, vengono accorciate a fine frase.
+- Nuova sezione **«Cataloghi libri»**: prepara il file con i tuoi libri da caricare tutto insieme su un portale (Comprovendolibri, Maremagnum, AbeBooks e altri), con le regole di ciascuno. Tiene il conto di quelli venduti, da togliere dal portale.
+
 ## 2.7.3
 
 **Un motore nuovo per leggere eBay: più calmo, più preciso e senza il tuo account.**

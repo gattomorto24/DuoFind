@@ -61,6 +61,8 @@ Nella sezione **Annunci**, la selezione degli articoli eBay idonei si conserva t
 
 L’archivio si aggiorna ogni 24 ore circa quando il browser è aperto. Da **Impostazioni** puoi cambiare l’intervallo (1–24 ore) e le pause. Il pulsante **Aggiorna** avvia un giro a richiesta.
 
+La sezione **Cataloghi libri** crea i file da caricare sui portali dei libri ([`app/js/services/book-catalog.js`](app/js/services/book-catalog.js)). Le regole sul testo delle descrizioni (niente «eBay», spedizione, pagamenti o contatti) stanno in [`app/js/services/ebay-description.js`](app/js/services/ebay-description.js).
+
 eBay si legge da fuori, senza l’account dell’utente, una pagina alla volta e in una scheda sola ([`extension/reader/ebay.js`](extension/reader/ebay.js)). Il ritmo, il tetto di pagine all’ora e le soste dopo un rifiuto stanno in [`extension/reader/pace.js`](extension/reader/pace.js) e restano salvati anche se Chrome spegne il service worker. L’elenco si interpreta con [`extension/content/ebay-list.js`](extension/content/ebay-list.js), lo stesso codice nella pagina, nell’app e nei test. La prova nell’estensione vera contro un eBay finto locale è `npm run e2e:ebay` in `tests/remote`.
 
 Il permesso **debugger** è dichiarato perché Chrome non lo supporta come facoltativo. Il controllo completo resta spento per impostazione iniziale e si usa soltanto nella scheda del pilota, quando viene attivato dall’utente.
