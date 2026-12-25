@@ -22,7 +22,10 @@ param(
   [string]$Suite = '',
   [string]$TestName = '',
   [string]$Report = '',
-  [int]$TimeoutSec = 300
+  [int]$TimeoutSec = 300,
+  # In quante pagine dividere i test (solo la suite completa) e quale eseguire.
+  [int]$Parts = 6,
+  [int]$Part = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -74,7 +77,7 @@ if (-not (Test-Url "$base/tests/index.html")) {
 function Invoke-Page([string]$url, [string]$label) {
   $profileDir = Join-Path ([IO.Path]::GetTempPath()) ("duofind-test-" + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $profileDir | Out-Null
-  $debugPort = Get-FreePort 9333
+  $debugPort = Get-FreePort (9333 + 20 * $Part)
   $browserArgs = @('--headless=new', "--user-data-dir=$profileDir", "--remote-debugging-port=$debugPort",
     '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check',
     '--disable-extensions', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
@@ -143,8 +146,28 @@ Write-Host ''
 Write-Host "DuoFind - test automatici ($([IO.Path]::GetFileNameWithoutExtension($Browser)) headless)"
 $allOk = $true
 try {
+  if (-not $Part -and $Parts -gt 1 -and -not $Suite -and -not $TestName -and -not $Report) {
+    # Suite completa: una pagina per parte, tutte insieme, sullo stesso server.
+    $children = 1..$Parts | ForEach-Object {
+      $log = Join-Path ([IO.Path]::GetTempPath()) ("duofind-parte-" + [Guid]::NewGuid().ToString('N') + '.txt')
+      $child = Start-Process -PassThru -WindowStyle Hidden -FilePath 'powershell.exe' -RedirectStandardOutput $log -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Port', $Port, '-Browser', "`"$Browser`"",
+        '-TimeoutSec', $TimeoutSec, '-Parts', $Parts, '-Part', $_)
+      $null = $child.Handle # senza, ExitCode resta vuoto
+      [pscustomobject]@{ N = $_; Process = $child; Log = $log }
+    }
+    foreach ($c in $children) {
+      $c.Process.WaitForExit()
+      Write-Host "  Parte $($c.N) di $Parts"
+      Get-Content -LiteralPath $c.Log | Where-Object { $_.Trim() -and $_ -notmatch '^DuoFind - ' } | ForEach-Object { Write-Host "  $_" }
+      Remove-Item -LiteralPath $c.Log -Force -ErrorAction SilentlyContinue
+      if ($c.Process.ExitCode -ne 0) { $allOk = $false }
+    }
+  } else {
   $query = '?solo=' + [uri]::EscapeDataString($Suite) + '&test=' + [uri]::EscapeDataString($TestName)
+  if ($Part) { $query += "&parte=$Part/$Parts" }
   if (-not (Invoke-Page "$base/tests/index.html$query" 'Test delle singole parti')) { $allOk = $false }
+  }
   if ($Eval) {
     if (-not (Invoke-Page "$base/tests/eval.html?run=eval" 'Valutazione sul dataset sintetico')) { $allOk = $false }
   }

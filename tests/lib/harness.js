@@ -3,7 +3,9 @@
 // anche dallo script tools/run-tests.ps1 tramite il titolo della pagina).
 
 const suites = [];
-export function describe(name, fn) { suites.push({ name, fn }); }
+// `split`: i test della suite non dipendono l'uno dall'altro e si possono
+// dividere fra più pagine (?parte=2/6). Le altre suite restano intere, nella prima.
+export function describe(name, fn, { split = false } = {}) { suites.push({ name, fn, split }); }
 
 export class AssertionError extends Error {}
 const fmt = (v) => { try { return JSON.stringify(v); } catch { return String(v); } };
@@ -32,12 +34,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 export async function run(root, { filter = '' } = {}) {
   const testFilter = new URLSearchParams(location.search).get('test') || '';
+  const [part, parts] = (new URLSearchParams(location.search).get('parte') || '1/1').split('/').map(Number);
   const results = { passed: 0, failed: 0, total: 0, failures: [], suites: [], ms: 0 };
   const t0 = performance.now();
   root.innerHTML = '';
   document.title = 'Test in corso…';
   for (const s of suites) {
     if (filter && !s.name.toLowerCase().includes(filter.toLowerCase())) continue;
+    if (!s.split && part !== 1) continue;
     const tests = [];
     const it = (name, fn) => tests.push({ name, fn });
     const sec = document.createElement('section');
@@ -46,7 +50,8 @@ export async function run(root, { filter = '' } = {}) {
     const ul = sec.querySelector('ul');
     const sr = { name: s.name, passed: 0, failed: 0 };
     try { await s.fn(it); } catch (e) { tests.push({ name: '(preparazione)', fn: () => { throw e; } }); }
-    for (const t of tests) {
+    for (const [index, t] of tests.entries()) {
+      if (s.split && index % parts !== part - 1) continue;
       if (testFilter && !t.name.toLowerCase().includes(testFilter.toLowerCase())) continue;
       const ts = performance.now();
       const li = document.createElement('li');

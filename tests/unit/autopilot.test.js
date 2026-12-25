@@ -858,4 +858,4 @@ describe('Pilota automatico: modulo di Vinted finto', (it) => {
     assert.equal(s.done, 1, JSON.stringify(s.blocked));
     assert.equal(win.mock.published[0].category, 'Libri e media > Libri > Narrativa');
   }));
-});
+}, { split: true });
