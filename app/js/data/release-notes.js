@@ -2,8 +2,13 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
-        "version":  "2.8.0",
+        "version":  "2.8.1",
         "publishedAt":  null,
+        "notes":  "**La nota del venditore sotto il titolo.**\n\n- Gli annunci senza descrizione su eBay non hanno più solo il titolo: sotto va la «Nota del venditore» sulle condizioni (per esempio «Ha le pagine leggermente ingiallite causa del tempo»), quando c'è.\n- Vale anche per gli annunci già in coda: la nota si legge quando si compila il modulo."
+    },
+    {
+        "version":  "2.8.0",
+        "publishedAt":  "2026-12-25T21:49:45Z",
         "notes":  "**Descrizioni pulite su Vinted e cataloghi dei libri per i portali.**\n\n- La descrizione è solo quella dell'oggetto: DuoFind toglie spedizione, pagamenti, contatti, numeri di telefono, «Note» e i titoli «Descrizione».\n- La parola «eBay» non viene mai scritta, neanche quando l'ha scritta il venditore.\n- Se il testo del venditore contiene solo condizioni di spedizione e pagamento, al posto della descrizione va il titolo dell'annuncio.\n- Legge anche i modelli scritti male, in cui prima restava soltanto «div».\n- Le descrizioni più lunghe di 2.000 caratteri, il massimo di Vinted, vengono accorciate a fine frase.\n- Nuova sezione **«Cataloghi libri»**: prepara il file con i tuoi libri da caricare tutto insieme su un portale (Comprovendolibri, Maremagnum, AbeBooks e altri), con le regole di ciascuno. Tiene il conto di quelli venduti, da togliere dal portale."
     },
     {

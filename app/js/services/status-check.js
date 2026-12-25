@@ -142,6 +142,7 @@ export function startStatusCheck({
       ...(readIsbn && l.platform === 'ebay' && r.state === 'active' && cfg.fillMissing !== false ? { isbnCheckedAt: at, bookDataCheckedAt: at } : {}),
       ...(sheet && r.data ? { sheet: { at, description: String(r.data.description || '').trim().slice(0, 20000), photos: r.data.fullImages || r.data.images || [], category: r.data.category || [] } } : {}),
       ...(l.platform === 'ebay' && r.data?.bookSpecs ? { bookSpecs: r.data.bookSpecs } : {}),
+      ...(l.platform === 'ebay' && r.data?.sellerNote ? { sellerNote: r.data.sellerNote } : {}),
     }]]).catch(() => {});
     sum.read.push(l.id);
     onRead(l.id);

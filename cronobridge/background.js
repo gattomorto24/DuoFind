@@ -8,7 +8,7 @@
 //  - la descrizione eBay si chiede senza simulare la pagina di provenienza;
 //  - FETCH_IMAGE scarica solo foto dei siti degli annunci.
 
-import { EBAY_PHOTO_LIMIT, descriptionFromPage, descriptionPageUrl, galleryPhotos, listingDescription } from "../app/js/import/ebay-page.js";
+import { EBAY_PHOTO_LIMIT, descriptionFromPage, descriptionPageUrl, galleryPhotos, listingDescription, descriptionWithNote, isTitleOnly, hasTitleAndNote } from "../app/js/import/ebay-page.js";
 
 const IMAGE_EXT = /\.(?:jpe?g|png|webp|gif)(?:\?|$)/i;
 const ARCHIVE_DB = "ebay-vinted-archive";
@@ -41,8 +41,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
   if (message?.type === "REFRESH_EBAY_DESCRIPTION") {
-    // Questo percorso usa esclusivamente l'endpoint della descrizione eBay:
-    // durante la compilazione Vinted non apre mai una nuova scheda.
+    // La descrizione viene dall'endpoint della descrizione eBay, senza schede.
+    // Solo se l'annuncio non ne ha una si legge la sua pagina, per la nota.
     refreshEbayDescription(message.item).then(sendResponse);
     return true;
   }
@@ -172,12 +172,25 @@ async function extractListing(item) {
 // Aggiorna la sola descrizione dall'inserzione eBay. E' intenzionalmente
 // separata dall'estrazione completa (titolo/foto), che puo richiedere una
 // scheda invisibile per leggere la galleria. Qui nessuna scheda viene creata.
+// Chi sa leggere la pagina di un annuncio (la finestra di DuoFind) si presenta
+// qui; senza, la nota del venditore non si aggiunge.
+let readSellerNote = async () => "";
+export function setSellerNoteReader(read) {
+  readSellerNote = read;
+}
+
 async function refreshEbayDescription(item = {}) {
   const url = item.itemUrl || item.ebayUrl || "";
   if (!isEbayUrl(url)) return { ok: false, description: "", source: "" };
   const itemNumber = item.itemNumber || item.itemId || url.match(/\d{8,15}/)?.[0] || "";
   try {
-    const description = await fetchDescription(itemNumber, item.title);
+    let description = await fetchDescription(itemNumber, item.title);
+    if (isTitleOnly(description, item.title)) {
+      // Nessuna descrizione: titolo e nota del venditore (se già salvata, si tiene).
+      description = hasTitleAndNote(item.description, item.title)
+        ? item.description
+        : descriptionWithNote(description, item.title, await readSellerNote(itemNumber, url).catch(() => ""));
+    }
     // La copia salvata, ripulita: chi compila il modulo usa questa se eBay non risponde.
     return { ok: Boolean(description), description, source: description ? "ebay_item" : "", savedDescription: listingDescription(item.description, item.title) };
   } catch {

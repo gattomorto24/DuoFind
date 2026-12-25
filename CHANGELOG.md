@@ -2,6 +2,13 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.8.1
+
+**La nota del venditore sotto il titolo.**
+
+- Gli annunci senza descrizione su eBay non hanno più solo il titolo: sotto va la «Nota del venditore» sulle condizioni (per esempio «Ha le pagine leggermente ingiallite causa del tempo»), quando c'è.
+- Vale anche per gli annunci già in coda: la nota si legge quando si compila il modulo.
+
 ## 2.8.0
 
 **Descrizioni pulite su Vinted e cataloghi dei libri per i portali.**

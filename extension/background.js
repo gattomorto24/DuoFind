@@ -19,7 +19,7 @@ import * as repo from '../app/js/db/repo.js';
 import { getAll, get } from '../app/js/db/db.js';
 import { buildRecord } from '../app/js/import/records.js';
 import { parseListingUrl } from '../app/js/import/platforms.js';
-import { descriptionFromPage, descriptionPageUrl } from '../app/js/import/ebay-page.js';
+import { descriptionFromPage, descriptionPageUrl, sellerNoteFromPage } from '../app/js/import/ebay-page.js';
 import { imageFeaturesFromBlob, fetchImageBlob } from '../app/js/engine/image-features.js';
 import { listingFeatures } from '../app/js/engine/features.js';
 import { buildIdf } from '../app/js/engine/text.js';
@@ -45,7 +45,7 @@ import { createReading, readingFacts } from './remote/reading.js';
 import { createPace } from './reader/pace.js';
 import { createEbayReader } from './reader/ebay.js';
 // CronoBridge (compilazione assistita degli annunci): ascolta i propri messaggi.
-import '../cronobridge/background.js';
+import { setSellerNoteReader } from '../cronobridge/background.js';
 // DuoFind Remote (facoltativo): stato, code e comandi da un sito, tramite il tuo progetto Supabase.
 import { createRemote, REMOTE_MESSAGES } from './remote/index.js';
 import { buildCatalog, SHOP_CATALOG } from './remote/catalog.js';
@@ -445,6 +445,15 @@ async function snapshot(tabId, readIsbn = false) {
 const pace = createPace({ store: chrome.storage.local });
 const ebay = createEbayReader({ chrome, pace, navigate: navigateAndWait, snapshot });
 
+// Per la compilazione del modulo Vinted: la nota del venditore di un annuncio
+// senza descrizione, se non era già stata salvata quando è stato letto.
+setSellerNoteReader(async (externalId, url) => {
+  const t = checkTarget({ platform: 'ebay', externalId, url });
+  if (!t) return '';
+  const page = await keepAlive(() => ebay.page(t.url));
+  return page.status === 200 && parseListingUrl(page.finalUrl)?.externalId === t.externalId ? sellerNoteFromPage(page.html) : '';
+});
+
 async function ebayItemPage(t, { description = false, readIsbn = true } = {}) {
   let listing = null;
   const page = await keepAlive(() => ebay.page(t.url, {
@@ -483,6 +492,8 @@ async function checkListing(msg) {
   if (onEbay && r.state === 'active' && page.bookSpecs && parseListingUrl(page.finalUrl)?.externalId === t.externalId) {
     r.data = { ...(r.data || {}), bookSpecs: page.bookSpecs };
   }
+  const sellerNote = onEbay && r.state === 'active' && parseListingUrl(page.finalUrl)?.externalId === t.externalId ? sellerNoteFromPage(page.html) : '';
+  if (sellerNote) r.data = { ...(r.data || {}), sellerNote };
   return {
     ...r, method: onEbay ? 'tab' : 'fetch', url: t.url, finalUrl: page.finalUrl, httpStatus: page.status, retryAfterMs: page.retryAfterMs || 0, checkedAt: new Date().toISOString(),
     ...(page.resting ? { resting: true } : {}), ...(page.own ? { own: true } : {}), ...(page.account ? { account: true } : {}),

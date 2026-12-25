@@ -212,6 +212,40 @@ export function repairStoredDescription(value) {
   return listingDescription(value, '');
 }
 
+/**
+ * La «Nota del venditore» sulle condizioni, dalla pagina dell'annuncio (non
+ * dalla pagina della descrizione). Quella che si vede può essere troncata:
+ * si prende il testo intero dai dati della pagina. "" se non c'è.
+ */
+export function sellerNoteFromPage(page) {
+  const html = String(page || '');
+  const at = html.indexOf('"sellerNotes":{"_type":"LabelsValues"');
+  if (at < 0) return '';
+  const values = html.indexOf('"values":[', at);
+  if (values < 0 || values - at > 2000) return '';
+  const text = html.slice(values, values + 8000).match(/"text":"((?:\\.|[^"\\])*)"/)?.[1];
+  if (!text) return '';
+  let note;
+  try { note = JSON.parse(`"${text}"`); } catch { return ''; }
+  return note.replace(/[“”«»"]/g, '').replace(/\s+/g, ' ').replace(/ +([,.;:!?])/g, '$1').replace(/([,;:])(?=\p{L})/gu, '$1 ').replace(/[\s,;:-]+$/, '').trim().slice(0, 1000);
+}
+
+/**
+ * Annuncio senza descrizione (al suo posto c'è il titolo): sotto il titolo va
+ * la nota del venditore. Una descrizione vera resta com'è.
+ */
+export function descriptionWithNote(description, title, note) {
+  const own = String(description || '');
+  if (!own || own !== cleanSellerText(title)) return own;
+  const text = cleanSellerText(note);
+  if (!text) return own;
+  return `${own}\n${text.charAt(0).toUpperCase()}${text.slice(1)}${/[.!?…]$/.test(text) ? '' : '.'}`;
+}
+
+/** La descrizione salvata è il titolo con sotto la nota, o il solo titolo? */
+export const isTitleOnly = (description, title) => Boolean(description) && description === cleanSellerText(title);
+export const hasTitleAndNote = (description, title) => String(description || '').startsWith(`${cleanSellerText(title)}\n`);
+
 // ---------------------------------------------------------------- Categoria
 
 /**

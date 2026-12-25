@@ -8,7 +8,7 @@ import { FINAL_STATES } from './listing-status.js';
 import { isOther } from './accounts.js';
 import { toCsv } from '../import/csv.js';
 import { writeZipAsync } from '../lib/zip.js';
-import { repairStoredDescription, listingDescription } from '../import/ebay-page.js';
+import { repairStoredDescription, listingDescription, descriptionWithNote } from '../import/ebay-page.js';
 import '../../../cronobridge/autopilot-core.js';
 
 const core = globalThis.CronoBridgeAutopilotCore;
@@ -59,8 +59,9 @@ export function packagePhotos(l) {
 export function queueItemFromListing(l, now = new Date().toISOString()) {
   const price = priceText(l.price);
   const title = core.listingTitle(l.title) || String(l.title || '').slice(0, 100);
-  // Solo spedizione e pagamenti: al posto della descrizione va il titolo.
-  const description = listingDescription(l.description, title);
+  // Solo spedizione e pagamenti: al posto della descrizione va il titolo,
+  // con sotto la nota del venditore sulle condizioni, se c'è.
+  const description = descriptionWithNote(listingDescription(l.description, title), title, l.sellerNote);
   return {
     key: `${KEY_PREFIX}${l.id}`,
     itemId: l.externalId || '',

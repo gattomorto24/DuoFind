@@ -2,7 +2,7 @@
 // la struttura di itm.ebaydesc.com; i contenuti sono inventati.
 import { describe, assert } from '../lib/harness.js';
 import { sellerDescription } from '../../app/js/services/ebay-description.js';
-import { descriptionFromPage as descriptionPageText, listingDescription } from '../../app/js/import/ebay-page.js';
+import { descriptionFromPage as descriptionPageText, listingDescription, sellerNoteFromPage, descriptionWithNote } from '../../app/js/import/ebay-page.js';
 import { queueItemFromListing, needsEnrichment } from '../../app/js/services/vinted-package.js';
 
 const PAGE = `<!DOCTYPE html><html><head><title>eBay</title><style>p{color:red}</style></head>
@@ -80,5 +80,29 @@ describe('Descrizione eBay: spedizione e contatti scritti in altri modi', (it) =
   it('lascia i libri che parlano di spedizioni o del Corriere', () => {
     const text = 'La spedizione di Scott al Polo Sud.\nIl meglio del Corriere dei Piccoli.\nArticoli usciti con il Corriere della Sera. ISBN 9788804668237';
     assert.equal(sellerDescription(text), text);
+  });
+});
+
+const pageWithNote = (values) => `<script>{"sellerNotes":{"_type":"LabelsValues","labels":[{"textSpans":[{"text":"Note del venditore"}]}],"values":${values}}}</script>`;
+
+describe('Nota del venditore sotto il titolo', (it) => {
+  it('legge la nota intera, anche se sulla pagina è troncata', () => {
+    const long = pageWithNote('[{"_type":"ExpandableTextualDisplayBlock","textualDisplays":[{"_type":"TextualDisplay","textSpans":[{"_type":"TextSpan","text":"“ha le pagine leggermente  ingiallite causa del tempo ,la copertina presenta segni di usura come da foto”"}]}]}]');
+    assert.equal(sellerNoteFromPage(long), 'ha le pagine leggermente ingiallite causa del tempo, la copertina presenta segni di usura come da foto');
+    const short = pageWithNote('[{"_type":"TextualDisplay","textSpans":[{"_type":"TextSpan","text":"\\u201ctutto in ottimo stato come da foto\\u201d"}]}]');
+    assert.equal(sellerNoteFromPage(short), 'tutto in ottimo stato come da foto');
+    assert.equal(sellerNoteFromPage('<p>nessuna nota</p>'), '');
+  });
+
+  it('la aggiunge solo agli annunci senza descrizione', () => {
+    const title = 'Segretissimo N 243 - Operazione Sole Nero - Jansen';
+    const full = descriptionWithNote(title, title, 'ha le pagine leggermente ingiallite causa del tempo');
+    assert.equal(full, `${title}\nHa le pagine leggermente ingiallite causa del tempo.`);
+    assert.equal(descriptionWithNote('Romanzo in ottimo stato.', title, 'pagine ingiallite'), 'Romanzo in ottimo stato.');
+    assert.equal(descriptionWithNote(title, title, ''), title);
+    assert.equal(descriptionWithNote(title, title, 'spedizione con corriere o piego di libri'), title);
+    assert.equal(descriptionWithNote('', title, 'pagine ingiallite'), '');
+    // La copia già completa resta così anche quando il modulo la rilegge.
+    assert.equal(listingDescription(full, title), full);
   });
 });
