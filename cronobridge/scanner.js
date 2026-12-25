@@ -1,12 +1,12 @@
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "SCRAPE_EBAY_LISTING_DOM") {
     if (detectSourcePlatform().key !== "ebay") {
-      sendResponse({ ok: false, descriptions: [] });
+      sendResponse({ ok: false });
       return;
     }
     scrapeEbayListingDom()
       .then(details => sendResponse({ ok: true, ...details }))
-      .catch(error => sendResponse({ ok: false, title: "", images: [], descriptions: [], error: error.message || String(error) }));
+      .catch(error => sendResponse({ ok: false, title: "", images: [], error: error.message || String(error) }));
     return true;
   }
   if (message?.type === "COLLECT_VINTED_WARDROBE") {
@@ -59,54 +59,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 async function scrapeEbayListingDom() {
-  const descriptions = new Set();
   const images = new Set();
-  const collect = root => {
-    const text = getVisibleText(root);
-    if (text && text.length >= 4) descriptions.add(text);
-  };
-  const selectors = [
-    "#vi-desc-maincntr",
-    "#desc_div",
-    "#ds_div",
-    "#itemDescription",
-    "#description",
-    "[data-testid*='item-description' i]",
-    "[data-testid*='description' i]",
-    "[class*='item-description' i]",
-    "[class*='description-content' i]",
-    "[id*='description' i]"
-  ];
-  for (const selector of selectors) {
-    for (const element of document.querySelectorAll(selector)) collect(element);
-  }
+  // La descrizione non è in questa pagina ma nel suo riquadro: la manda
+  // ebay-description-frame.js. Qui servono titolo e foto.
   collectEbayGalleryImages(images);
-  // Alcune pagine mostrano il blocco solo dopo "Mostra altro". Lo attiviamo
-  // senza toccare acquisti, offerte o dati dell'account.
-  for (const button of document.querySelectorAll("button, [role='button']")) {
-    const label = cleanText([button.innerText, button.getAttribute("aria-label"), button.getAttribute("title")].filter(Boolean).join(" "));
-    if (/^(?:mostra|visualizza|vedi|show|view).{0,32}(?:altro|completa|descrizione|more|description)/i.test(label)) {
-      button.click();
-    }
-  }
-  await scannerWait(300);
-  for (const selector of selectors) {
-    for (const element of document.querySelectorAll(selector)) collect(element);
-  }
   // Le miniature caricate da eBay possono essere solo le prime sei immagini.
   // Passiamo una volta su ogni miniatura della galleria, senza aprire link o
   // toccare acquisti, cosi il DOM espone tutti gli URL ad alta risoluzione.
   const thumbnails = [...document.querySelectorAll("[data-testid='x-photos-min-view'] button[aria-label], .x-photos-min-view button[aria-label]")]
     .filter(button => /(?:foto|photo)\s+\d+\s+(?:di|of)\s+\d+/i.test(button.getAttribute("aria-label") || ""));
-  for (const thumbnail of thumbnails) {
+  for (const thumbnail of images.size >= thumbnails.length ? [] : thumbnails) {
     thumbnail.click();
     await scannerWait(85);
     collectEbayGalleryImages(images);
   }
   return {
     title: readEbayListingTitle(),
-    images: [...images],
-    descriptions: [...descriptions]
+    images: [...images]
   };
 }
 
@@ -131,6 +100,13 @@ function collectEbayGalleryImages(target) {
   const add = value => {
     for (const url of ebayImageUrls(value)) target.add(upgradeEbayImageUrl(url));
   };
+  // La galleria dell'annuncio ha già tutti gli indirizzi, anche delle foto non
+  // ancora caricate. Il resto della pagina mostra foto di altri oggetti.
+  const carousel = [...document.querySelectorAll(".ux-image-carousel-item img")];
+  if (carousel.length) {
+    for (const image of carousel) add([image.dataset.zoomSrc, image.dataset.src, image.src].find(url => ebayImageUrls(url || "").length));
+    return;
+  }
   for (const image of document.images) {
     const alt = image.alt || "";
     const inGallery = image.closest(gallerySelector);

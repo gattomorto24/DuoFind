@@ -10,7 +10,7 @@
   const PLATFORM_CONFIG = {
     vinted: {
       label: "Vinted",
-      photoLimit: 10,
+      photoLimit: 20,
       hostPattern: /(^|\.)vinted\.it$/i,
       newItemUrl: "https://www.vinted.it/items/new",
       newItemPath: /\/items\/(new|add|create)/i,
@@ -1190,7 +1190,7 @@
     let retryWhenReady = false;
     const currentSignature = prepareSignature(item, await currentCursor());
     photoLimitOverride = Math.min(20, Math.max(0, Number(options.photoLimit) || 0));
-    textCaseMode = options.textCase === "keep" ? "keep" : "";
+    textCaseMode = options.textCase === "cronobridge" ? "" : options.textCase || defaultTextCase();
     try {
       if (!await waitForMarketplaceForm()) {
         retryWhenReady = true;
@@ -1214,7 +1214,7 @@
         ? workingItem.description
         : (params.description || workingItem.description);
       const descriptionValue = replacement ? options.descriptionReplacement
-        : isEbayItem(workingItem) && isEbayPlaceholderDescription(rawDescriptionValue) ? "" : rawDescriptionValue;
+        : isEbayItem(workingItem) && workingItem.descriptionSource !== "ebay_item" && isEbayPlaceholderDescription(rawDescriptionValue) ? "" : rawDescriptionValue;
       // La dashboard ha gia applicato la scelta globale "Originale" oppure
       // "Adattato" a `workingItem.price`. Non usiamo `calibratedPrice` come
       // prima scelta, altrimenti l'opzione Originale verrebbe trasformata di
@@ -1303,7 +1303,7 @@
     } finally {
       busy = false;
       photoLimitOverride = 0;
-      textCaseMode = "";
+      textCaseMode = defaultTextCase();
       if (retryWhenReady) setTimeout(safeBoot, 1400);
       else boot();
     }
@@ -2041,14 +2041,17 @@
   // Maiuscole: CronoBridge mette tutto minuscolo tranne la prima lettera.
   // Duo AI può chiedere di lasciare il testo com'è (textCaseMode "keep"):
   // allora si sistemano solo i testi scritti TUTTI IN MAIUSCOLO.
-  let textCaseMode = "";
+  // «smart» (di norma su Vinted) sistema il titolo e lascia la descrizione
+  // com'è scritta.
+  const defaultTextCase = () => currentPlatform.key === "vinted" ? "smart" : "";
+  let textCaseMode = defaultTextCase();
   function shouty(text = "") {
     const letters = text.match(/\p{L}/gu) || [];
     const upper = letters.filter(c => c !== c.toLocaleLowerCase("it-IT")).length;
     return letters.length >= 4 && upper / letters.length > 0.7;
   }
   function lowerUnlessKept(text = "") {
-    return textCaseMode === "keep" && !shouty(text) ? text : text.toLocaleLowerCase("it-IT");
+    return textCaseMode && !shouty(text) ? text : text.toLocaleLowerCase("it-IT");
   }
 
   function sentenceCaseOnly(value = "") {
@@ -2061,7 +2064,11 @@
       .replace(/\r\n/g, "\n")
       .replace(/\r/g, "\n")
       .split("\n")
-      .map(line => lowerUnlessKept(cleanText(line)))
+      .map(line => cleanText(line))
+      // Riga TUTTA MAIUSCOLA riportata in minuscolo: maiuscola a inizio frase.
+      .map(line => textCaseMode && shouty(line)
+        ? lowerUnlessKept(line).replace(/(^\P{L}*|[.!?]\s+)(\p{L})/gu, (_, before, char) => before + char.toLocaleUpperCase("it-IT"))
+        : lowerUnlessKept(line))
       .join("\n")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
@@ -2161,11 +2168,12 @@
           itemId: item.itemId || item.itemNumber || ""
         }
       });
-      const officialDescription = hasUsableEbayDescription(result?.description) ? cleanText(result.description) : "";
+      // È già solo il testo del venditore: niente filtri, e gli a capo restano.
+      const officialDescription = String(result?.description || "").trim();
       // Una risposta valida dell'endpoint ha sempre priorita sulla copia
       // memorizzata: evita di riproporre testi promozionali o vecchi.
-      const description = officialDescription || (hasUsableEbayDescription(item.description) ? cleanText(item.description) : "");
-      if (!description || (description === cleanText(item.description) && !officialDescription)) return item;
+      const description = officialDescription || (hasUsableEbayDescription(item.description) ? String(item.description).trim() : "");
+      if (!description || !officialDescription) return item;
       const nextItem = {
         ...item,
         description,
@@ -2241,6 +2249,7 @@
     const min = field?.minLength > 0 ? field.minLength : 5;
     const max = field?.maxLength > 0 ? field.maxLength : 100;
     const core = globalThis.CronoBridgeAutopilotCore;
+    if (core && !plain && textCaseMode === "smart") return { min, value: core.listingTitle(value, { min, max }) };
     const formatted = core?.vintedTitle(value, { min, max, plain }) ?? cleanText(value);
     return { min, value: sentenceCaseOnly(plain ? formatted.toLocaleLowerCase("it-IT") : formatted) };
   }
@@ -2990,7 +2999,7 @@
   // il numero non cambia più per qualche secondo (Vinted può scartarne una).
   async function waitForUploadedImages(expected, input = null, previousCount = 0) {
     const t = window.__cronoBridgeAutopilotTiming || {};
-    const until = Date.now() + (t.uploadWait || 60000);
+    const until = Date.now() + (t.uploadWait || Math.max(60000, expected * 6000));
     const tick = t.photoTick || 500;
     const stableFor = t.photoStable || 8;
     let last = -1;

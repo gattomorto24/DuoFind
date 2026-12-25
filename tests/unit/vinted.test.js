@@ -37,8 +37,8 @@ describe('Pacchetto Vinted: dati dall\'annuncio eBay', (it) => {
     assert.equal(calibratedPrice(''), '');
   });
 
-  it('solo foto di eBay, senza doppioni, al massimo 10', () => {
-    const many = Array.from({ length: 14 }, (_, i) => photo(i));
+  it('solo foto di eBay, senza doppioni, al massimo 20', () => {
+    const many = Array.from({ length: 24 }, (_, i) => photo(i));
     assert.equal(packagePhotos({ photos: many }).length, VINTED_PHOTO_LIMIT);
     const mixed = { photos: [photo(1), photo(1, 140), { url: 'https://images1.vinted.net/t/x.jpg' }, { url: 'http://i.ebayimg.com/images/g/X/s-l500.jpg' }, { name: 'locale.jpg' }] };
     assert.deepEqual(packagePhotos(mixed), ['https://i.ebayimg.com/images/g/FAKE1/s-l1600.jpg']);
@@ -65,6 +65,10 @@ describe('Pacchetto Vinted: dati dall\'annuncio eBay', (it) => {
     assert.equal(long.title.length, 100, 'titolo tagliato al limite di Vinted');
     assert.equal(long.description, '');
     assert.equal(long.descriptionSource, '');
+    const old = queueItemFromListing(E('110000000003', { title: 'VASO BLU DI PROVA', description: 'eBay div> - Vaso integro.\n\nMisure 10x20.', photos: Array.from({ length: 24 }, (_, i) => photo(i + 1)) }));
+    assert.equal(old.title, 'Vaso Blu di Prova');
+    assert.equal(old.description, 'Vaso integro.\n\nMisure 10x20.');
+    assert.equal(old.imageUrls.length, 20, 'il massimo di Vinted');
   });
 
   it('quali annunci proporre', () => {
@@ -83,6 +87,10 @@ describe('Pacchetto Vinted: dati dall\'annuncio eBay', (it) => {
     assert.ok(needsEnrichment(E('1', { description: '' })), 'manca la descrizione');
     assert.ok(needsEnrichment(E('1', { photos: [photo(1)] })), 'una sola foto mai verificata');
     assert.ok(!needsEnrichment(E('1', { photos: [photo(1)], photosCheckedAt: '2026-01-01T00:00:00Z', isbnCheckedAt: '2026-01-01T00:00:00Z' })), 'foto e ISBN già letti dalla pagina');
+    const five = { photos: [1, 2, 3, 4, 5].map((n) => photo(n)), isbnCheckedAt: '2026-01-01T00:00:00Z' };
+    assert.ok(needsEnrichment(E('1', five)), 'cinque foto: potevano essere solo quelle dei dati strutturati');
+    assert.ok(!needsEnrichment(E('1', { ...five, galleryReadAt: '2026-01-01T00:00:00Z' })), 'galleria già letta');
+    assert.ok(needsEnrichment(E('1', { description: 'eBay', isbnCheckedAt: '2026-01-01T00:00:00Z' })), '«eBay» non è una descrizione');
     assert.ok(!needsEnrichment(V('1', { description: '' })), 'solo eBay');
   });
 });

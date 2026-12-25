@@ -79,10 +79,14 @@
     const ld = jsonLdProducts(doc)[0] || {};
     const offer = ldOffer(ld.offers);
     const spec = ebaySpecifics(doc);
+    // Tutte le foto sono nella galleria; i dati JSON-LD di eBay ne elencano al
+    // massimo cinque. La galleria è ripetuta (miniature e vista grande) e ogni
+    // foto può comparire in più dimensioni: conta il suo codice.
+    const big = (s) => String(s || '').replace(/^(https:\/\/i\.ebayimg\.com\/)(?:thumbs\/)?(images\/g\/[^/]+\/)s-l\d+\.\w+.*$/i, '$1$2s-l1600.jpg');
     const domImgs = [...doc.querySelectorAll('.ux-image-carousel-item img, [data-testid="ux-image-carousel"] img')]
       .map((i) => i.getAttribute('data-zoom-src') || i.getAttribute('src') || i.getAttribute('data-src'))
       .filter((s) => s && /ebayimg\.com/.test(s));
-    const images = uniq([...ldImages(ld.image), ...domImgs]);
+    const images = uniq([...ldImages(ld.image), ...domImgs].map(big));
     const title = ld.name || text(doc.querySelector('.x-item-title__mainTitle .ux-textspans--BOLD')) || text(doc.querySelector('.x-item-title__mainTitle, h1'));
     const price = offer.price ?? text(doc.querySelector('.x-price-primary, [data-testid="x-price-primary"]'));
     const descFrame = doc.querySelector('#desc_ifr');
@@ -91,7 +95,8 @@
       externalId: info.externalId,
       url: `https://${info.domain}/itm/${info.externalId}`,
       title,
-      description: ld.description || '',
+      // Mai dai dati della pagina: la descrizione del venditore è nel riquadro.
+      description: '',
       descriptionUrl: descFrame ? descFrame.getAttribute('src') : null,
       price: price === '' ? null : price,
       currency: offer.priceCurrency || '',
@@ -145,7 +150,7 @@
     const info = detect(href);
     if (info.kind !== 'item') return null;
     const r = info.platform === 'ebay' ? ebayItem(doc, info) : vintedItem(doc, info);
-    r.images = r.images.filter((s) => /^https:\/\//.test(s)).slice(0, 12);
+    r.images = r.images.filter((s) => /^https:\/\//.test(s)).slice(0, 24);
     return r;
   }
 

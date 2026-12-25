@@ -50,9 +50,29 @@ export const captchaPage = () => `<html><head><title>vinted.it</title><style>#cm
 
 // ---------------------------------------------------------------- eBay
 
+export const ebayPhoto = (n) => `https://i.ebayimg.com/images/g/FAKEfoto${String(n).padStart(4, '0')}/s-l1600.jpg`;
+
+// Galleria com'è nell'HTML di eBay: attributi senza virgolette, ogni foto due
+// volte (miniature e vista grande), totale nell'alt. Sotto, foto di altri oggetti.
+function ebayGallery(total) {
+  if (!total) return '';
+  const item = (n, small) => `<${small ? 'button' : 'div'} class="ux-image-carousel-item ${small ? 'image-treatment' : 'active image'}" data-idx=${n - 1}><img alt="Lampada > finta - Foto ${n} di ${total}" data-zoom-src=${ebayPhoto(n)} src=https://i.ebayimg.com/images/g/FAKEfoto${String(n).padStart(4, '0')}/s-l${small ? 140 : 500}.jpg loading=lazy></${small ? 'button' : 'div'}>`;
+  const list = (small) => Array.from({ length: total }, (_, k) => item(k + 1, small)).join('');
+  return `<div data-testid=x-photos>${list(true)}${list(false)}</div>
+    <div class="simili"><img alt="Altro oggetto" src=https://i.ebayimg.com/images/g/ALTROOGGETTO1/s-l500.jpg><img alt="Altro oggetto" data-zoom-src=https://i.ebayimg.com/images/g/ALTROOGGETTO2/s-l1600.jpg></div>`;
+}
+
+/** Documento di itm.ebaydesc.com: `body` è l'HTML del venditore, null = nessuna descrizione. */
+export function ebayDescriptionPage(body) {
+  const box = body === null ? '' : `<div data-marko-key="@container s0-2-12" class=x-item-description-child data-testid=x-item-description-child>${body}</div>`;
+  return `<!DOCTYPE html><html lang=it><head><meta charset=utf-8><title>eBay</title><style>body{margin:0}</style></head><body><!--M_12345678#s0-0-0-->
+    <div class=ds>${box}<!--M_12345678/--></div><!--M_99999999/-->
+    <script>$MC=(window.$MC||[]).concat({"title":"Item Description from Seller","subTitle":"Seller provided item description","content":"copia nei dati"})</script></body></html>`;
+}
+
 export function ebayItemPage(id, {
   title = 'Lampada da tavolo finta in ottone', price = '12.5', availability = 'https://schema.org/InStock',
-  listingStatus = 'ACTIVE', outOfStock = false, seller = 'venditore_finto', withJsonLd = true,
+  listingStatus = 'ACTIVE', outOfStock = false, seller = 'venditore_finto', withJsonLd = true, gallery = 0,
 } = {}) {
   const ld = withJsonLd ? `<div class="vim x-seo-structured-data" data-testid=x-seo-structured-data><script type=application/ld+json>
       ${JSON.stringify({
@@ -63,7 +83,7 @@ export function ebayItemPage(id, {
   })}</script></div>` : '';
   const model = JSON.stringify({ enableAuctionRefresh: false, isHighBidder: false, marketplaceListedOn: 'EBAY_IT', listingLocale: 'it_IT', listingStatus, productId: '44387382', singleSkuOutOfStock: outOfStock, immediatePay: false, sellerUserName: seller, listingId: id, bidCount: 0 });
   return `<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>${title} | eBay</title></head><body>
-    ${ld}${pad(500)}<script>$MC=(window.$MC||[]).concat(${model})</script>
+    ${ld}${ebayGallery(gallery)}${pad(500)}<script>$MC=(window.$MC||[]).concat(${model})</script>
     <a href="https://www.ebay.it/itm/${id}">link</a>${pad(1000)}
     <script>var other={"listingStatus":"ENDED","listingId":"999999999999"}</script></body></html>`;
 }

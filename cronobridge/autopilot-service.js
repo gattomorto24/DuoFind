@@ -266,8 +266,13 @@ export async function retry() {
 }
 
 if (globalThis.chrome?.runtime?.onMessage) {
-  chrome.runtime.onInstalled?.addListener(async ({ reason }) => {
+  chrome.runtime.onInstalled?.addListener(async ({ reason, previousVersion }) => {
     if (reason !== 'update') return;
+    const [major, minor, patch] = String(previousVersion || '').split('.').map(Number);
+    if ((major * 1e6 + minor * 1e3 + patch) < 2006001) {
+      const saved = (await chrome.storage.local.get(core.OPTIONS_KEY))[core.OPTIONS_KEY];
+      if (saved) await chrome.storage.local.set({ [core.OPTIONS_KEY]: core.upgradeOptions(saved) });
+    }
     const current = await read();
     if (current?.running) await halt(current, 'DuoFind è stato aggiornato. Puoi riprendere il lotto.');
   });

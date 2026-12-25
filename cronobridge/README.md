@@ -6,7 +6,7 @@ Assistente marketplace per raccogliere annunci da eBay, Vinted, Subito e Faceboo
 
 - Rebrand completo a CronoBridge 4.2.
 - Motore **Ottieni informazioni 2.0**: legge l'annuncio eBay singolo, unisce la galleria completa, elimina i duplicati e conserva la descrizione del venditore.
-- Compilazione marketplace più affidabile con verifica finale di titolo, descrizione e prezzo; caricamento limitato alle prime 10 foto su Vinted.
+- Compilazione marketplace più affidabile con verifica finale di titolo, descrizione e prezzo; caricamento fino a 20 foto su Vinted.
 - UI Apple Ultra Sobria: vetro leggero, colori neutri, animazioni fluide e controlli piu leggibili.
 - Raccolta annunci dalla pagina attuale su eBay, Vinted, Subito e Facebook Marketplace.
 - Ultra Scraping ZIP: usa il CSV se presente, altrimenti legge cartelle, TXT, prezzi e immagini.

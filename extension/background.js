@@ -18,6 +18,7 @@ import * as repo from '../app/js/db/repo.js';
 import { getAll, get } from '../app/js/db/db.js';
 import { buildRecord } from '../app/js/import/records.js';
 import { parseListingUrl } from '../app/js/import/platforms.js';
+import { descriptionFromPage, descriptionPageUrl } from '../app/js/import/ebay-page.js';
 import { imageFeaturesFromBlob, fetchImageBlob } from '../app/js/engine/image-features.js';
 import { listingFeatures } from '../app/js/engine/features.js';
 import { buildIdf } from '../app/js/engine/text.js';
@@ -156,11 +157,9 @@ async function saveCaptured(raw, { partial = false, withPreview = true } = {}) {
   if (!raw || !['ebay', 'vinted'].includes(raw.platform) || !/^\d+$/.test(String(raw.externalId || ''))) throw new Error('Dati dell\'annuncio non validi');
   const row = { ...raw };
   let descriptionMissing = false;
-  if (row.platform === 'ebay' && !row.description && !partial) {
-    const k = `desc:${row.externalId}`;
-    const s = await chrome.storage.session.get(k);
-    if (s[k]) row.description = s[k];
-    else descriptionMissing = true;
+  if (row.platform === 'ebay' && !partial) {
+    row.description = await ebayDescription(row.externalId, 1);
+    if (!row.description) descriptionMissing = true;
   }
   const built = buildRecord(row, MAPPING, { platform: row.platform, source: 'extension' });
   if (built.error) throw new Error(built.error);
@@ -508,34 +507,22 @@ async function checkListing(msg) {
   return { ...r, method, url: t.url, finalUrl: page.finalUrl, httpStatus: page.status, retryAfterMs: page.retryAfterMs || 0, checkedAt: new Date().toISOString() };
 }
 
-// Testo semplice da un frammento HTML (il service worker non ha DOMParser).
-function htmlText(html) {
-  return String(html || '')
-    .replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<br\s*\/?>|<\/(p|div|li|h\d|tr)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
-}
-
 /**
  * Descrizione del venditore di un annuncio eBay: quella letta dal riquadro
  * della pagina appena aperta (fino a 4 s di attesa); altrimenti la pagina
  * pubblica della descrizione (itm.ebaydesc.com), una richiesta normale.
  */
-async function ebayDescription(itemId) {
+async function ebayDescription(itemId, tries = 8) {
   if (!/^\d{9,15}$/.test(String(itemId))) return '';
   const key = `desc:${itemId}`;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < tries; i++) {
     const s = await chrome.storage.session.get(key);
     if (s[key]) return s[key];
-    await new Promise((res) => setTimeout(res, 500));
+    if (i + 1 < tries) await new Promise((res) => setTimeout(res, 500));
   }
-  const page = await fetchPage(`https://itm.ebaydesc.com/itmdesc/${itemId}`, 'itm.ebaydesc.com');
+  const page = await fetchPage(descriptionPageUrl(itemId), 'itm.ebaydesc.com');
   if (page.status !== 200 || !page.html) return '';
-  const text = htmlText(page.html).slice(0, 20000);
-  return text.length >= 4 ? text : '';
+  return descriptionFromPage(page.html).slice(0, 20000);
 }
 
 // Elenco pubblico delle inserzioni di un venditore eBay (una pagina dei
@@ -648,15 +635,17 @@ async function handle(msg, sender) {
       return saveCaptured(msg.record);
     }
     case 'ebayDesc': {
-      if (!/^\d{9,15}$/.test(String(msg.itemId)) || typeof msg.text !== 'string') return { ok: false };
+      if (!/^\d{9,15}$/.test(String(msg.itemId)) || typeof msg.html !== 'string') return { ok: false };
       const key = `desc:${msg.itemId}`;
+      const text = descriptionFromPage(msg.html).slice(0, 20000);
+      if (!text) return { ok: false };
       try {
-        await chrome.storage.session.set({ [key]: msg.text.slice(0, 20000) });
+        await chrome.storage.session.set({ [key]: text });
       } catch {
         // Spazio esaurito: si eliminano le descrizioni salvate in precedenza.
         const all = await chrome.storage.session.get(null);
         await chrome.storage.session.remove(Object.keys(all).filter((k) => k.startsWith('desc:')));
-        await chrome.storage.session.set({ [key]: msg.text.slice(0, 20000) });
+        await chrome.storage.session.set({ [key]: text });
       }
       return { ok: true };
     }

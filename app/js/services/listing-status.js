@@ -19,6 +19,8 @@
 // ("is_hidden":true); eBay esaurito ("singleSkuOutOfStock":true o
 // availability OutOfStock con listingStatus ACTIVE).
 
+import { EBAY_PHOTO_LIMIT, galleryPhotos } from '../import/ebay-page.js';
+
 export const STATES = {
   active: { label: 'Attivo', tone: 'good', live: true, final: false, hint: 'In vendita' },
   reserved: { label: 'Riservato', tone: 'warn', live: true, final: false, hint: 'Riservato per un acquirente' },
@@ -146,7 +148,7 @@ function productFor(products, id) {
 
 function imagesOf(p) {
   const list = Array.isArray(p?.image) ? p.image : p?.image ? [p.image] : [];
-  return [...new Set(list.map((x) => (typeof x === 'string' ? x : x?.url || x?.contentUrl)).filter((u) => /^https:\/\//.test(u || '')))].slice(0, 12);
+  return [...new Set(list.map((x) => (typeof x === 'string' ? x : x?.url || x?.contentUrl)).filter((u) => /^https:\/\//.test(u || '')))].slice(0, EBAY_PHOTO_LIMIT);
 }
 
 /**
@@ -305,6 +307,12 @@ export function classifyListingPage({ platform, externalId, status = 0, html = '
   }
 
   if (platform === 'ebay') {
+    // Il JSON-LD di eBay elenca al massimo cinque foto: tutte stanno nella galleria.
+    const photos = galleryPhotos(html);
+    if (data && photos.length) {
+      data.images = photos;
+      evidence.push(`foto=${photos.length}`);
+    }
     const f = fieldsNearId(text, id, ['listingStatus', 'singleSkuOutOfStock']);
     let ls = f.listingStatus;
     if (!ls) {

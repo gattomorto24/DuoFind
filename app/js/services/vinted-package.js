@@ -7,8 +7,13 @@
 import { FINAL_STATES } from './listing-status.js';
 import { toCsv } from '../import/csv.js';
 import { writeZipAsync } from '../lib/zip.js';
+import { repairStoredDescription } from '../import/ebay-page.js';
+import '../../../cronobridge/autopilot-core.js';
 
-export const VINTED_PHOTO_LIMIT = 10;
+const core = globalThis.CronoBridgeAutopilotCore;
+
+/** Vinted accetta fino a 20 foto per annuncio (eBay 24). */
+export const VINTED_PHOTO_LIMIT = 20;
 export const KEY_PREFIX = 'duofind:';
 export const PACKAGE_SIZES = [10, 20, 50, 100];
 /** Solo foto di eBay: il pacchetto prende le foto dall'annuncio eBay. */
@@ -37,7 +42,7 @@ export function calibratedPrice(text) {
 
 const ebayUrl = (l) => l.url || (l.externalId ? `https://www.ebay.it/itm/${l.externalId}` : '');
 
-/** Foto dell'annuncio eBay per Vinted (al massimo 10, nella versione grande). */
+/** Foto dell'annuncio eBay per Vinted (al massimo 20, nella versione grande). */
 export function packagePhotos(l) {
   const out = [];
   for (const p of l.photos || []) {
@@ -52,15 +57,16 @@ export function packagePhotos(l) {
 /** Voce della coda di CronoBridge per un annuncio eBay di DuoFind. */
 export function queueItemFromListing(l, now = new Date().toISOString()) {
   const price = priceText(l.price);
+  const description = repairStoredDescription(l.description);
   return {
     key: `${KEY_PREFIX}${l.id}`,
     itemId: l.externalId || '',
     itemNumber: l.externalId || '',
     ebayUrl: ebayUrl(l),
     itemUrl: ebayUrl(l),
-    title: String(l.title || '').slice(0, 100),
-    description: String(l.description || '').slice(0, 10000),
-    descriptionSource: l.description ? 'duofind' : '',
+    title: core.listingTitle(l.title) || String(l.title || '').slice(0, 100),
+    description: description.slice(0, 10000),
+    descriptionSource: description ? 'duofind' : '',
     originalPrice: price,
     calibratedPrice: calibratedPrice(price),
     price,
@@ -97,19 +103,28 @@ export function packageCandidates(listings, view, inQueue = new Set()) {
     && !l.vintedExcluded && !isClosed(l) && !inQueue.has(`${KEY_PREFIX}${l.id}`));
 }
 
+// Prima della 2.6.1 dalla pagina si leggevano solo le foto dei dati
+// strutturati di eBay (al massimo cinque) o le prime dodici della galleria:
+// chi ne ha proprio cinque o dodici può averne altre, e si riguarda una volta.
+export function maybeCutPhotos(l) {
+  const photos = (l.photos || []).filter((p) => p.url).length;
+  return l.platform === 'ebay' && (photos === 5 || photos === 12) && !l.galleryReadAt && !l.photos.some((p) => p.name);
+}
+
 /** Mancano descrizione o foto: prima di prepararlo conviene aprire la pagina eBay. */
 export function needsEnrichment(l, { readIsbn = true } = {}) {
   if (l.platform !== 'ebay' || !l.externalId) return false;
   const photos = (l.photos || []).filter((p) => p.url).length;
   const bookWithoutIsbn = /\b(libri?|books?)\b/i.test(l.category || '') && !l.isbn && !l.isbnCheckedAt;
-  return !l.description || (photos < 2 && !l.photosCheckedAt) || (readIsbn && bookWithoutIsbn);
+  return !repairStoredDescription(l.description) || (photos < 2 && !l.photosCheckedAt) || maybeCutPhotos(l) || (readIsbn && bookWithoutIsbn);
 }
 
 /**
  * Unisce i nuovi annunci alla coda di CronoBridge.
  *  - annuncio già in coda e non ancora pubblicato: dati aggiornati, stato invariato;
  *  - già pubblicato o saltato: lasciato com'è (non si ripropone);
- *  - nuovo: aggiunto in fondo.
+ *  - nuovo: aggiunto in fondo;
+ *  - `photosOnly`: solo le foto che mancavano a un annuncio in attesa.
  * @returns {{queue: object[], cursor: number, added: number, updated: number, kept: number}}
  */
 export function mergeQueue(queue = [], items = [], cursor = 0) {
@@ -119,6 +134,11 @@ export function mergeQueue(queue = [], items = [], cursor = 0) {
   for (const it of items) {
     if (!it?.key) continue;
     const i = index.get(it.key);
+    if (it.photosOnly) {
+      const q = out[i];
+      if (q?.status === 'pending' && !q.archiveImageKeys?.length && it.imageUrls.length > (q.imageUrls || []).length) { q.imageUrls = it.imageUrls; updated++; }
+      continue;
+    }
     if (i === undefined) { index.set(it.key, out.length); out.push(it); added++; continue; }
     if (out[i].status === 'pending') {
       const { status, addedAt, ...data } = it;

@@ -327,7 +327,7 @@ function folderZipListingToQueueItem(listing, archiveMap, index) {
     key: `folderzip-${Date.now()}-${index}`,
     itemId: `zip-${index + 1}`,
     ebayUrl: "",
-    title: sentenceCaseOnly(listing.title).slice(0, 100),
+    title: listingTitle(listing.title),
     description: listing.description,
     originalPrice,
     calibratedPrice,
@@ -364,7 +364,7 @@ function normalizeQueueListing(headers, row, index, archiveMap = new Map()) {
     key: `zipcsv-${Date.now()}-${index}`,
     itemId,
     ebayUrl,
-    title: sentenceCaseOnly(clean(read("title"))).slice(0, 100),
+    title: listingTitle(clean(read("title"))),
     description: sentenceCaseDescription(clean(read("description"))),
     originalPrice,
     calibratedPrice,
@@ -451,7 +451,7 @@ function fromRow(headers,row) {
   const record=Object.fromEntries(headers.map((h,i)=>[h,String(row[i] ?? "").trim()]));
   const read=field=>{for(const alias of aliases[field]){const key=headers.find(h=>h===alias||h.includes(alias));if(key&&record[key])return record[key];}return"";};
   const itemNumber=read("id").replace(/\.0$/,"").match(/\d{8,15}/)?.[0]||"";
-  return {itemNumber,title:sentenceCaseOnly(clean(read("title"))),description:sentenceCaseDescription(clean(read("description"))),startPrice:price(read("price")),condition:read("condition"),category:read("category"),itemUrl:read("url")||(itemNumber ? `https://www.ebay.it/itm/${itemNumber}`:""),pictureUrls:urls(read("images")),exportStatus:"pending",exportError:""};
+  return {itemNumber,title:listingTitle(clean(read("title"))),description:sentenceCaseDescription(clean(read("description"))),startPrice:price(read("price")),condition:read("condition"),category:read("category"),itemUrl:read("url")||(itemNumber ? `https://www.ebay.it/itm/${itemNumber}`:""),pictureUrls:urls(read("images")),exportStatus:"pending",exportError:""};
 }
 
 async function downloadPhotosOnly() {
@@ -475,11 +475,11 @@ async function downloadPhotosOnly() {
   url: item.itemUrl || item.ebayUrl
   });
   if (result?.ok && Array.isArray(result.urls) && result.urls.length) {
-  item.pictureUrls = [...new Set(result.urls)].slice(0, 20);
+  item.pictureUrls = [...new Set(result.urls)].slice(0, 24);
   if (result.title) item.title = result.title;
   }
   }
-  total += (item.pictureUrls || []).slice(0, 20).length;
+  total += (item.pictureUrls || []).slice(0, 24).length;
   setProgress("Scrape Solo Foto", `${itemIndex + 1}/${state.items.length} annunci analizzati`, (itemIndex + 1) / state.items.length * 35);
   }
   await save();
@@ -487,7 +487,7 @@ async function downloadPhotosOnly() {
   for (const [itemIndex, item] of state.items.entries()) {
   const folder = listingFolderName(item, usedFolders, itemIndex);
   const titleBase = safeName(item.title || item.itemNumber || `articolo-${itemIndex + 1}`);
-  const pictureUrls = (item.pictureUrls || []).slice(0, 20);
+  const pictureUrls = (item.pictureUrls || []).slice(0, 24);
       for (let index = 0; index < pictureUrls.length; index++) {
         const url = pictureUrls[index];
         try {
@@ -528,13 +528,13 @@ async function downloadZip() {
   const button=$("#downloadZip"); button.disabled=true;
   const entries=[], packaged=[];
   const usedFolders=new Map();
-  let done=0, total=state.items.reduce((sum,item)=>sum+(item.pictureUrls||[]).slice(0,10).length,0);
+  let done=0, total=state.items.reduce((sum,item)=>sum+(item.pictureUrls||[]).slice(0,24).length,0);
   $("#zipStatus").textContent=`Preparazione di ${total} fotografie...`;
   showProgress("Download fotografie...", `0/${total} fotografie scaricate`, 0);
   for (const item of state.items) {
     const paths=[];
     const folder=listingFolderName(item, usedFolders, packaged.length);
-    const pictureUrls=(item.pictureUrls||[]).slice(0,10);
+    const pictureUrls=(item.pictureUrls||[]).slice(0,24);
     entries.push(await zipPrepareEntry(`foto/${folder}/info-annuncio.txt`, listingInfoBlob(item)));
     for (let index=0;index<pictureUrls.length;index++) {
       const url=pictureUrls[index];
@@ -857,8 +857,10 @@ function price(v){
   const parsed = Number.parseFloat(text);
   return Number.isFinite(parsed) && parsed > 0 ? String(parsed) : "";
 }
-function urls(v){return[...new Set(String(v).match(/https:\/\/[^\s|;,"']+/g)||[])].slice(0,10);}
+function urls(v){return[...new Set(String(v).match(/https:\/\/[^\s|;,"']+/g)||[])].slice(0,24);}
 function csvCell(v){const s=String(v||"");return /[",\r\n]/.test(s) ? `"${s.replaceAll('"','""')}"` : s;}
 function escapeHtml(v){const d=document.createElement("div");d.textContent=v||"";return d.innerHTML;}
 function label(s){return({pending:"In attesa",working:"In corso",complete:"Completo",error:"Errore"})[s]||"In attesa";}
 
+// Titolo pronto per Vinted: le stesse regole di Duo AI (autopilot-core.js).
+function listingTitle(value = "") { return globalThis.CronoBridgeAutopilotCore?.listingTitle(value) || sentenceCaseOnly(value).slice(0, 100); }

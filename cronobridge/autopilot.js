@@ -160,7 +160,7 @@
       strictCategory: true,
       descriptionSuffix: state.descriptionMode === "append" || !state.descriptionMode ? state.descriptionSuffix || "" : "",
       descriptionReplacement: state.descriptionMode === "replace" ? state.descriptionReplacement : undefined,
-      photoLimit: state.maxPhotos || 10,
+      photoLimit: state.maxPhotos || 20,
       textCase: state.textCase
     });
     if (!report) return { reason: "Il modulo di Vinted non è comparso", technical: true };

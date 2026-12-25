@@ -10,6 +10,7 @@ import { notifyChange } from '../db/db.js';
 import { request as extensionRequest } from './extension-client.js';
 import { checkTarget, stateInfo } from './listing-status.js';
 import { normalizeImageUrl } from '../import/platforms.js';
+import { repairStoredDescription } from '../import/ebay-page.js';
 import { parallelPages } from '../engine/defaults.js';
 
 const MIN_DELAY_MS = 2000;
@@ -50,13 +51,14 @@ function sleepFor(ms, ctl) {
 // quante ne sono note (es. report CSV di eBay senza foto, o la sola foto
 // principale dell'elenco del profilo), si prende l'elenco completo; hash e
 // copie già salvate delle foto note restano.
+const needsDescription = (l) => !(l.platform === 'ebay' ? repairStoredDescription(l.description) : l.description);
 async function fillMissing(l, data, { fields = true, photos = true } = {}) {
   const rec = { id: l.id, platform: l.platform, externalId: l.externalId };
   let filled = false;
   if (fields && !l.title && data.title) { rec.title = data.title; filled = true; }
   if (fields && !l.isbn && data.isbn) { rec.isbn = data.isbn; filled = true; }
   if (fields && !Number.isInteger(l.price) && Number.isInteger(data.price)) { rec.price = data.price; rec.currency = data.currency || l.currency || 'EUR'; filled = true; }
-  if (fields && !l.description && typeof data.description === 'string' && data.description.trim()) { rec.description = data.description.trim().slice(0, 20000); filled = true; }
+  if (fields && needsDescription(l) && typeof data.description === 'string' && data.description.trim()) { rec.description = data.description.trim().slice(0, 20000); filled = true; }
   const known = l.photos || [];
   const ownFiles = known.some((p) => p.name);
   if (photos && !ownFiles && (data.images?.length || 0) > known.length) {
@@ -122,7 +124,7 @@ export function startStatusCheck({
     // Pagina non interpretata: si riprova più avanti, senza bloccare gli altri.
     const at = new Date().toISOString();
     await repo.patchListings([[l.id, {
-      ...(r.state === 'unknown' && !r.data?.images?.length ? { photosTriedAt: at } : { photosCheckedAt: at }),
+      ...(r.state === 'unknown' && !r.data?.images?.length ? { photosTriedAt: at } : { photosCheckedAt: at, ...(l.platform === 'ebay' ? { galleryReadAt: at } : {}) }),
       ...(readIsbn && l.platform === 'ebay' && r.state === 'active' && cfg.fillMissing !== false ? { isbnCheckedAt: at } : {}),
     }]]).catch(() => {});
   }
@@ -155,7 +157,7 @@ export function startStatusCheck({
           r = await request('checkListing', {
             platform: t.platform, externalId: t.externalId, url: t.url,
             ...(readIsbn ? {} : { readIsbn: false }),
-            wantDescription: t.platform === 'ebay' && !l.description && cfg.fillMissing !== false,
+            wantDescription: t.platform === 'ebay' && needsDescription(l) && cfg.fillMissing !== false,
           }, 90000);
           extensionFailures = 0;
         } catch (error) {

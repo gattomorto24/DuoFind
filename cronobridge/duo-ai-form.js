@@ -94,7 +94,7 @@
         ${field("Prezzo minimo", `<input name="minPrice" type="number" min="0" step="0.5" value="${esc(o.minPrice || "")}" placeholder="Nessuno">`, "Gli annunci che costerebbero meno li salta. <span data-price-example></span>")}
       `)}
       ${group("text", "Descrizione e foto", `
-        ${field("Maiuscole in titolo e descrizione", select("textCase", [["cronobridge", "Come CronoBridge: minuscolo, tranne la prima lettera"], ["keep", "Come sono scritte (sistema solo i testi TUTTI MAIUSCOLI)"]], o.textCase), "«Come sono scritte» lascia nomi e marche con la maiuscola: «Il nome della rosa di Umberto Eco».")}
+        ${field("Maiuscole in titolo e descrizione", select("textCase", [["smart", "Automatiche per Vinted (consigliato)"], ["keep", "Come sono scritte (sistema solo i testi TUTTI MAIUSCOLI)"], ["cronobridge", "Come CronoBridge: minuscolo, tranne la prima lettera"]], o.textCase), "«Automatiche» toglie dal titolo simboli e richiami come «vedi foto» e scrive bene le parole TUTTE MAIUSCOLE: «IL FUGGIASCO - DVD» diventa «Il Fuggiasco - DVD». La descrizione resta com’è scritta.")}
         ${field("Descrizione su Vinted", select("descriptionMode", [
           ["original", "Usa la descrizione dell’annuncio"],
           ["append", "Aggiungi un testo in fondo"],

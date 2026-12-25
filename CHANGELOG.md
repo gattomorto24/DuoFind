@@ -2,6 +2,16 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.6.1
+
+**Descrizione, foto e titolo degli annunci eBay letti nel modo giusto.**
+
+- La descrizione è solo quella scritta dal venditore, con i suoi a capo. DuoFind non prende più «eBay», la pubblicità o altri testi della pagina, e se il venditore non ha scritto niente il campo resta vuoto.
+- Legge tutte le foto dell'annuncio, fino alle 24 di eBay. Prima ne trovava spesso solo 5. Su Vinted carica le prime 20, il massimo consentito, e lascia fuori le foto degli altri oggetti mostrati nella pagina.
+- Il titolo viene sistemato per Vinted: «IL FUGGIASCO - DVD» diventa «Il Fuggiasco - DVD». Sigle, taglie e modelli restano come sono. Spariscono simboli e richiami come «vedi foto» o «spedizione gratis».
+- Gli annunci già salvati con una descrizione sbagliata o con foto forse incomplete vengono riletti quando li prepari per Vinted.
+- In Duo AI i valori di partenza diventano «fino a 20 foto» e maiuscole «Automatiche per Vinted». Se avevi quelli vecchi (10 foto, tutto minuscolo) l'aggiornamento li cambia una volta sola: puoi rimetterli dalle opzioni di Duo AI.
+
 ## 2.6.0
 
 **Annunci con foto e prezzo nelle categorie del negozio, da scegliere e mandare al pilota automatico.**

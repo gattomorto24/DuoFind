@@ -469,7 +469,7 @@ function normalizeListing(headers, row, index, archiveMap = new Map()) {
     key: `${Date.now()}-${index}`,
     itemId,
     ebayUrl,
-    title: sentenceCaseOnly(cleanText(read("title"))).slice(0, 100),
+    title: listingTitle(cleanText(read("title"))),
     description: sentenceCaseDescription(cleanDescription(read("description"))),
     originalPrice,
     calibratedPrice,
@@ -478,7 +478,7 @@ function normalizeListing(headers, row, index, archiveMap = new Map()) {
     sourceCondition: read("condition"),
     sourceCategory: read("category"),
     imageUrls,
-    archiveImageKeys: archivePaths.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 10),
+    archiveImageKeys: archivePaths.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 20),
     status: "pending"
   };
   listing.categoryPath = evaSuggestCategory(listing, "Varie");
@@ -538,7 +538,7 @@ function buildListingsFromFolderZip(entries) {
   }
   return [...folders.values()]
     .filter(listing => listing.txt.length || listing.images.length)
-    .map(listing => ({ ...listing, images: sortZipImages(listing.images).slice(0, 10) }))
+    .map(listing => ({ ...listing, images: sortZipImages(listing.images).slice(0, 20) }))
     .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, "it"));
 }
 
@@ -568,7 +568,7 @@ function folderZipListingToQueueItem(listing, archiveMap, index) {
     key: `folderzip-${Date.now()}-${index}`,
     itemId: `zip-${index + 1}`,
     ebayUrl: "",
-    title: sentenceCaseOnly(listing.title).slice(0, 100),
+    title: listingTitle(listing.title),
     description: listing.description,
     originalPrice,
     calibratedPrice,
@@ -577,7 +577,7 @@ function folderZipListingToQueueItem(listing, archiveMap, index) {
     sourceCondition: "",
     sourceCategory: listing.params?.categoryFinal || "",
     imageUrls: [],
-    archiveImageKeys: listing.images.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 10),
+    archiveImageKeys: listing.images.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 20),
     parametri: listing.params || {},
     status: "pending"
   };
@@ -775,7 +775,7 @@ function isBookCategory(path = []) {
 function cleanIsbn(value = "") {
   return String(value || "").replace(/[^\dXx]/g, "").slice(0, 13);
 }
-function extractUrls(values) { const urls = new Set(); for (const value of values) for (const match of String(value).matchAll(/https:\/\/[^\s|;,"']+/gi)) if (/ebayimg\.com|\.(?:jpe?g|png|webp)(?:\?|$)/i.test(match[0])) urls.add(match[0].replace(/s-l\d+/gi, "s-l1600")); return [...urls].slice(0, 10); }
+function extractUrls(values) { const urls = new Set(); for (const value of values) for (const match of String(value).matchAll(/https:\/\/[^\s|;,"']+/gi)) if (/ebayimg\.com|\.(?:jpe?g|png|webp)(?:\?|$)/i.test(match[0])) urls.add(match[0].replace(/s-l\d+/gi, "s-l1600")); return [...urls].slice(0, 24); }
 function normalizeZipPath(path) { return String(path || "").replace(/\\/g, "/").replace(/^\/+/, ""); }
 function isZipImage(path) { return /\.(?:jpe?g|png|webp|gif)$/i.test(path); }
 function isZipText(path) { return /\.(?:txt|md|text)$/i.test(path); }
@@ -977,3 +977,6 @@ function hideProgress(delay = 450) {
 }
 function escapeHtml(value) { const div = document.createElement("div"); div.textContent = value; return div.innerHTML; }
 function escapeAttr(value) { return escapeHtml(value).replaceAll('"', "&quot;"); }
+
+// Titolo pronto per Vinted: le stesse regole di Duo AI (autopilot-core.js).
+function listingTitle(value = "") { return globalThis.CronoBridgeAutopilotCore?.listingTitle(value) || sentenceCaseOnly(value).slice(0, 100); }

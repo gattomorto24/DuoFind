@@ -8,6 +8,8 @@
 //  - la descrizione eBay si chiede senza simulare la pagina di provenienza;
 //  - FETCH_IMAGE scarica solo foto dei siti degli annunci.
 
+import { EBAY_PHOTO_LIMIT, descriptionFromPage, descriptionPageUrl, galleryPhotos, repairStoredDescription } from "../app/js/import/ebay-page.js";
+
 const IMAGE_EXT = /\.(?:jpe?g|png|webp|gif)(?:\?|$)/i;
 const ARCHIVE_DB = "ebay-vinted-archive";
 const ARCHIVE_STORE = "images";
@@ -31,12 +33,7 @@ const ebayListingTabQueue = [];
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === "EBAY_DESCRIPTION_FRAME_TEXT") {
     const pending = pendingEbayDescriptionFrames.get(sender.tab?.id);
-    const texts = Array.isArray(message.texts) ? message.texts : [message.text];
-    if (pending) {
-      for (const text of texts) {
-        if (text) pending.texts.push(String(text));
-      }
-    }
+    if (pending) pending.description = descriptionFromPage(message.html) || pending.description;
     return;
   }
   if (message?.type === "EXTRACT_LISTING") {
@@ -92,7 +89,7 @@ async function extractListing(item) {
     page => page ? { page } : { error: new Error("Tempo massimo Lampo raggiunto.") },
     error => ({ error })
   );
-  const directDescriptionPromise = withinRequestBudget(() => fetchDescription(knownItemNumber, "", url)).then(description => description || "");
+  const directDescriptionPromise = withinRequestBudget(() => fetchDescription(knownItemNumber)).then(description => description || "");
   const openedListing = await scrapeEbayListingInOpenedTab(url).catch(() => emptyEbayOpenedListing());
   const directDescription = await directDescriptionPromise;
   try {
@@ -103,7 +100,7 @@ async function extractListing(item) {
     // Le card eBay mostrano spesso il testo promozionale di eBay ("Le migliori
     // offerte…"), non la descrizione del venditore. Se il frame non ha ancora
     // risposto usiamo il suo endpoint solo come secondo tentativo.
-    const fetchedDescription = directDescription || await withinRequestBudget(() => fetchDescription(itemNumber, page.html, url)) || "";
+    const fetchedDescription = directDescription || await withinRequestBudget(() => fetchDescription(itemNumber)) || "";
     const information = buildEbayInformation2({
       item,
       page,
@@ -180,12 +177,8 @@ async function refreshEbayDescription(item = {}) {
   if (!isEbayUrl(url)) return { ok: false, description: "", source: "" };
   const itemNumber = item.itemNumber || item.itemId || url.match(/\d{8,15}/)?.[0] || "";
   try {
-    const description = cleanText(await fetchDescription(itemNumber, "", url)).slice(0, 10000);
-    return {
-      ok: isUsefulEbayDescription(description),
-      description: isUsefulEbayDescription(description) ? description : "",
-      source: isUsefulEbayDescription(description) ? "ebay_item" : ""
-    };
+    const description = (await fetchDescription(itemNumber)).slice(0, 10000);
+    return { ok: Boolean(description), description, source: description ? "ebay_item" : "" };
   } catch {
     return { ok: false, description: "", source: "" };
   }
@@ -242,14 +235,14 @@ async function discoverEbayListing(url) {
     page => page ? { page } : { error: new Error("Tempo massimo Lampo raggiunto.") },
     error => ({ error })
   );
-  const directDescriptionPromise = withinRequestBudget(() => fetchDescription(knownItemNumber, "", url)).then(description => description || "");
+  const directDescriptionPromise = withinRequestBudget(() => fetchDescription(knownItemNumber)).then(description => description || "");
   const openedListing = await scrapeEbayListingInOpenedTab(url).catch(() => emptyEbayOpenedListing());
   const directDescription = await directDescriptionPromise;
   try {
     const pageResult = await pagePromise;
     if (pageResult.error) throw pageResult.error;
     const page = pageResult.page;
-    const fallbackDescription = directDescription ? "" : await withinRequestBudget(() => fetchDescription(page.itemNumber, page.html, url)) || "";
+    const fallbackDescription = directDescription ? "" : await withinRequestBudget(() => fetchDescription(page.itemNumber)) || "";
     const information = buildEbayInformation2({
       item: {},
       page,
@@ -322,7 +315,7 @@ async function scrapeEbayListingInTemporaryTab(url) {
   const remainingMs = () => Math.max(0, deadline - Date.now());
   try {
     tab = await chrome.tabs.create({ url, active: false });
-    pending = { texts: [] };
+    pending = { description: "" };
     pendingEbayDescriptionFrames.set(tab.id, pending);
     try {
       await waitForEbayTabComplete(tab.id, Math.min(tabTiming.loadTimeoutMs, remainingMs()));
@@ -338,23 +331,15 @@ async function scrapeEbayListingInTemporaryTab(url) {
         null
       )
       : null;
-    let frameDescription = pickEbayDescription([
-      ...(topPage?.descriptions || []),
-      ...(pending.texts || [])
-    ]);
     // La descrizione e spesso nel frame eBay e puo comparire appena dopo la
     // galleria. Attesa breve, sempre entro il timeout e con chiusura garantita.
-    if (!frameDescription && remainingMs() > 0 && tabTiming.frameProbeWaitMs > 0) {
+    if (!pending.description && remainingMs() > 0 && tabTiming.frameProbeWaitMs > 0) {
       await delay(Math.min(tabTiming.frameProbeWaitMs, remainingMs()));
-      frameDescription = pickEbayDescription([
-        ...(topPage?.descriptions || []),
-        ...(pending.texts || [])
-      ]);
     }
     return {
       title: cleanText(topPage?.title || "").replace(/\s*\|\s*eBay.*$/i, "").slice(0, 100),
       images: keepOnlyListingImages(normalizeImageUrls(topPage?.images || [])),
-      description: frameDescription
+      description: pending.description
     };
   } finally {
     if (tab?.id != null) {
@@ -431,11 +416,6 @@ async function fetchEbayPage(url) {
   const price = product.offers?.price || metaContent(html, "product:price:amount") || discoverJsonValue(html, ["price", "convertedCurrentPrice", "value"]);
   const condition = cleanText(product.itemCondition || discoverJsonValue(html, ["conditionDisplayName", "conditionName", "condition"]));
   const category = cleanText(discoverJsonValue(html, ["categoryName", "leafCategoryName"]));
-  const description = pickEbayDescription([
-    product.description,
-    ...discoverInlineDescriptions(html),
-    metaContent(html, "og:description")
-  ], title);
   return {
     html,
     itemNumber,
@@ -443,7 +423,6 @@ async function fetchEbayPage(url) {
     price,
     condition,
     category,
-    description,
     images: discoverListingImages(html, product)
   };
 }
@@ -698,30 +677,26 @@ function buildEbayInformation2({ item = {}, page = null, openedListing = null, d
   // strutturato e la card iniziale sono rispettivamente secondo e terzo
   // ripiego. Non scegliamo semplicemente la stringa piu lunga.
   const title = selectBestEbayTitle([opened.title, page?.title, item.title]);
-  const description = pickEbayDescription([
-    directDescription,
-    opened.description,
-    page?.description,
-    item.description
-  ], title);
-  const images = mergeEbayListingImages(
-    page?.images || [],
-    opened.images || [],
-    item.pictureUrls || [],
-    item.imageUrls || []
-  );
+  // Solo il testo del venditore: dal suo documento, dal riquadro della pagina
+  // aperta o, se eBay non risponde, quello già salvato (ripulito).
+  const sellerDescription = directDescription || opened.description;
+  const description = sellerDescription || repairStoredDescription(item.description);
+  // La galleria dell'annuncio, tutta e nell'ordine del venditore. Le foto
+  // della card (che può contenerne di altri oggetti) valgono solo senza.
+  const gallery = mergeEbayListingImages(page?.images || [], opened.images || []);
+  const images = gallery.length ? gallery : mergeEbayListingImages(item.pictureUrls || [], item.imageUrls || []);
   const price = normalizePrice(page?.price || item.startPrice || item.price);
   const condition = cleanText(page?.condition || item.condition).slice(0, 100);
   const category = cleanText(page?.category || item.category).slice(0, 200);
-  const hasOfficialDescription = isUsefulEbayDescription(description);
-  const quality = hasOfficialDescription && title && images.length
+  const hasOfficialDescription = Boolean(sellerDescription);
+  const quality = description && title && images.length
     ? "verified"
-    : title || images.length || hasOfficialDescription
+    : title || images.length || description
       ? "partial"
       : "fallback";
   return {
     title,
-    description: cleanText(description).slice(0, 10000),
+    description: description.slice(0, 10000),
     descriptionSource: hasOfficialDescription ? "ebay_item" : (item.descriptionSource || ""),
     descriptionFetchedAt: hasOfficialDescription ? new Date().toISOString() : (item.descriptionFetchedAt || ""),
     images,
@@ -759,7 +734,7 @@ function mergeEbayListingImages(...sources) {
   return [...entries.values()]
     .sort((a, b) => a.order - b.order)
     .map(entry => entry.url)
-    .slice(0, 10);
+    .slice(0, EBAY_PHOTO_LIMIT);
 }
 
 function looksLikeEbayListingImage(url = "") {
@@ -791,10 +766,12 @@ function upgradeEbayImageUrl(url = "") {
 }
 
 function discoverListingImages(html, product = {}) {
+  // La galleria ha tutte le foto; i dati strutturati di eBay al massimo cinque.
+  const gallery = galleryPhotos(html);
+  if (gallery.length) return gallery;
   const structured = [];
   const imageValue = product.image || product.images;
-  if (Array.isArray(imageValue)) structured.push(...imageValue);
-  else if (typeof imageValue === "string") structured.push(imageValue);
+  for (const image of Array.isArray(imageValue) ? imageValue : [imageValue]) structured.push(image?.url || image?.contentUrl || image || "");
 
   const metaImages = [];
   for (const property of ["og:image", "twitter:image", "twitter:image:src"]) {
@@ -802,31 +779,11 @@ function discoverListingImages(html, product = {}) {
     if (url) metaImages.push(url);
   }
 
-  // Le pagine eBay contengono anche consigli e miniature di altri annunci. I
-  // blocchi galleria sono la sorgente primaria, ma JSON-LD e meta possono
-  // contenere le immagini che una variante di layout omette: le fondiamo.
-  const galleryImages = normalizeImageUrls(extractListingGalleryBlocks(html).flatMap(extractUrlsFromText));
+  // Le pagine eBay contengono anche consigli e miniature di altri annunci:
+  // senza galleria valgono solo JSON-LD e meta, che sono dell'annuncio.
   const productImages = normalizeImageUrls(structured);
   const fallbackImages = normalizeImageUrls(metaImages);
-  return mergeEbayListingImages(galleryImages, productImages, fallbackImages);
-}
-
-function extractListingGalleryBlocks(html) {
-  const blocks = [];
-  const markerPattern = /(?:ux-image-carousel|image-treatment|vi_main_img|mainImg|thumbnailImages|imageGallery|pictureURL(?:Large|SuperSize)?|galleryURL|zoomImg|originalImg|imageURLs|itemPhotos|photoGallery)/gi;
-  for (const match of html.matchAll(markerPattern)) {
-    const start = Math.max(0, match.index - 2500);
-    const end = Math.min(html.length, match.index + 55000);
-    blocks.push(html.slice(start, end));
-  }
-
-  for (const pattern of [
-    /"(?:imageGallery|thumbnailImages|pictureURLLarge|pictureURLSuperSize|galleryURL|imageURLs|itemPhotos|photoGallery)"\s*:\s*(\[[\s\S]{1,70000}?\])/gi,
-    /"(?:mainImgHREF|originalImg|originalImage|originalImageUrl|zoomImg|zoomImage|zoomImageUrl)"\s*:\s*"([^"]+)"/gi
-  ]) {
-    for (const match of html.matchAll(pattern)) blocks.push(match[1]);
-  }
-  return blocks;
+  return mergeEbayListingImages(productImages, fallbackImages);
 }
 
 function keepOnlyListingImages(urls) {
@@ -842,7 +799,7 @@ function keepOnlyListingImages(urls) {
     seenGroups.add(group);
     cleaned.push(url);
   }
-  return cleaned.slice(0, 10);
+  return cleaned.slice(0, EBAY_PHOTO_LIMIT);
 }
 
 function looksLikeMarketplaceImage(url) {
@@ -866,68 +823,17 @@ function detectSourcePlatform(url = "") {
   return "";
 }
 
-async function fetchDescription(itemNumber, html = "", sourceUrl = "") {
-  const frameUrl = discoverDescriptionFrameUrl(html);
-  for (const url of [
-    frameUrl,
-    // Endpoint pubblico della descrizione: non richiede di aprire l'annuncio
-    // e consente alla coda di continuare anche se una scheda eBay e lenta.
-    itemNumber ? `https://itm.ebaydesc.com/itmdesc/${encodeURIComponent(itemNumber)}` : "",
-    itemNumber ? `https://vi.vipr.ebaydesc.com/ws/eBayISAPI.dll?ViewItemDescV4&item=${encodeURIComponent(itemNumber)}` : "",
-    itemNumber ? `https://vi.vipr.ebaydesc.com/ws/eBayISAPI.dll?ViewItemDescV4&item=${encodeURIComponent(itemNumber)}&secureDesc=1` : ""
-  ].filter(Boolean)) {
-    try {
-      // Richiesta normale, senza intestazioni modificate.
-      const response = await fetch(url, { credentials: "omit" });
-      if (!response.ok) continue;
-      const raw = await response.text();
-      const text = pickEbayDescription(discoverEbayFrameDescriptions(raw));
-      if (isUsefulEbayDescription(text)) return text;
-    } catch { /* prova il prossimo metodo */ }
+// La descrizione del venditore sta in un documento a parte, uno per annuncio
+// (vedi ebay-page.js). Richiesta normale, senza aprire schede; "" se il
+// venditore non ha scritto niente o eBay non risponde.
+async function fetchDescription(itemNumber) {
+  if (!/^\d{8,15}$/.test(String(itemNumber || ""))) return "";
+  try {
+    const response = await fetch(descriptionPageUrl(itemNumber), { credentials: "omit" });
+    return response.ok ? descriptionFromPage(await response.text()) : "";
+  } catch {
+    return "";
   }
-  return "";
-}
-
-function discoverEbayFrameDescriptions(html = "") {
-  const candidates = [html, ...discoverInlineDescriptions(html)];
-  const patterns = [
-    /<(?:div|section|article)[^>]+(?:id|class)=["'][^"']*(?:ds_div|desc_div|item[-_]?description|description[-_]?content|vi[-_]?desc)[^"']*["'][^>]*>([\s\S]{1,60000}?)<\/(?:div|section|article)>/gi,
-    /<(?:div|section|article)[^>]+data-testid=["'][^"']*(?:description|item-description)[^"']*["'][^>]*>([\s\S]{1,60000}?)<\/(?:div|section|article)>/gi
-  ];
-  for (const pattern of patterns) {
-    for (const match of html.matchAll(pattern)) candidates.push(match[1]);
-  }
-  return candidates;
-}
-
-function discoverDescriptionFrameUrl(html) {
-  for (const iframe of html.matchAll(/<iframe\b[^>]*>/gi)) {
-    if (!/(desc|description|dsc|ViewItemDescV4)/i.test(iframe[0])) continue;
-    const src = getAttribute(iframe[0], "src") || getAttribute(iframe[0], "data-src");
-    if (src) return normalizeDiscoveredUrl(src);
-  }
-  const match = html.match(/"(https?:\\?\/\\?\/vi\.vipr\.ebaydesc\.com\/ws\/eBayISAPI\.dll\?ViewItemDescV4[^"]+)"/i)
-    || html.match(/(https?:\\?\/\\?\/vi\.vipr\.ebaydesc\.com\/ws\/eBayISAPI\.dll\?ViewItemDescV4[^"'<>\s]+)/i);
-  return match?.[1] ? normalizeDiscoveredUrl(match[1]) : "";
-}
-
-function discoverInlineDescriptions(html) {
-  const values = [];
-  for (const key of ["description", "shortDescription", "itemDescription", "subtitle", "sellerProvidedDescription"]) {
-    const value = discoverJsonValue(html, [key]);
-    if (value) values.push(value);
-  }
-  for (const value of discoverJsonStringValues(html, ["description", "shortDescription", "itemDescription", "sellerProvidedDescription"])) {
-    const cleaned = cleanEbayDescription(value);
-    if (cleaned) values.push(cleaned);
-  }
-  const section = html.match(/<section[^>]+(?:id|class)=["'][^"']*(?:description|about-this-item)[^"']*["'][^>]*>([\s\S]{1,20000}?)<\/section>/i);
-  if (section?.[1]) values.push(section[1]);
-  return values;
-}
-
-function discoverInlineDescription(html) {
-  return pickEbayDescription(discoverInlineDescriptions(html));
 }
 
 async function fetchImage(url) {
@@ -1033,18 +939,6 @@ function discoverJsonValue(html, keys) {
   return "";
 }
 
-function discoverJsonStringValues(html, keys) {
-  const values = [];
-  for (const key of keys) {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const doubleQuoted = new RegExp(`"${escaped}"\\s*:\\s*"((?:\\\\.|[^"\\\\]){1,20000})"`, "gi");
-    const singleQuoted = new RegExp(`'${escaped}'\\s*:\\s*'((?:\\\\.|[^'\\\\]){1,20000})'`, "gi");
-    for (const match of html.matchAll(doubleQuoted)) values.push(decodeEscapes(match[1]));
-    for (const match of html.matchAll(singleQuoted)) values.push(decodeEscapes(match[1]));
-  }
-  return values;
-}
-
 function normalizeHtml(html) {
   return html.replace(/\\u002F/gi, "/").replace(/\\\//g, "/").replace(/&amp;/gi, "&");
 }
@@ -1062,57 +956,6 @@ function cleanText(value = "") {
     .trim();
 }
 
-function cleanEbayDescription(value = "") {
-  const text = cleanText(value)
-    .replace(/some sellers use ads to promote unique inventory you might like\.?\s*turn off your ad blocker so you don'?t miss a thing\.?/gi, "")
-    .replace(/alcuni venditori usano gli annunci per promuovere articoli unici che potrebbero piacerti\.?\s*disattiva il blocco (?:degli )?annunci per non perderti nulla\.?/gi, "")
-    .replace(/\b(?:Aggiungi a Oggetti che osservi|Guarda questo oggetto|Visita il Negozio|Seller assumes all responsibility).*$/gis, "")
-    .replace(/\b(?:Postage, returns and payments|Spedizione, restituzioni e pagamenti)\b[\s\S]*$/i, "")
-    .trim();
-  return isEbayPlaceholderDescription(text) ? "" : text;
-}
-
-function pickEbayDescription(candidates = [], title = "") {
-  const valid = candidates
-    .map(candidate => cleanEbayDescription(candidate))
-    .filter(isUsefulEbayDescription)
-    .map(text => ({ text, score: scoreEbayDescription(text, title) }))
-    .sort((a, b) => b.score - a.score || b.text.length - a.text.length);
-  return valid[0]?.text || "";
-}
-
-function isUsefulEbayDescription(value = "") {
-  const text = cleanText(value);
-  if (text.length < 4 || isEbayPlaceholderDescription(text)) return false;
-  const normalized = text.toLocaleLowerCase("it-IT");
-  if (/javascript is disabled|enable javascript|sign in to check out|accedi per completare/i.test(normalized)) return false;
-  if (/^(?:spedizione|shipping|restituzioni|returns|pagamenti|payments)\b/i.test(normalized) && text.length < 260) return false;
-  return true;
-}
-
-function isEbayPlaceholderDescription(value = "") {
-  const text = cleanText(value).toLocaleLowerCase("it-IT");
-  if (!text) return true;
-  return /^(?:le\s+)?migliori offerte\b|^the best deals\b|^best offers\b|^great deals\b|^scopri (?:le )?migliori offerte\b|^find (?:great|the best) deals\b|^shop (?:with confidence|for deals)\b|^acquista (?:convenientemente )?(?:su )?ebay\b/.test(text)
-    || /^some sellers use ads to promote unique inventory\b|^alcuni venditori usano gli annunci per promuovere/i.test(text)
-    || /turn off your ad blocker so you don'?t miss a thing|disattiva il blocco (?:degli )?annunci per non perderti nulla/i.test(text)
-    || /\b(?:le\s+)?migliori offerte per .{0,140}\b(?:su )?ebay\b/.test(text)
-    || /\bthe best deals for .{0,140}\bon ebay\b/.test(text)
-    || (/\bebay\b/.test(text) && /\b(?:scopri|trova|risparmia|offerte|deals|best offers)\b/.test(text) && text.length < 420);
-}
-
-function scoreEbayDescription(value = "", title = "") {
-  const text = cleanText(value);
-  const normalized = text.toLocaleLowerCase("it-IT");
-  const titleText = cleanText(title).toLocaleLowerCase("it-IT");
-  let score = Math.min(text.length, 1200) / 20;
-  if (/\b(?:condizioni|condizione|dimensioni|misure|materiale|colore|spedizione|ritiro|usato|nuovo|vedi foto)\b/i.test(normalized)) score += 28;
-  if (/\n|[.!?]{2,}/.test(text)) score += 8;
-  if (titleText && normalized === titleText) score -= 80;
-  if (/\b(?:venditore|seller|feedback|spedizione gratuita|free shipping)\b/i.test(normalized) && text.length < 180) score -= 28;
-  return score;
-}
-
 function decodeHtml(value) {
   return String(value)
     .replaceAll("&nbsp;", " ")
@@ -1122,17 +965,6 @@ function decodeHtml(value) {
     .replaceAll("&#39;", "'")
     .replaceAll("\\/", "/")
     .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
-}
-
-function getAttribute(tag, name) {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return decodeHtml((tag.match(new RegExp(`\\s${escaped}\\s*=\\s*["']([^"']+)`, "i")) || [])[1] || "");
-}
-
-function normalizeDiscoveredUrl(value) {
-  const decoded = decodeEscapes(decodeHtml(String(value))).replace(/\\u0026/gi, "&").replace(/\\\//g, "/");
-  if (decoded.startsWith("//")) return `https:${decoded}`;
-  return decoded;
 }
 
 function decodeEscapes(value) {

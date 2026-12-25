@@ -62,6 +62,7 @@ describe('Stato online: lettura delle pagine', (it) => {
     assert.equal(a.data.price, 1250);
     assert.equal(a.data.currency, 'EUR');
     assert.equal(a.data.images.length, 2);
+    assert.equal(ebay(ebayItemPage(E, { gallery: 18 })).data.images.length, 18, 'la galleria completa, non le cinque del JSON-LD');
     const ended = ebay(ebayItemPage(E, { listingStatus: 'ENDED', availability: 'https://schema.org/OutOfStock' }), 404);
     assert.equal(ended.state, 'ended');
     assert.equal(ebay(ebayItemPage(E, { listingStatus: 'ENDED', availability: 'https://schema.org/SoldOut' }), 404).state, 'sold');

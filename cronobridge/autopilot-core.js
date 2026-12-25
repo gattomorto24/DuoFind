@@ -11,6 +11,7 @@
   const PRICE_ROUNDS = ["0", "0.5", "1", "5"];
   const PHOTO_MAX = [5, 10, 20];
   const PHOTO_MIN = [1, 2, 3, 5];
+  const TEXT_CASES = ["smart", "keep", "cronobridge"];
   const OPTIONS_KEY = "duoAiOptions";
   const MODES = ["check", "draft", "publish"];
   const PARCELS = ["Piccolo", "Medio", "Grande"];
@@ -68,10 +69,12 @@
     descriptionMode: "original",
     descriptionSuffix: "",
     descriptionReplacement: "",
-    // Maiuscole: «cronobridge» = tutto minuscolo tranne la prima lettera;
-    // «keep» = com'è scritto (si sistema solo il testo TUTTO MAIUSCOLO).
-    textCase: "cronobridge",
-    maxPhotos: 10,
+    // Maiuscole: «smart» = titolo sistemato per Vinted (nomi e sigle con la
+    // maiuscola) e descrizione com'è scritta; «cronobridge» = tutto minuscolo
+    // tranne la prima lettera; «keep» = com'è scritto (si sistema solo il
+    // testo TUTTO MAIUSCOLO).
+    textCase: "smart",
+    maxPhotos: 20,
     minPhotos: 1
   });
 
@@ -117,7 +120,7 @@
       descriptionMode: pick(["original", "append", "replace"], v.descriptionMode, descriptionSuffix ? "append" : d.descriptionMode),
       descriptionSuffix,
       descriptionReplacement: String(v.descriptionReplacement ?? "").replace(/\r\n?/g, "\n").trim().slice(0, 2000),
-      textCase: v.textCase === "keep" ? "keep" : "cronobridge",
+      textCase: pick(TEXT_CASES, v.textCase, d.textCase),
       maxPhotos: pick(PHOTO_MAX, Number(v.maxPhotos), d.maxPhotos),
       minPhotos: pick(PHOTO_MIN, Number(v.minPhotos), d.minPhotos)
     };
@@ -228,11 +231,27 @@
     return formatPrice(Math.max(1, step ? Math.max(step, rounded) : rounded));
   }
 
+  /**
+   * Impostazioni salvate prima della 2.6.1: erano i valori di partenza di
+   * allora (10 foto, tutto minuscolo). Una volta sola, all'aggiornamento.
+   */
+  function upgradeOptions(saved = {}) {
+    return {
+      ...saved,
+      ...(Number(saved.maxPhotos) === 10 ? { maxPhotos: 20 } : {}),
+      ...(saved.textCase === "cronobridge" ? { textCase: "smart" } : {})
+    };
+  }
+
   const normalize = (value = "") => String(value).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  // Richiami da eBay che su Vinted non servono a chi cerca.
+  const TITLE_NOISE = /(?:^|[\s([*!-]+)(?:l@@k|(?:sped(?:\.|izione)?|consegna)\s+(?:gratis|gratuita|inclusa)|free\s+(?:shipping|postage)|(?:leggi(?:ere|ete)?|vedi|vedere|guarda)\s+(?:bene\s+)?(?:la\s+|le\s+|in\s+)?(?:descr(?:\.|izione)?|foto|inserzione)(?:\s+e\s+(?:la\s+|le\s+)?(?:descr(?:\.|izione)?|foto))?|come\s+da\s+foto|(?:su\s+)?ebay(?:\.it)?)(?=$|[\s)\]*!.,-])/giu;
   // Il modulo può indicare un limite più stretto. In assenza del limite
   // si usa quello pubblicato nella documentazione Vinted Pro.
   function vintedTitle(value, { min = 5, max = 100, plain = false } = {}) {
-    let title = String(value || "")
+    const source = String(value || "");
+    const useful = source.replace(TITLE_NOISE, " ");
+    let title = (normalize(useful).length >= min ? useful : source)
       .replace(/<\/?[a-z][^>]*>/gi, " ")
       .replace(/&amp;/gi, "&")
       .replace(/&#(x[\da-f]+|\d+);/gi, (_, code) => {
@@ -264,6 +283,57 @@
     }
     const modelPlus = /[\p{L}\p{N}]\+$/u.test(title);
     return title.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}\p{M}]+$/gu, "") + (modelPlus ? "+" : "");
+  }
+
+  const SMALL_WORDS = new Set("a ad ai al alla alle allo agli e ed o od i il lo la le gli l un uno una di del dello della dei degli delle da dal dallo dalla dai dagli dalle in nel nello nella nei negli nelle su sul sullo sulla sui sugli sulle con col per tra fra che non è and of the to for with by de du des et und der die das von".split(" "));
+  // Sigle da non scrivere come parole anche nei titoli tutti maiuscoli.
+  const ACRONYMS = new Set("DVD CD VHS LP EP BD PC TV HD UHD SD USB LED LCD HDMI GPS RAM SSD GB TB MB ISBN NBA NFL FIFA UEFA FC AC XS XL XXL XXXL PVC RPG DC BUR UTET RAI HP LG JVC AEG TDK BMW VW KTM IBM NASA USA UK EU UE DDR WWF NATO ONU CNR ENI BTS ABBA AC/DC DJ MC UFO SOS OK KO MP3 MP4 VR 3D 2D".split(" "));
+  const ROMAN = /^(?:I{2,3}|IV|VI{0,3}|IX|X{1,3}(?:I{1,3}|IV|VI{0,3}|IX)?)$/;
+  const VOLUME = /^(?:vol|volume|volumi|parte|tomo|libro|capitolo|episodio|serie|n|numero|atto)$/i;
+  const capital = word => word.toLocaleLowerCase("it-IT").replace(/\p{L}/u, c => c.toLocaleUpperCase("it-IT"));
+
+  /** Titoli TUTTI MAIUSCOLI: più di sette lettere su dieci. */
+  function isShouty(text = "") {
+    const letters = String(text).match(/\p{L}/gu) || [];
+    return letters.length >= 4 && letters.filter(c => c !== c.toLocaleLowerCase("it-IT")).length / letters.length > 0.7;
+  }
+
+  /**
+   * Maiuscole leggibili: le parole scritte TUTTE MAIUSCOLE diventano normali
+   * («IL FUGGIASCO» → «Il Fuggiasco»), sigle, taglie, modelli e numeri romani
+   * restano. Le parole già scritte bene non si toccano.
+   */
+  function smartTitleCase(value = "") {
+    const text = String(value).trim();
+    const shouty = isShouty(text);
+    const words = text.split(" ");
+    const out = words.map((word, index) => {
+      const letters = word.replace(/[^\p{L}]/gu, "");
+      if (!letters || word !== word.toLocaleUpperCase("it-IT")) return word;
+      const bare = word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}+]+$/gu, "");
+      const before = (words[index - 1] || "").replace(/[^\p{L}]/gu, "");
+      const starts = index === 0 || words[index - 1] === "-";
+      if (/^E'$/.test(word)) return starts ? "È" : "è";
+      if (/^(?:\p{L}\.)+$/u.test(word)) return word; // iniziali: «A. Manzoni»
+      if (SMALL_WORDS.has(bare.toLocaleLowerCase("it-IT")) && !VOLUME.test(before) && (shouty || bare.length > 1)) return starts ? capital(word) : word.toLocaleLowerCase("it-IT");
+      if (/\d/.test(bare) || ACRONYMS.has(bare) || ROMAN.test(bare)) return word;
+      if (!shouty && letters.length <= 3) return word;
+      return word.replace(/[\p{L}\p{M}']+/gu, part => {
+        if (part.replace(/'/g, "").length < 2) return part; // E/O, H&M, S.A.
+        const elided = part.match(/^(L|D|DELL|NELL|ALL|DALL|SULL|UN|QUELL|QUEST|COM|DOV|C|S|O)'(\p{L}{2,}.*)$/u);
+        if (!elided) return capital(part);
+        const first = starts || elided[1] === "O" ? capital(elided[1]) : elided[1].toLocaleLowerCase("it-IT");
+        return `${first}'${capital(elided[2])}`;
+      });
+    });
+    // Tutto minuscolo: almeno la prima lettera è maiuscola («iPhone» resta).
+    if (/^[\p{Ll}\p{M}]+$/u.test(out[0].replace(/[^\p{L}\p{M}]/gu, ""))) out[0] = capital(out[0]);
+    return out.join(" ");
+  }
+
+  /** Il titolo eBay pronto per Vinted: pulito, leggibile, nei limiti del modulo. */
+  function listingTitle(value, { min = 5, max = 100 } = {}) {
+    return smartTitleCase(vintedTitle(value, { min, max }));
   }
 
   function formattingError(text) {
@@ -517,9 +587,9 @@
 
   globalThis.CronoBridgeAutopilotCore = {
     STATE_KEY, PAUSE_KEY, ADVANCE_KEY, UNCERTAIN, OPTIONS_KEY, MODES, PARCELS, CONDITIONS, PAUSES, ATTEMPTS, MAX_FAILURES_IN_A_ROW,
-    PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
+    upgradeOptions, PRICE_RULES, PRICE_ROUNDS, PHOTO_MAX, PHOTO_MIN,
     DEFAULT_OPTIONS, normalizeOptions, normalize, mapCondition, conditionFor, categoryFor, categoryPlan, bookCategory, missingData, skipByOptions, skipByCategory, categoryCandidates,
-    vintedTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, isNoIsbn, vintedIsbn, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
+    vintedTitle, smartTitleCase, isShouty, listingTitle, formattingError, equivalentIsbn13, descriptionError, isbnError, cleanIsbn, isbnShape, validIsbn, isbnFromText, isbnFor, isNoIsbn, vintedIsbn, NO_ISBN, parsePrice, priceFor, photoCount, splitPath,
     nextIndex, canRetryItem, runKeys, resumeActions, isNewListingPath, isSuccessPath, isLoginPath, isSessionPath, isPerfume, PERFUME_CONDITION, isAlcohol
   };
 })();

@@ -2,68 +2,73 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
-        "version":  "2.6.0",
+        "version":  "2.6.1",
         "publishedAt":  null,
+        "notes":  "**Descrizione, foto e titolo degli annunci eBay letti nel modo giusto.**\n\n- La descrizione è solo quella scritta dal venditore, con i suoi a capo. DuoFind non prende più «eBay», la pubblicità o altri testi della pagina, e se il venditore non ha scritto niente il campo resta vuoto.\n- Legge tutte le foto dell'annuncio, fino alle 24 di eBay. Prima ne trovava spesso solo 5. Su Vinted carica le prime 20, il massimo consentito, e lascia fuori le foto degli altri oggetti mostrati nella pagina.\n- Il titolo viene sistemato per Vinted: «IL FUGGIASCO - DVD» diventa «Il Fuggiasco - DVD». Sigle, taglie e modelli restano come sono. Spariscono simboli e richiami come «vedi foto» o «spedizione gratis».\n- Gli annunci già salvati con una descrizione sbagliata o con foto forse incomplete vengono riletti quando li prepari per Vinted.\n- In Duo AI i valori di partenza diventano «fino a 20 foto» e maiuscole «Automatiche per Vinted». Se avevi quelli vecchi (10 foto, tutto minuscolo) l'aggiornamento li cambia una volta sola: puoi rimetterli dalle opzioni di Duo AI."
+    },
+    {
+        "version":  "2.6.0",
+        "publishedAt":  "2026-12-23T22:26:52Z",
         "notes":  "**Annunci con foto e prezzo nelle categorie del negozio, da scegliere e mandare al pilota automatico.**\n\n- Aprendo una categoria in «Migrazione» vedi una tabella con foto, titolo, numero oggetto e prezzo.\n- Puoi ordinare per prezzo o per titolo e cercare nel titolo o nel numero oggetto. L'elenco è a pagine da 100 annunci.\n- Seleziona gli annunci uno a uno, tutta la pagina o tutti quelli dell'elenco.\n- «Manda al pilota automatico» prepara i selezionati, li mette in coda e apre Duo AI con quella lista. Quelli già in coda vanno direttamente al pilota.\n- «Escludi da Vinted», accanto al prezzo, toglie un annuncio da quelli da pubblicare. Resta escluso anche dopo gli aggiornamenti e anche il pilota lo salta.\n- Gli esclusi stanno nella cartella «Esclusi da Vinted» e nella scheda «Esclusi» della categoria, da cui puoi ripristinarli."
     },
     {
         "version":  "2.5.1",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-21T16:11:00Z",
         "notes":  "**Categorie compatte e ripresa dei lotti Vinted.**\n\n- Le categorie del negozio sono in righe compatte, con le sottocategorie indentate.\n- «Pubblica su Vinted» avvia gli annunci pronti della coda esistente. Gli annunci da sistemare o verificare hanno un contatore dedicato.\n- «Riprendi il lotto» conserva l’avanzamento. «Riprova i saltati e riprendi» reinserisce nello stesso lotto gli annunci recuperabili. I possibili doppioni e gli invii con esito incerto restano da verificare."
     },
     {
         "version":  "2.5.0",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-21T15:46:48Z",
         "notes":  "**Migrazione per categorie del negozio eBay e controllo dei venduti.**\n\n- Apri una categoria personale del negozio e aggiorna gli elenchi eBay e Vinted. La vista «Da fare» esclude gli annunci già abbinati, pubblicati o in coda.\n- «Venduti» mostra le coppie che richiedono un controllo e prende il posto di «Da cancellare». Gli aggiornamenti conservano anche gli annunci chiusi nell’archivio.\n- «Vai avanti» salta la pausa tra due annunci soltanto su richiesta. Se Vinted segnala insieme ISBN e prezzo mancanti, Duo AI prova a riscrivere entrambi e verifica l’esito prima di riprovare l’invio."
     },
     {
         "version":  "2.4.4",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-21T15:20:09Z",
         "notes":  "**Pausa, ripresa e verifica delle pubblicazioni.**\n\n- Metti in pausa e riprendi lo stesso lotto, con l'avanzamento conservato. Se un invio è in corso, Duo AI ne attende l'esito.\n- Usa «Verifica pubblicati» per vedere lo storico e controllare gli articoli recenti del profilo Vinted. Duo AI applica il controllo prima di avviare o riprendere una pubblicazione.\n- La conferma «Articolo caricato» vale come esito positivo. Un invio incerto resta da controllare."
     },
     {
         "version":  "2.4.3",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-20T21:46:16Z",
         "notes":  "**Quantità del lotto a scelta.**\n\n- In «Quanti annunci» puoi digitare un numero intero anche superiore a 50. La stessa scelta è disponibile in CronoBridge e in «Prepara per Vinted».\n- Rimosso il tetto giornaliero interno di Duo AI. Il pilota lavora fino alla quantità scelta e si ferma quando Vinted chiede di rallentare."
     },
     {
         "version":  "2.4.2",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-20T17:00:52Z",
         "notes":  "**Italiano per tutto il lotto di libri.**\n\n- In «Categoria di destinazione Vinted e ISBN», il Pilota automatico salva la scelta «Imposta sempre Italiano per i libri». Quando è attiva, sostituisce anche una lingua già selezionata.\n- Duo AI seleziona e verifica la voce Italiano nel menu scorrevole dei libri. La compilazione automatica del campo vuoto vale anche per i libri senza ISBN, con `0000000000000`."
     },
     {
         "version":  "2.4.1",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-20T16:29:00Z",
         "notes":  "**Lingua automatica per i libri quando Vinted la richiede.**\n\n- Se il menu «Lingua» è vuoto, Duo AI seleziona Italiano. Una lingua già compilata resta selezionata.\n- Per i libri senza ISBN il segnaposto è `0000000000000`. Anche le impostazioni salvate con dieci zeri usano il nuovo segnaposto."
     },
     {
         "version":  "2.4.0",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-20T15:00:17Z",
         "notes":  "**Titoli Vinted formattati prima dell’invio.**\n\n- Duo AI ripulisce i titoli da simboli ripetuti, spazi anomali e codici interni in coda, rispettando la lunghezza del modulo.\n- Dopo un rifiuto esplicito sul formato, prova una volta il titolo semplificato. Un rifiuto di formato non ferma il resto del lotto.\n- Un ISBN-10 valido può essere riprovato nel formato ISBN-13 della stessa edizione. Il pilota segnala un segnaposto o un ISBN forzato rifiutato senza sostituirlo con un codice di un altro libro."
     },
     {
         "version":  "2.3.9",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-20T14:08:22Z",
         "notes":  "**Selezioni persistenti, aggiornamento da Vinted e ISBN forzato.**\n\n- «Aggiorna annunci» nella sezione Vinted avvia l’aggiornamento dell’archivio.\n- «Prepara per Vinted» è disponibile da Tutti, Doppi e Solo eBay. Le selezioni si conservano tra schede, pagine e riaperture. Solo gli annunci eBay idonei si possono selezionare per Vinted.\n- L’opzione «Usa sempre l’ISBN che ho scritto» usa il codice indicato direttamente nel modulo. Quando è disattivata, il codice resta di riserva."
     },
     {
         "version":  "2.3.8",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-20T13:35:06Z",
         "notes":  "**Descrizione personalizzata per il lotto e categorie Vinted per i libri.**\n\n- In «Descrizione e foto» scegli se usare il testo dell’annuncio, aggiungere un testo in fondo o sostituire la descrizione per tutto il giro. La sostituzione conserva maiuscole e a capo. L’ISBN resta legato all’articolo.\n- Se attivi la scelta automatica delle categorie, un libro o una pubblicazione senza sottocategoria disponibile può ripiegare su «Libri e media › Libri › Narrativa». Le esclusioni tengono conto del ramo Vinted: un libro sullo sport non è attrezzatura sportiva.\n- Le descrizioni importate per Vinted vengono ripulite dai riferimenti a eBay. Le descrizioni originali restano salvate."
     },
     {
         "version":  "2.3.7",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-20T12:56:38Z",
         "notes":  "**Duo AI parte usando l’archivio Vinted già salvato.**\n\n- «Prova», «Salva bozze» e «Pubblica» aprono il modulo senza avviare una lettura del guardaroba. La preparazione dei lotti per categoria eBay e l’avvio da CronoBridge usano lo stesso archivio.\n- Il filtro dei duplicati usa i dati salvati, i titoli noti e la coda. Il guardaroba si aggiorna con il giro programmato o con «Aggiorna» dalla Home.\n- Una sincronizzazione Vinted parziale conserva l’ultima lettura completa e non segna come mancanti gli annunci che non ha visto."
     },
     {
         "version":  "2.3.6",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-20T12:30:36Z",
         "notes":  "**Aggiornamenti giornalieri e lettura eBay in più schede.**\n\n- L’archivio si aggiorna automaticamente ogni 24 ore per impostazione iniziale. DuoFind ricorda l’ultimo tentativo anche dopo il riavvio del browser. Da Impostazioni puoi scegliere un intervallo da 1 a 24 ore, oppure usare «Aggiorna» in qualsiasi momento.\n- Anche il controllo di nuove versioni su GitHub avviene ogni 24 ore. Puoi usare «Controlla ora» per anticiparlo.\n- La scansione di tutta una categoria e le verifiche di eBay usano fino a 30 schede in una finestra ridotta a icona. Le aperture sono distanziate e si fermano se il sito chiede di rallentare o mostra una verifica anti-robot. In Impostazioni puoi ridurre il numero di schede.\n- Per l’avvio immediatamente dopo la preparazione di un lotto, Duo AI può riusare l’ultima lettura completa dello stesso guardaroba Vinted. La preparazione di un nuovo lotto verifica di nuovo il guardaroba.\n- Duo AI pubblica un annuncio alla volta e rispetta il limite giornaliero impostato, fino a 50 annunci."
     },
     {
         "version":  "2.3.5",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-20T11:57:22Z",
         "notes":  "**Categoria eBay direttamente in Duo AI e controllo completo della scheda attivabile.**\n\n- In alto nella stessa finestra del pilota: «Da quali annunci eBay partire», categoria, scansione del primo lotto o di tutta la categoria. La quantità limita sia la preparazione sia le pubblicazioni.\n- Esempio: Libri e riviste, 50 annunci. Il programma legge prima Vinted, poi soltanto la categoria eBay scelta e avvia il pilota sulle chiavi di quel lotto. La coda mista rimane fuori. Può riusare i libri già in coda, ancora da pubblicare, senza riscriverli.\n- «Tutta la categoria» può leggere anche 4.000 articoli e preparare soltanto il numero scelto, con il limite già previsto di 50 al giorno.\n- La categoria di destinazione Vinted è distinta e nominata esplicitamente.\n- Corretto il permesso debugger: Chrome non lo supporta tra optional_permissions. È dichiarato in permissions; Chrome può chiedere di accettarlo al caricamento dell’aggiornamento. L’interruttore rimane spento di default e abilita l’uso solo sulla scheda del pilota.\n- Il segnaposto ISBN 0000000000 viene indicato come tale e non genera l’avviso di cifra di controllo errata."
     },
     {
@@ -73,7 +78,7 @@ export const RELEASE_NOTES = [
     },
     {
         "version":  "2.3.3",
-        "publishedAt":  null,
+        "publishedAt":  "2026-12-16T18:31:11Z",
         "notes":  "**Duo AI salta molto meno annunci.**\n\n- **Controllo completo della scheda, con il tuo consenso.** Nelle impostazioni di Duo AI, nel nuovo gruppo «Controllo della scheda», c'è l'interruttore «Controllo completo della scheda di Vinted». Quando lo accendi Chrome ti chiede il permesso, una volta sola. Da quel momento Duo AI clicca sui menu di Vinted (categoria, condizioni, marca, taglia, colore, pacco) come un clic vero del mouse, e tiene la scheda attiva anche se stai usando un'altra scheda o finestra: Chrome non la rallenta più. Mentre lavora, in cima alla scheda compare l'avviso «DuoFind ha avviato il debug di questo browser»: è normale. Se premi «Annulla» Duo AI non si ferma, continua nel modo di prima. Lavora solo sulla scheda che apre lui e non aggira mai le verifiche anti-robot: davanti a quelle si ferma come sempre.\n- **Prima di saltare un annuncio lo riprova.** Se un annuncio non si compila (un menu che non si apre, la pagina lenta, una categoria che non entra) Duo AI riapre il modulo pulito e lo rifà da capo, fino a 3 volte (si cambia in «Tentativi per annuncio»: 1, 2, 3 o 5). Nel riquadro su Vinted vedi «Riprovo … (tentativo 2 di 3)». Se alla fine lo salta, il motivo dice «dopo 3 tentativi». I nuovi tentativi non contano fra i «tre annunci di fila non riusciti».\n- I dati che mancano nell'annuncio (per esempio la taglia di un vestito o una condizione sconosciuta) non si riprovano: riprovando non arriverebbero."
     },
     {

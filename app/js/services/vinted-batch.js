@@ -4,10 +4,13 @@ import * as repo from '../db/repo.js';
 import { profilesOf, readEbayProfile } from './profile-sync.js';
 import { buildRecord } from '../import/records.js';
 import { matchInWorker, slim } from './analysis.js';
-import { packageCandidates, KEY_PREFIX, isClosed, needsEnrichment, queueItemFromListing } from './vinted-package.js';
+import { packageCandidates, KEY_PREFIX, isClosed, maybeCutPhotos, needsEnrichment, packagePhotos, queueItemFromListing } from './vinted-package.js';
 import { startStatusCheck } from './status-check.js';
 import { request as extensionRequest } from './extension-client.js';
 import { parallelPages } from '../engine/defaults.js';
+import '../../../cronobridge/autopilot-core.js';
+
+const core = globalThis.CronoBridgeAutopilotCore;
 
 export const SOURCE_CATEGORIES = [
   { id: '267', label: 'Libri e riviste' },
@@ -16,6 +19,8 @@ export const SOURCE_CATEGORIES = [
   { id: '', label: 'Tutte le categorie eBay' },
 ];
 const normalize = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// Su Vinted il titolo arriva sistemato (listingTitle): si confrontano le parole.
+const titleKey = (title) => normalize(core.vintedTitle(title, { plain: true }));
 const mapping = Object.fromEntries(['platform', 'externalId', 'url', 'title', 'price', 'currency', 'condition', 'images', 'category'].map((k) => [k, k]));
 const checkStopped = (ctl) => { if (ctl?.stopped) throw new Error('Preparazione interrotta. Nessun nuovo lotto aggiunto alla coda.'); };
 
@@ -27,10 +32,10 @@ export function batchCandidates(listings, { matches = [], settings, inQueue = ne
     if (m.status === 'rejected') continue;
     if (m.status === 'confirmed' || m.score >= possible) { view.matchOf.set(m.aId, m); view.matchOf.set(m.bId, m); }
   }
-  const existingTitles = new Set(listings.filter((l) => l.platform === 'vinted' && !isClosed(l)).map((l) => normalize(l.title)).filter(Boolean));
+  const existingTitles = new Set(listings.filter((l) => l.platform === 'vinted' && !isClosed(l)).map((l) => titleKey(l.title)).filter(Boolean));
   const wanted = ids ? new Set(ids) : null;
   return packageCandidates(listings, view, inQueue)
-    .filter((l) => (!wanted || wanted.has(l.id)) && !existingTitles.has(normalize(l.title)));
+    .filter((l) => (!wanted || wanted.has(l.id)) && !existingTitles.has(titleKey(l.title)));
 }
 
 export async function compareForBatch(settings, { match = matchInWorker } = {}) {
@@ -125,7 +130,9 @@ export async function enqueueVintedBatch(picked, {
 } = {}) {
   checkStopped(ctl);
   const initialQueue = reusePending ? await request('cbQueue', {}, 8000) : null;
-  const need = picked.filter((l) => needsEnrichment(l, { readIsbn }) && initialQueue?.keys?.[`${KEY_PREFIX}${l.id}`] !== 'pending');
+  const waiting = (l) => initialQueue?.keys?.[`${KEY_PREFIX}${l.id}`] === 'pending';
+  const morePhotos = new Set(picked.filter((l) => waiting(l) && maybeCutPhotos(l)).map((l) => l.id));
+  const need = picked.filter((l) => (waiting(l) ? morePhotos.has(l.id) : needsEnrichment(l, { readIsbn })));
   if (need.length) {
     const enrichSettings = { ...settings, statusCheck: { ...settings.statusCheck, fillMissing: true }, photos: { ...settings.photos, collect: true } };
     const check = startStatusCheck({
@@ -149,6 +156,9 @@ export async function enqueueVintedBatch(picked, {
   checkStopped(ctl);
   const keys = fresh.map((l) => `${KEY_PREFIX}${l.id}`);
   const items = fresh.filter((l) => queue.keys[`${KEY_PREFIX}${l.id}`] !== 'pending').map((l) => queueItemFromListing(l));
+  // Agli annunci già in attesa si aggiungono solo le foto che mancavano.
+  const photos = fresh.filter((l) => morePhotos.has(l.id)).map((l) => ({ key: `${KEY_PREFIX}${l.id}`, title: '', photosOnly: true, imageUrls: packagePhotos(l) }));
+  if (photos.length) await request('cbQueueAdd', { items: photos }, 30000);
   const result = items.length ? await request('cbQueueAdd', { items }, 30000) : { ...queue, added: 0, updated: 0, kept: 0 };
   return { items, keys, result, reused: fresh.length - items.length };
 }
@@ -170,8 +180,8 @@ export async function prepareVintedBatch({
 /** Filtra qualsiasi coda, anche avviata direttamente da CronoBridge. */
 export function duplicateQueueKeys(queue, compared, settings) {
   const allowed = new Set(batchCandidates(compared.listings, { ...compared, settings }).map((l) => `${KEY_PREFIX}${l.id}`));
-  const titles = new Set(compared.listings.filter((l) => l.platform === 'vinted' && !isClosed(l)).map((l) => normalize(l.title)).filter(Boolean));
+  const titles = new Set(compared.listings.filter((l) => l.platform === 'vinted' && !isClosed(l)).map((l) => titleKey(l.title)).filter(Boolean));
   return queue.filter((q) => q?.status === 'pending' && (
-    (q.key?.startsWith(KEY_PREFIX) && !allowed.has(q.key)) || titles.has(normalize(q.title))
+    (q.key?.startsWith(KEY_PREFIX) && !allowed.has(q.key)) || titles.has(titleKey(q.title))
   )).map((q) => q.key);
 }

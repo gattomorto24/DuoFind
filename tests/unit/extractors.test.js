@@ -2,6 +2,7 @@
 // con la stessa struttura osservata su ebay.it e vinted.it (dati JSON-LD
 // schema.org ed elementi principali); i contenuti sono inventati.
 import { describe, assert } from '../lib/harness.js';
+import { ebayItemPage } from '../lib/listing-pages.js';
 
 async function loadExtractors() {
   if (globalThis.DuoFindExtract) return globalThis.DuoFindExtract;
@@ -70,7 +71,16 @@ describe('Estensione: lettura delle pagine', async (it) => {
     assert.equal(r.size, '43');
     assert.equal(r.condition, 'Usato');
     assert.ok(r.images.length >= 2);
+    assert.equal(new Set(r.images).size, r.images.length, 'la stessa foto in due dimensioni conta una volta');
+    assert.equal(r.images.length, 2);
     assert.ok(r.descriptionUrl.includes('itm.ebaydesc.com'));
+    assert.equal(r.description, '');
+  });
+  it('annuncio eBay: tutte le foto della galleria, non solo quelle dei dati strutturati', () => {
+    const r = X.extractItem(doc(ebayItemPage('111122223333', { gallery: 18 })), 'https://www.ebay.it/itm/111122223333');
+    const own = r.images.filter((u) => /FAKEfoto/.test(u));
+    assert.equal(own.length, 18);
+    assert.ok(!r.images.some((u) => /ALTRO/.test(u)));
   });
   it('ISBN eBay: letto dalle specifiche del libro, senza usare codici EAN di altri prodotti', () => {
     const page = EBAY_ITEM.replace('</dl>', '<div class="ux-layout-section-evo__col"><dt>ISBN</dt><dd>978-88-04-66823-7</dd></div></dl>');

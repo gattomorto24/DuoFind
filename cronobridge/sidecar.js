@@ -226,7 +226,7 @@ async function importZipFromSidecar(event) {
       category: "",
       itemUrl: "",
       pictureUrls: [],
-      archiveImageKeys: listing.images.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 10),
+      archiveImageKeys: listing.images.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 20),
       exportStatus: "complete",
       exportError: ""
     }));
@@ -354,7 +354,7 @@ function buildListingsFromFolderZip(entries) {
   }
   return [...folders.values()]
     .filter(listing => listing.txt.length || listing.images.length)
-    .map(listing => ({ ...listing, images: sortZipImages(listing.images).slice(0, 10) }))
+    .map(listing => ({ ...listing, images: sortZipImages(listing.images).slice(0, 20) }))
     .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, "it"));
 }
 
@@ -384,7 +384,7 @@ function folderZipListingToQueueItem(listing, archiveMap, index) {
     key: `folderzip-${Date.now()}-${index}`,
     itemId: `zip-${index + 1}`,
     ebayUrl: "",
-    title: sentenceCaseOnly(listing.title).slice(0, 100),
+    title: listingTitle(listing.title),
     description: listing.description,
     originalPrice,
     calibratedPrice,
@@ -393,7 +393,7 @@ function folderZipListingToQueueItem(listing, archiveMap, index) {
     sourceCondition: "",
     sourceCategory: listing.params?.categoryFinal || "",
     imageUrls: [],
-    archiveImageKeys: listing.images.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 10),
+    archiveImageKeys: listing.images.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 20),
     parametri: listing.params || {},
     status: "pending"
   };
@@ -421,7 +421,7 @@ function normalizeQueueListing(headers, row, index, archiveMap = new Map()) {
     key: `zipcsv-${Date.now()}-${index}`,
     itemId,
     ebayUrl,
-    title: sentenceCaseOnly(clean(read("title"))).slice(0, 100),
+    title: listingTitle(clean(read("title"))),
     description: sentenceCaseDescription(clean(read("description"))),
     originalPrice,
     calibratedPrice,
@@ -430,7 +430,7 @@ function normalizeQueueListing(headers, row, index, archiveMap = new Map()) {
     sourceCondition: read("condition"),
     sourceCategory: read("category"),
     imageUrls,
-    archiveImageKeys: archivePaths.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 10),
+    archiveImageKeys: archivePaths.map(path => archiveMap.get(path)).filter(Boolean).slice(0, 20),
     status: "pending"
   };
   item.categoryPath = typeof evaSuggestCategory === "function" ? evaSuggestCategory(item, "Varie") : ["Varie"];
@@ -672,4 +672,7 @@ function price(value) {
   const parsed = Number.parseFloat(text);
   return Number.isFinite(parsed) && parsed > 0 ? String(parsed) : "";
 }
-function urls(value) { return [...new Set(String(value).match(/https:\/\/[^\s|;,"']+/g) || [])].slice(0, 10); }
+function urls(value) { return [...new Set(String(value).match(/https:\/\/[^\s|;,"']+/g) || [])].slice(0, 24); }
+
+// Titolo pronto per Vinted: le stesse regole di Duo AI (autopilot-core.js).
+function listingTitle(value = "") { return globalThis.CronoBridgeAutopilotCore?.listingTitle(value) || sentenceCaseOnly(value).slice(0, 100); }

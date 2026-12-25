@@ -139,18 +139,41 @@ describe('Pilota automatico: regole', (it) => {
     assert.equal(form.read().descriptionSuffix, 'Testo già salvato.');
     assert.equal(core.descriptionError(form.read()), '');
   });
+  it('titolo pronto per Vinted: maiuscole leggibili, sigle intatte, richiami tolti', () => {
+    const cases = {
+      'IL FUGGIASCO - DVD': 'Il Fuggiasco - DVD',
+      '✨ IO UCCIDO--GIORGIO FALETTI 2004(codice 225)': 'Io Uccido Giorgio Faletti 2004',
+      "STORIA D'ITALIA VOL. III EINAUDI 1973": "Storia d'Italia Vol. III Einaudi 1973",
+      'I PROMESSI SPOSI A. MANZONI': 'I Promessi Sposi A. Manzoni',
+      "VASO IN CERAMICA E/O PORCELLANA DELL'OTTOCENTO": "Vaso in Ceramica E/O Porcellana dell'Ottocento",
+      'LOTTO 5 LIBRI GIALLI L@@K SPEDIZIONE GRATIS': 'Lotto 5 Libri Gialli',
+      'Giacca H&M tg. XL vedi foto': 'Giacca H&M tg. XL',
+      'iPhone 13 Pro 128GB nero': 'iPhone 13 Pro 128GB nero',
+      'Il nome della rosa di Umberto Eco': 'Il nome della rosa di Umberto Eco',
+      'libro di prova': 'Libro di prova',
+    };
+    for (const [from, to] of Object.entries(cases)) {
+      assert.equal(core.listingTitle(from), to);
+      assert.equal(core.listingTitle(to), to, 'rifarlo non cambia nulla');
+    }
+    const long = core.listingTitle('PAROLA '.repeat(30));
+    assert.ok(long.length <= 100 && /Parola$/.test(long), long);
+  });
   it('Duo AI: impostazioni nei limiti', () => {
     const o = core.normalizeOptions({ limit: 300, pricePercent: 900, priceRound: '3', maxPhotos: 7, minPhotos: 9, dailyCap: 50, forceCondition: 'Boh', category: ' Casa >  Vasi ', descriptionSuffix: 'x'.repeat(900), brand: '  Royal   Copenhagen ' });
     assert.deepEqual([o.limit, o.pricePercent, o.priceRound, o.maxPhotos, o.minPhotos, o.dailyCap, o.forceCondition, o.category, o.descriptionSuffix.length, o.brand],
-      [300, 200, '5', 10, 1, undefined, '', 'Casa > Vasi', 500, 'Royal Copenhagen']);
+      [300, 200, '5', 20, 1, undefined, '', 'Casa > Vasi', 500, 'Royal Copenhagen']);
     assert.equal(core.normalizeOptions({ limit: '1.5' }).limit, core.DEFAULT_OPTIONS.limit);
     const d = core.normalizeOptions({});
     assert.deepEqual([d.categoryAuto, d.brandFromTitle, d.perfumeNew, d.priceRule, d.pricePercent, d.minPrice], [true, true, true, 'queue', 10, 0]);
     assert.equal(core.normalizeOptions({ pricePercent: '' }).pricePercent, 10, 'campo vuoto: il valore consigliato');
     assert.equal(core.normalizeOptions({ pricePercent: '0' }).pricePercent, 0);
-    assert.equal(d.textCase, 'cronobridge');
+    assert.equal(d.textCase, 'smart');
+    assert.equal(core.normalizeOptions({ textCase: 'cronobridge' }).textCase, 'cronobridge');
     assert.equal(core.normalizeOptions({ textCase: 'keep' }).textCase, 'keep');
-    assert.equal(core.normalizeOptions({ textCase: 'strano' }).textCase, 'cronobridge');
+    assert.equal(core.normalizeOptions({ textCase: 'strano' }).textCase, 'smart');
+    assert.deepEqual(core.upgradeOptions({ maxPhotos: 10, textCase: 'cronobridge', limit: 5 }), { maxPhotos: 20, textCase: 'smart', limit: 5 });
+    assert.deepEqual(core.upgradeOptions({ maxPhotos: 5, textCase: 'keep' }), { maxPhotos: 5, textCase: 'keep' }, 'le scelte diverse restano');
     assert.equal(core.conditionFor({ sourceCondition: 'Usato' }, core.normalizeOptions({ forceCondition: 'Ottime' })), 'Ottime');
   });
   it('le regole vere: uomo/donna e bambini', withoutVocabulary(async () => {
