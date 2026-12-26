@@ -23,8 +23,8 @@ const profile = await mkdtemp(join(tmpdir(), 'duofind-ebay-'));
 const copy = await copyExtension();
 // Solo qui la pausa minima è più corta, per non aspettare minuti.
 const file = join(copy, 'extension/reader/pace.js');
-const source = await readFile(file, 'utf8'); assert.ok(source.includes('MIN_GAP_MS = 5000'));
-await writeFile(file, source.replace('MIN_GAP_MS = 5000', 'MIN_GAP_MS = 700'));
+const source = await readFile(file, 'utf8'); assert.ok(source.includes('MIN_GAP_MS = 2000'));
+await writeFile(file, source.replace('MIN_GAP_MS = 2000', 'MIN_GAP_MS = 50'));
 let chrome;
 try {
   chrome = await openChrome(profile, { copy, hosts: ebay.hosts, args: ['--ignore-certificate-errors'] });
@@ -43,15 +43,10 @@ try {
     assert.equal(a.list.items[2].more.length, Number(a.list.items[2].externalId) % 4, 'le altre foto, con una sola richiesta per pagina');
     assert.equal(ebay.log.filter((x) => x.what === 'foto').length, 3);
   });
-  await step('le due interfacce dicono che eBay si legge senza account', async () => {
+  await step('nelle due interfacce: 3 secondi e 30 annunci insieme', async () => {
     for (const q of ['', '?ui=legacy']) {
-      const p = await chrome.page(`app/index.html${q}`); await sleep(1500);
-      await until('finestra dei profili', () => p.eval(`(() => { if (document.querySelector('.modal [data-outside] [data-incognito], dialog [data-outside] [data-incognito]')) return true; document.querySelector('[data-profiles], #edit-profiles')?.click(); return false; })()`)).catch(() => {});
-      const text = await p.eval(`document.querySelector('[data-outside]')?.textContent || ''`);
-      if (process.env.SHOTS) await p.shot(join(process.env.SHOTS, `profili${q ? '-legacy' : ''}.png`));
-      assert.match(text, /mai con il tuo account/, q || 'moderna'); await p.close();
       const set = await chrome.page(`app/index.html${q}#/impostazioni?tab=sync`); await until('impostazioni', () => set.eval('!!document.querySelector("#sc-ebay")'));
-      assert.equal(await set.eval('document.querySelector("#sc-ebay").value'), '8'); assert.equal(await set.eval('!!document.querySelector("#sc-tabs")'), false); await set.close();
+      assert.equal(await set.eval('document.querySelector("#sc-ebay").value'), '3'); assert.equal(await set.eval('document.querySelector("#sc-tabs").value'), '30'); await set.close();
     }
   });
   await step('negozio e singolo annuncio, con descrizione e tutte le foto', async () => {
@@ -116,17 +111,15 @@ try {
     ebay.mode = 'challenge'; ebay.log.length = 0;
     const r = await list(1); assert.match(r.html, /Pardon Our Interruption/); assert.ok(!r.list && !r.resting); assert.equal(pages().length, 1); ebay.mode = 'ok';
   });
-  await step('con l’account aperto non legge; con il permesso per l’incognito legge da fuori', async () => {
+  await step('con l’account aperto legge con l’account, e apre più annunci insieme', async () => {
     const { targetId } = await chrome.send('Target.createTarget', { url: 'https://www.ebay.it/accedi' }); await sleep(1500); await chrome.send('Target.closeTarget', { targetId });
-    ebay.log.length = 0;
-    const r = await list(1); assert.ok(r.account && !r.list && !r.html, JSON.stringify(r).slice(0, 300)); assert.ok(pages().every((x) => x.signed));
-    const i = await reply({ type: 'checkListing', platform: 'ebay', externalId: ebay.id(7) }); assert.ok(i.account && i.state === 'blocked');
-    await chrome.allowIncognito(); await sleep(1500);
-    app = await chrome.page('app/index.html'); ebay.log.length = 0;
-    assert.ok(await app.eval('chrome.extension.isAllowedIncognitoAccess()'));
-    const out = await list(1); assert.equal(out.list?.items.length, 40, JSON.stringify(out).slice(0, 300));
-    assert.ok(pages().length && pages().every((x) => !x.signed), 'nessuna richiesta porta l’accesso');
-    const b = await list(2); assert.ok(b.list.items.length); assert.ok(ebay.log.every((x) => !x.signed));
+    await reply({ type: 'closeChecker' }); ebay.log.length = 0; ebay.peak = 0;
+    const r = await list(1); assert.equal(r.list?.items.length, 40, JSON.stringify(r).slice(0, 300));
+    const all = await Promise.all([7, 8, 9, 10, 11, 12].map((n) => reply({ type: 'checkListing', platform: 'ebay', externalId: ebay.id(n), wantDescription: true })));
+    assert.ok(all.every((x) => x.state === 'active' && !x.account && /Descrizione inventata/.test(x.data.description)), JSON.stringify(all.map((x) => [x.state, x.detail])));
+    assert.ok(pages().every((x) => x.signed), 'le richieste portano l’accesso');
+    assert.ok(ebay.peak > 1, `annunci aperti insieme: ${ebay.peak}`);
+    console.log(`      insieme: ${ebay.peak}`);
   });
   assert.deepEqual(chrome.logs, []);
   console.log(`\nPASS ${passed}/9`);

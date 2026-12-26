@@ -188,21 +188,25 @@ describe('Stato online: verifica di tutti gli annunci', async (it) => {
     assert.deepEqual(fx.other, ['closeChecker'], 'a fine verifica chiude la finestra usata per eBay');
   });
 
-  it('eBay apre una pagina alla volta, anche se le impostazioni vecchie ne chiedevano trenta', async () => {
+  it('eBay apre più annunci insieme, quanti ne chiedono le impostazioni', async () => {
     const list = Array.from({ length: 6 }, (_, i) => L('ebay', String(300000090001 + i)));
     await repo.upsertListings(list);
-    let active = 0; let peak = 0;
-    const sum = await startStatusCheck({
-      listings: list, settings: { ...SETTINGS, statusCheck: { ...SETTINGS.statusCheck, ebayTabs: 30 } }, sleep: async () => {},
-      request: async (type) => {
-        if (type !== 'checkListing') return { ok: true };
-        peak = Math.max(peak, ++active);
-        await new Promise((resolve) => { setTimeout(resolve); });
-        active--;
-        return { state: 'active', checkedAt: new Date().toISOString(), evidence: [] };
-      },
-    }).done;
-    assert.equal(sum.done, 6); assert.equal(peak, 1);
+    const peakWith = async (ebayTabs) => {
+      let active = 0; let peak = 0;
+      const sum = await startStatusCheck({
+        listings: list, settings: { ...SETTINGS, statusCheck: { ...SETTINGS.statusCheck, ebayTabs } }, sleep: async () => {},
+        request: async (type) => {
+          if (type !== 'checkListing') return { ok: true };
+          peak = Math.max(peak, ++active);
+          await new Promise((resolve) => { setTimeout(resolve); });
+          active--;
+          return { state: 'active', checkedAt: new Date().toISOString(), evidence: [] };
+        },
+      }).done;
+      assert.equal(sum.done, 6);
+      return peak;
+    };
+    assert.equal(await peakWith(30), 6); assert.equal(await peakWith(2), 2); assert.equal(await peakWith(1), 1);
   });
 
   it('la reimportazione non cancella lo stato verificato', async () => {
@@ -328,7 +332,7 @@ describe('Importazione dal profilo eBay', async (it) => {
     const sleeps = [];
     const r = await importFromEbaySeller('https://www.ebay.it/usr/venditore_finto', { settings: SETTINGS, request, sleep: async (ms) => { sleeps.push(ms); } });
     assert.deepEqual(calls, ['sellerPage:venditore_finto:1', 'sellerPage:venditore_finto:2', 'closeChecker:undefined:undefined']);
-    assert.deepEqual(sleeps, [8000]);
+    assert.deepEqual(sleeps, [3000]);
     assert.equal(r.counts.rows, 3);
     assert.equal(r.counts.added, 2);
     assert.deepEqual(r.notInList, ['ebay:300000000099']);

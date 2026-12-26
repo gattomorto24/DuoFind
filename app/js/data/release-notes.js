@@ -2,8 +2,13 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
-        "version":  "2.8.1",
+        "version":  "2.8.2",
         "publishedAt":  null,
+        "notes":  "**eBay torna a leggersi come prima: con il tuo account e più annunci insieme.**\n\n- DuoFind apre eBay con il tuo Chrome: se sei collegato, con il tuo account. Non serve più l'incognito.\n- Gli annunci si aprono anche molti insieme (fino a 30, si cambia in Impostazioni), con partenze a 3 secondi l'una dall'altra.\n- Tolti il tetto di pagine all'ora e il limite ridotto per 24 ore dopo un rifiuto.\n- Se eBay rifiuta una pagina, DuoFind non ne apre più per almeno mezz'ora, poi per qualche ora va più piano."
+    },
+    {
+        "version":  "2.8.1",
+        "publishedAt":  "2026-12-25T22:22:10Z",
         "notes":  "**La nota del venditore sotto il titolo.**\n\n- Gli annunci senza descrizione su eBay non hanno più solo il titolo: sotto va la «Nota del venditore» sulle condizioni (per esempio «Ha le pagine leggermente ingiallite causa del tempo»), quando c'è.\n- Vale anche per gli annunci già in coda: la nota si legge quando si compila il modulo."
     },
     {

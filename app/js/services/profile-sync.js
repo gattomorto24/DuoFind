@@ -29,7 +29,7 @@ import { parseVintedProfileInput, parseWardrobePage, WARDROBE_MAX_PAGES } from '
 import { buildRecord } from '../import/records.js';
 import { challengeOf, checkTarget, FINAL_STATES, isDenied } from './listing-status.js';
 import { OTHER, accountKey, isOther, otherAccountListings } from './accounts.js';
-import { ACCOUNT_STOP, clearReading, clock, nextTry, refusalText, savedReading, saveReading, SHORT_KEEP_MS } from './ebay-reading.js';
+import { clearReading, clock, nextTry, refusalText, savedReading, saveReading, SHORT_KEEP_MS } from './ebay-reading.js';
 import { VINTED_PARALLEL, pageDelay, syncIntervalHours } from '../engine/defaults.js';
 
 const KEYS = ['platform', 'externalId', 'url', 'title', 'price', 'currency', 'condition', 'brand', 'size', 'images'];
@@ -133,7 +133,6 @@ export async function resolveEbaySeller(who, { request = extensionRequest } = {}
   if (who.user) return { who };
   let r;
   try { r = await request('sellerPage', { store: who.store, domain: who.domain }, PAGE_TIMEOUT_MS); } catch (e) { return { error: e.message }; }
-  if (r.account) return { blocked: true, account: true, error: ACCOUNT_STOP };
   if (refused(r)) return { blocked: true, refused: true, retryAfterMs: r.retryAfterMs, error: refusalText(r) };
   const problem = challengeOf(r.status || 0, r.html || '', r.finalUrl || '');
   if (problem) return { blocked: true, error: `eBay: ${problem}. DuoFind non la aggira: apri eBay nel browser, completa l'eventuale verifica e riprova.` };
@@ -178,7 +177,6 @@ export async function readEbayProfile(whoIn, { request = extensionRequest, sleep
     try {
       r = await request('sellerPage', { user: who.user, domain: who.domain, page: n, ...(categoryId ? { categoryId } : {}), ...(storeCategory ? { storeCategory } : {}) }, PAGE_TIMEOUT_MS);
     } catch (e) { return { stop: { error: e.message } }; }
-    if (r.account) return { stop: { blocked: true, account: true, error: ACCOUNT_STOP } };
     if (refused(r)) return { stop: { refused: true, retryAfterMs: r.retryAfterMs, error: refusalText(r) } };
     const problem = challengeOf(r.status, r.html || '', r.finalUrl || '');
     if (problem) return { stop: { blocked: true, error: `eBay: ${problem}. DuoFind non la aggira: apri eBay nel browser, completa l'eventuale verifica e riprova.` } };

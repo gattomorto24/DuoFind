@@ -2,7 +2,7 @@
 // anche se eBay sposta gli annunci, la lettura veloce, le foto. Dati inventati.
 import { describe, assert } from '../lib/harness.js';
 import { ebaySellerPage } from '../lib/listing-pages.js';
-import { createPace, HOUR_MAX, MIN_GAP_MS, PACE } from '../../extension/reader/pace.js';
+import { createPace, MIN_GAP_MS, PACE } from '../../extension/reader/pace.js';
 import { createEbayReader } from '../../extension/reader/ebay.js';
 import '../../extension/content/ebay-list.js';
 import { readEbayProfile, syncProfiles } from '../../app/js/services/profile-sync.js';
@@ -50,19 +50,23 @@ describe('eBay: il passo delle letture', (it) => {
     assert.deepEqual(waits, [30, 60, 120, 240, 240]);
     assert.equal((await pace.run('ebay', c.page({ status: 429, refused: true, retryAfterMs: 300 * MIN }))).retryAfterMs, 300 * MIN);
   });
-  it('un tetto di pagine all’ora, più basso per un giorno dopo un rifiuto', async () => {
+  it('nessun tetto di pagine all’ora, neanche dopo un rifiuto passato', async () => {
     const c = clockwork(); const pace = c.open(); let r;
-    for (let i = 0; i < HOUR_MAX; i++) r = await pace.run('ebay', c.page({ status: 200 }, 10));
-    assert.equal(r.status, 200);
-    r = await pace.run('ebay', c.page());
-    assert.ok(r.own && !r.resting && r.retryAfterMs > 0 && r.retryAfterMs <= 60 * MIN, JSON.stringify(r));
-    assert.equal(c.starts.length, HOUR_MAX);
-    c.t += 61 * MIN;
-    for (let i = 0; i < 49; i++) await pace.run('ebay', c.page());
-    await pace.run('ebay', c.page({ status: 429, refused: true }));
-    assert.equal((await pace.state('ebay')).max, 35, '70% di quelle concesse');
-    c.t += 25 * 60 * MIN;
-    assert.equal((await pace.state('ebay')).max, HOUR_MAX);
+    await pace.run('ebay', c.page({ status: 429, refused: true })); c.t += 31 * MIN;
+    for (let i = 0; i < 400; i++) r = await pace.run('ebay', c.page({ status: 200 }, 10));
+    assert.equal(r.status, 200); assert.equal(c.starts.length, 401);
+  });
+  it('gli annunci partono distanziati anche se quelli prima sono ancora aperti; un solo rifiuto per tutti', async () => {
+    const c = clockwork(); const pace = c.open(); const open = [];
+    const slow = (answer) => () => new Promise((done) => { c.starts.push(c.t); open.push(() => done(answer)); });
+    const all = [1, 2, 3].map(() => pace.run('ebay', slow({ status: 403, refused: true }), { gapMs: 3000, parallel: true }));
+    for (let i = 0; i < 200 && open.length < 3; i++) await new Promise((res) => setTimeout(res, 5));
+    assert.equal(open.length, 3, 'tre schede aperte insieme');
+    assert.deepEqual(c.starts.map((t) => t - c.starts[0]), [0, 3000, 6000]);
+    open.forEach((f) => f());
+    const r = await Promise.all(all);
+    assert.ok(r.every((x) => x.resting && x.retryAfterMs <= 30 * MIN), JSON.stringify(r));
+    assert.equal(c.data[PACE].ebay.refusals, 1);
   });
   it('orologio tornato indietro o pagina fallita: non si blocca', async () => {
     const c = clockwork(); const pace = c.open();
@@ -76,16 +80,16 @@ describe('eBay: il passo delle letture', (it) => {
 });
 
 // Un Chrome finto: una scheda che mostra un negozio di pagine numerate.
-function browser({ pages, incognito = true, signedIn = false, refuseAt = 0 }) {
+function browser({ pages, signedIn = false, refuseAt = 0 }) {
   const b = { log: [], windows: 0, closed: 0, opened: [], session: {}, at: 0, url: '' };
   const listing = (n) => ({ items: pages[n - 1].map((k) => ({ externalId: id(k), title: `Oggetto ${k}` })), total: pages.flat().length, hasNext: n < pages.length, otherSellers: 0 });
   const go = (n) => { b.at = n; b.born = (b.born || 0) + 1; b.status = refuseAt && n >= refuseAt ? 429 : 200; };
   b.chrome = {
-    extension: { isAllowedIncognitoAccess: async () => incognito },
     storage: { session: { get: async (k) => ({ [k]: b.session[k] }), set: async (x) => Object.assign(b.session, x), remove: async (k) => { delete b.session[k]; } } },
     windows: { create: async (o) => { b.windows++; b.opened.push(o); return { id: 7, tabs: [{ id: 70 }] }; }, remove: async () => { b.closed++; } },
     tabs: {
       get: async () => ({}), query: async () => [{ id: 70 }],
+      create: async () => { b.tabs = (b.tabs || 0) + 1; return { id: 100 + b.tabs }; }, remove: async () => { b.tabsClosed = (b.tabsClosed || 0) + 1; },
       sendMessage: async (_, m) => {
         if (m.type === 'ebayListPhotos') return { status: 200, photos: Object.fromEntries(m.ids.map((x) => [x, ['https://i.ebayimg.com/images/g/ALTRA/s-l500.jpg']])) };
         if (!b.born) return null;
@@ -102,12 +106,12 @@ function browser({ pages, incognito = true, signedIn = false, refuseAt = 0 }) {
 }
 
 describe('eBay: la finestra di DuoFind', (it) => {
-  it('una scheda sola, una pagina dopo l’altra, senza rubare lo schermo', async () => {
+  it('l’elenco in una scheda sola, una pagina dopo l’altra, senza rubare lo schermo', async () => {
     const b = browser({ pages: [[1, 2], [3, 4], [5]] });
     const r = [await b.read(1), await b.read(2), await b.read(3)];
     assert.deepEqual(b.log, ['apre 1', 'apre 2', 'apre 3']); assert.equal(b.windows, 1);
     assert.deepEqual(r.map((x) => x.list.items.length), [2, 2, 1]); assert.equal(r[0].list.items[0].more.length, 1);
-    assert.ok(b.opened[0].incognito && b.opened[0].state === 'minimized' && !b.opened[0].focused);
+    assert.ok(!b.opened[0].incognito && b.opened[0].state === 'minimized' && !b.opened[0].focused);
     assert.equal(await b.reader.close(), 1); assert.equal(b.closed, 1);
   });
   it('pagina lenta: vale se l’elenco c’è; se non arriva niente non riusa quella di prima', async () => {
@@ -124,11 +128,12 @@ describe('eBay: la finestra di DuoFind', (it) => {
     assert.equal(r.status, 429); assert.ok(r.resting && r.retryAfterMs >= 30 * MIN);
     assert.ok((await b.read(3)).resting); assert.equal(b.log.length, steps);
   });
-  it('mai con l’account: senza incognito e con un account aperto non restituisce niente', async () => {
-    const b = browser({ pages: [[1]], incognito: false, signedIn: true });
-    const r = await b.read(1); assert.ok(r.account && !r.list && !r.html);
-    assert.ok((await b.reader.page('https://www.ebay.it/itm/1')).account); assert.equal(b.opened[0].incognito, false);
-    const out = browser({ pages: [[1]], incognito: false }); assert.equal((await out.read(1)).list.items.length, 1);
+  it('con l’account aperto legge lo stesso; ogni annuncio ha la sua scheda, poi chiusa', async () => {
+    const b = browser({ pages: [[1]], signedIn: true });
+    assert.equal((await b.read(1)).list.items.length, 1);
+    const both = await Promise.all([1, 2].map((n) => b.reader.page(`https://www.ebay.it/itm/${n}`)));
+    assert.ok(both.every((r) => r.status === 200 && !r.account), JSON.stringify(both));
+    assert.equal(b.windows, 1); assert.equal(b.tabs, 2); assert.equal(b.tabsClosed, 2);
   });
   it('riconosce chi non ha fatto l’accesso dall’intestazione', () => {
     const at = (h) => globalThis.DuoFindEbayList.signedIn(new DOMParser().parseFromString(h, 'text/html'));
@@ -227,10 +232,12 @@ describe('eBay: foto dall’elenco', (it) => {
     const one = await repo.getListing(`ebay:${id(2)}`);
     assert.equal(one.photos.length, 1); assert.ok(!needsPhotoVisit(one), 'ne ha una sola: niente da aprire'); assert.ok(!maybeCutPhotos(one));
   });
-  it('le impostazioni vecchie passano al nuovo passo, una volta sola', () => {
-    const m = mergeSettings({ statusCheck: { delaySec: { ebay: 3, vinted: 4 }, ebayTabs: 30 } });
-    assert.equal(m.statusCheck.delaySec.ebay, 8); assert.ok(!('ebayTabs' in m.statusCheck));
-    m.statusCheck.delaySec.ebay = 6; assert.equal(mergeSettings(m).statusCheck.delaySec.ebay, 6, 'scelto dall’utente');
+  it('chi aveva il passo lento torna a 3 secondi e a molte schede, una volta sola', () => {
+    const m = mergeSettings({ statusCheck: { delaySec: { ebay: 8, vinted: 4 }, paceVersion: 2 } });
+    assert.equal(m.statusCheck.delaySec.ebay, 3); assert.equal(m.statusCheck.ebayTabs, 30);
+    m.statusCheck.delaySec.ebay = 6; m.statusCheck.ebayTabs = 5;
+    const again = mergeSettings(m).statusCheck;
+    assert.deepEqual([again.delaySec.ebay, again.ebayTabs], [6, 5], 'scelti dall’utente');
   });
   it('legge ancora le pagine arrivate come HTML', async () => {
     const r = await readEbayProfile(WHO, { request: async () => ({ status: 200, finalUrl: '', html: ebaySellerPage([{ id: id(1), title: 'Uno' }]) }), sleep: noSleep });

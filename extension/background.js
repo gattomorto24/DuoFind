@@ -482,10 +482,9 @@ async function checkListing(msg) {
   const page = onEbay
     ? await ebayItemPage(t, { description: !!msg.wantDescription, readIsbn: msg.readIsbn !== false })
     : await fetchPage(t.url, t.host);
-  const r = page.listing || (page.account ? { state: 'blocked', detail: `eBay: ${page.error}`, evidence: [], data: null }
-    : page.error
-      ? { state: 'error', detail: `${onEbay ? 'eBay' : 'Vinted'}: ${page.error}`, evidence: [], data: null }
-      : classifyListingPage({ platform: t.platform, externalId: t.externalId, status: page.status, html: page.html, finalUrl: page.finalUrl }));
+  const r = page.listing || (page.error
+    ? { state: 'error', detail: `${onEbay ? 'eBay' : 'Vinted'}: ${page.error}`, evidence: [], data: null }
+    : classifyListingPage({ platform: t.platform, externalId: t.externalId, status: page.status, html: page.html, finalUrl: page.finalUrl }));
   if (onEbay && r.state === 'active' && page.isbn && parseListingUrl(page.finalUrl)?.externalId === t.externalId) {
     r.data = { ...(r.data || {}), isbn: page.isbn };
   }
@@ -496,7 +495,7 @@ async function checkListing(msg) {
   if (sellerNote) r.data = { ...(r.data || {}), sellerNote };
   return {
     ...r, method: onEbay ? 'tab' : 'fetch', url: t.url, finalUrl: page.finalUrl, httpStatus: page.status, retryAfterMs: page.retryAfterMs || 0, checkedAt: new Date().toISOString(),
-    ...(page.resting ? { resting: true } : {}), ...(page.own ? { own: true } : {}), ...(page.account ? { account: true } : {}),
+    ...(page.resting ? { resting: true } : {}),
   };
 }
 
@@ -529,7 +528,7 @@ async function sellerPage(msg) {
   const r = await keepAlive(() => (msg.store || msg.asHtml
     ? ebay.page(url)
     : ebay.listPage({ url, page, user: msg.user, domain: new URL(url).hostname.replace(/^www\./, ''), photos: msg.photos !== false })));
-  if (r.error && !r.account) throw new Error(`eBay: ${r.error}`);
+  if (r.error) throw new Error(`eBay: ${r.error}`);
   return { url, retryAfterMs: 0, ...r };
 }
 

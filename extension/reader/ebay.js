@@ -1,13 +1,9 @@
-// Il lettore di eBay: DuoFind apre una finestra sua, con una scheda sola, e
-// sfoglia i tuoi annunci una pagina dopo l'altra, ognuna dal suo indirizzo.
+// Il lettore di eBay: DuoFind apre una finestra sua, ridotta a icona, con il
+// tuo Chrome e quindi con il tuo account eBay, se sei collegato. L'elenco si
+// sfoglia in una scheda, una pagina dopo l'altra, ognuna dal suo indirizzo
 // («Avanti» non va bene: eBay cambia l'elenco solo quando il browser ridisegna
-// la pagina, e una finestra ridotta a icona può non farlo. Visto il 25/12/2026
-// bloccando requestAnimationFrame: l'elenco restava quello di prima.)
-// Vede quello che vede chiunque, senza il tuo account:
-//  - se hai dato a DuoFind il permesso per l'incognito, la finestra è in
-//    incognito e il tuo accesso a eBay lì non esiste;
-//  - altrimenti guarda l'intestazione della pagina: se c'è un account
-//    collegato si ferma subito e non legge niente.
+// la pagina, e una finestra ridotta a icona può non farlo). Ogni annuncio si
+// apre in una scheda sua, anche molti insieme, che si chiude dopo la lettura.
 // Il ritmo lo decide pace.js. Una verifica anti-robot non viene toccata: la
 // lettura si ferma e lo dice.
 import { challengeOf, isDenied } from '../../app/js/services/listing-status.js';
@@ -26,16 +22,17 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
 
   // ---------------------------------------------------------------- Finestra
 
-  async function room() {
-    const incognito = await chrome.extension.isAllowedIncognitoAccess();
-    const { [ROOM]: saved } = await chrome.storage.session.get(ROOM);
-    if (saved?.incognito === incognito) {
-      try { await chrome.tabs.get(saved.tabId); return saved; } catch { /* finestra chiusa */ }
-    }
-    const w = await chrome.windows.create({ url: 'about:blank', focused: false, state: 'minimized', incognito });
-    const made = { windowId: w.id, tabId: (w.tabs?.[0] || (await chrome.tabs.query({ windowId: w.id }))[0]).id, incognito };
-    await chrome.storage.session.set({ [ROOM]: made });
-    return made;
+  let making = null; // più annunci insieme: la finestra si apre una volta sola
+  function room() {
+    making ||= (async () => {
+      const { [ROOM]: saved } = await chrome.storage.session.get(ROOM);
+      if (saved) { try { await chrome.tabs.get(saved.tabId); return saved; } catch { /* finestra chiusa */ } }
+      const w = await chrome.windows.create({ url: 'about:blank', focused: false, state: 'minimized' });
+      const made = { windowId: w.id, tabId: (w.tabs?.[0] || (await chrome.tabs.query({ windowId: w.id }))[0]).id };
+      await chrome.storage.session.set({ [ROOM]: made });
+      return made;
+    })().finally(() => { making = null; });
+    return making;
   }
 
   async function close() {
@@ -48,7 +45,7 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
   }
 
   /** Una pagina quando è il suo turno; la finestra si chiude dopo due minuti di niente. */
-  async function visit(gapMs, job) {
+  async function visit(gapMs, job, parallel = false) {
     clearTimeout(idle); busy++;
     try {
       return await pace.run('ebay', async () => {
@@ -56,14 +53,13 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
           const r = await job(await room());
           return { ...r, refused: r.status === 429 || (r.status === 403 && isDenied(challengeOf(403, r.html || '', r.finalUrl || ''))) };
         } catch (e) { return { status: 0, html: '', error: e.message }; }
-      }, { gapMs });
+      }, { gapMs, parallel });
     } finally {
       busy--; clearTimeout(idle);
       idle = setTimeout(() => { close().catch(() => {}); }, IDLE_MS);
     }
   }
 
-  const ACCOUNT = { status: 0, html: '', account: true, error: 'in questo Chrome eBay è collegato al tuo account' };
   const ask = (tabId, msg) => chrome.tabs.sendMessage(tabId, msg).catch(() => null); // pagina non ancora pronta
 
   // ---------------------------------------------------------------- Elenco
@@ -98,7 +94,6 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
     await navigate(r.tabId, url, LOAD_MS).catch(() => {});
     const s = await settled(r.tabId, { user, domain, page, old });
     if (!s) return { status: 0, html: '', finalUrl: url, error: 'impossibile leggere la pagina aperta' };
-    if (s.signedIn && !r.incognito) return ACCOUNT;
     const ok = s.list.items.length && s.page === page && !INTERSTITIAL.test(s.url);
     if (!ok && !s.empty) return { status: s.status || 200, html: s.html || '', finalUrl: s.url };
     if (photos && s.list.items.length) {
@@ -115,21 +110,25 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
    * Una pagina qualsiasi di eBay (annuncio, negozio), com'è.
    * after(page): lavoro da fare prima di lasciare il posto alla prossima.
    */
-  const page = (url, { delayMs, readIsbn = false, after = null } = {}) => visit(delayMs, async (r) => {
-    await navigate(r.tabId, url, LOAD_MS);
-    await sleep(800); // eventuale reindirizzamento della pagina
-    let s = await snapshot(r.tabId, readIsbn);
-    for (const end = Date.now() + CHECKPOINT_MS; s && INTERSTITIAL.test(s.url) && Date.now() < end;) {
-      await sleep(1500);
-      s = (await snapshot(r.tabId, readIsbn)) || s;
+  const page = (url, { delayMs, readIsbn = false, after = null } = {}) => visit(delayMs, async (room) => {
+    const tab = await chrome.tabs.create({ windowId: room.windowId, url: 'about:blank', active: false });
+    try { return await read({ tabId: tab.id }); } finally { await chrome.tabs.remove(tab.id).catch(() => {}); }
+
+    async function read(r) {
+      await navigate(r.tabId, url, LOAD_MS);
+      await sleep(800); // eventuale reindirizzamento della pagina
+      let s = await snapshot(r.tabId, readIsbn);
+      for (const end = Date.now() + CHECKPOINT_MS; s && INTERSTITIAL.test(s.url) && Date.now() < end;) {
+        await sleep(1500);
+        s = (await snapshot(r.tabId, readIsbn)) || s;
+      }
+      if (s) { await sleep(500); s = (await snapshot(r.tabId, readIsbn)) || s; } // la pagina di un annuncio chiuso cambia ancora
+      if (!s) return { status: 0, html: '', finalUrl: url, error: 'impossibile leggere la pagina aperta' };
+      const out = { status: s.status || 200, html: s.html || '', finalUrl: s.url || url, isbn: s.isbn || '', bookSpecs: s.bookSpecs || null };
+      if (after) await after(out);
+      return out;
     }
-    if (s) { await sleep(500); s = (await snapshot(r.tabId, readIsbn)) || s; } // la pagina di un annuncio chiuso cambia ancora
-    if (!s) return { status: 0, html: '', finalUrl: url, error: 'impossibile leggere la pagina aperta' };
-    if (s.signedIn && !r.incognito) return ACCOUNT;
-    const out = { status: s.status || 200, html: s.html || '', finalUrl: s.url || url, isbn: s.isbn || '', bookSpecs: s.bookSpecs || null };
-    if (after) await after(out);
-    return out;
-  });
+  }, true);
 
   return { listPage, page, close };
 }

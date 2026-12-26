@@ -2,6 +2,15 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.8.2
+
+**eBay torna a leggersi come prima: con il tuo account e più annunci insieme.**
+
+- DuoFind apre eBay con il tuo Chrome: se sei collegato, con il tuo account. Non serve più l'incognito.
+- Gli annunci si aprono anche molti insieme (fino a 30, si cambia in Impostazioni), con partenze a 3 secondi l'una dall'altra.
+- Tolti il tetto di pagine all'ora e il limite ridotto per 24 ore dopo un rifiuto.
+- Se eBay rifiuta una pagina, DuoFind non ne apre più per almeno mezz'ora, poi per qualche ora va più piano.
+
 ## 2.8.1
 
 **La nota del venditore sotto il titolo.**

@@ -10,11 +10,8 @@
 import * as repo from '../db/repo.js';
 import { accountKey } from './accounts.js';
 
-/** eBay aperto con l'account dell'utente: DuoFind guarda solo da fuori, quindi non legge. */
-export const ACCOUNT_STOP = 'in questo Chrome eBay è aperto con il tuo account e DuoFind non lo usa, quindi non ha letto niente. Apri le impostazioni dell\'estensione, attiva «Consenti modalità in incognito» e premi «Aggiorna»: da lì legge eBay senza account.';
-
 /** Perché eBay non concede altre pagine, in parole. r: la risposta dell'estensione. */
-export const refusalText = (r) => (r.own ? 'DuoFind ha già aperto abbastanza pagine di eBay in quest\'ora e si è fermato da solo' : `eBay non concede altre pagine per ora (HTTP ${r.status})`);
+export const refusalText = (r) => `eBay non concede altre pagine per ora (HTTP ${r.status})`;
 export const clock = (at) => new Date(at).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
 
 export const EBAY_READING = 'ebayReading'; // { '<elenco>': { startedAt, page, total, user, items, repeats, tries, retryAt } }

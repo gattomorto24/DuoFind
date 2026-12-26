@@ -15,8 +15,7 @@ import { FINAL_STATES } from './listing-status.js';
 import { isOther } from './accounts.js';
 import { isClosed } from './vinted-package.js';
 import { defaultFetch } from './photo-archive.js';
-import { pageDelay } from '../engine/defaults.js';
-import { HOUR_MAX } from '../../../extension/reader/pace.js';
+import { pageDelay, parallelPages } from '../engine/defaults.js';
 import { folderProblem, needsReading, openFolders } from './listing-folders.js';
 
 export const LAST_FULL_SYNC = 'lastFullSync';
@@ -35,8 +34,8 @@ export function fullSyncEstimate(listings, settings, { again = false } = {}) {
   const online = folderListings(listings);
   const read = { ebay: 0, vinted: 0 };
   for (const l of online) if (needsReading(l, { again })) read[l.platform]++;
-  // eBay: la pausa, circa 4 secondi per aprire la pagina, e il tetto di pagine all'ora.
-  const each = { ebay: Math.max(pageDelay(settings, 'ebay') + 4000, 3600e3 / HOUR_MAX), vinted: pageDelay(settings, 'vinted') + 1500 };
+  // eBay: con le schede insieme conta la pausa fra le partenze.
+  const each = { ebay: pageDelay(settings, 'ebay') + (parallelPages(settings, 'ebay') > 1 ? 0 : 4000), vinted: pageDelay(settings, 'vinted') + 1500 };
   const reading = Math.max(read.ebay * each.ebay, read.vinted * each.vinted);
   return { total: online.length, read, ms: reading };
 }

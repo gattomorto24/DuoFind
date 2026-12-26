@@ -292,7 +292,7 @@ describe('eBay rifiuta altre letture (HTTP 403)', (it) => {
     assert.ok([...phases].some((p) => /rifiuta altre letture: riprendo fra/.test(p)));
     assert.ok(Date.parse((await repo.getMeta(SLOW_READS)).ebay) > Date.now());
     waits.length = 0; await run();
-    assert.ok(waits.every((ms) => ms === 16000), String(waits));
+    assert.ok(waits.every((ms) => ms === 6000), String(waits));
   });
 
   it('se continua si ferma, senza insistere e senza perdere quello già letto', async () => {
@@ -314,7 +314,7 @@ describe('eBay rifiuta altre letture (HTTP 403)', (it) => {
     const go = async (patient, answers) => {
       const waits = []; let calls = 0;
       const sum = await startStatusCheck({
-        listings: items, settings: settings(), patient, sleep: async (ms) => { waits.push(ms); },
+        listings: items, settings: { ...settings(), statusCheck: { ...settings().statusCheck, ebayTabs: 1 } }, patient, sleep: async (ms) => { waits.push(ms); },
         request: async (type) => (type === 'checkListing' ? (calls++, answers.shift() || { state: 'active', evidence: [] }) : {}),
       }).done;
       return { sum, calls, waited: waits.reduce((x, y) => x + y, 0) / 60e3 };
@@ -324,16 +324,6 @@ describe('eBay rifiuta altre letture (HTTP 403)', (it) => {
     assert.equal(a.calls, 1); assert.equal(a.sum.done, 0); assert.ok(/HTTP 403.*riprova dopo le \d\d:\d\d/.test(a.sum.stops.ebay), a.sum.stops.ebay);
     const b = await go(true, [rest()]);
     assert.equal(b.sum.done, 3); assert.deepEqual(b.sum.stops, {}); assert.ok(b.waited >= 30, `${b.waited} minuti`);
-    // Il tetto di pagine all'ora non è un rifiuto: si aspetta e si va avanti.
-    const c = await go(false, [{ state: 'ratelimited', own: true, retryAfterMs: 5 * 60e3 }]);
-    assert.equal(c.sum.done, 3); assert.deepEqual(c.sum.stops, {});
-  });
-
-  it('eBay aperto con l’account: non si legge e si dice perché', async () => {
-    await fresh();
-    const items = list(2); await repo.upsertListings(items); let calls = 0;
-    const sum = await startStatusCheck({ listings: items, settings: settings(), sleep: noSleep, request: async (type) => (type === 'checkListing' ? (calls++, { state: 'blocked', account: true, evidence: [] }) : {}) }).done;
-    assert.equal(calls, 1); assert.ok(/incognito/.test(sum.stops.ebay)); assert.equal(sum.done, 0);
   });
 
   it('un captcha non si ritenta', () => {

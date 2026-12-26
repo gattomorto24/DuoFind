@@ -117,8 +117,9 @@ export function renderSettings(main, ctx, params = {}) {
       <details class="more" style="margin-top:10px"><summary>Tempi e pause</summary>
         <div class="settings-grid">
           ${num('sync-every', 'Aggiorna gli annunci ogni (ore)', s.sync.everyHours, 1, 24, '24 = una volta al giorno. «Aggiorna ora» è sempre disponibile.')}
+          ${num('sc-tabs', 'Annunci eBay aperti insieme', s.statusCheck.ebayTabs, 1, 30, 'Le schede partono secondo la pausa impostata e si chiudono dopo la lettura.')}
           ${num('sc-every', 'Ricontrolla gli annunci senza profilo ogni (ore)', s.statusCheck.everyHours, 1, 720)}
-          ${num('sc-ebay', 'Pausa fra due pagine eBay (secondi)', s.statusCheck.delaySec.ebay, 5, 120, 'eBay si legge una pagina alla volta: ogni pagina dell\'elenco contiene 240 annunci.')}
+          ${num('sc-ebay', 'Pausa fra due pagine eBay (secondi)', s.statusCheck.delaySec.ebay, 2, 120)}
           ${num('sc-vinted', 'Pausa fra due pagine Vinted (secondi)', s.statusCheck.delaySec.vinted, 2, 120, 'Vinted risponde «troppe richieste» già con una pagina al secondo')}
         </div>
       </details>
@@ -254,8 +255,9 @@ export function renderSettings(main, ctx, params = {}) {
     next.statusCheck = {
       auto: on('sync-auto'),
       everyHours: clamp(n('sc-every'), 1, 720, 24),
-      delaySec: { ebay: clamp(n('sc-ebay'), 5, 120, 8), vinted: clamp(n('sc-vinted'), 2, 120, 4) },
-      paceVersion: 2,
+      delaySec: { ebay: clamp(n('sc-ebay'), 2, 120, 3), vinted: clamp(n('sc-vinted'), 2, 120, 4) },
+      ebayTabs: clamp(n('sc-tabs'), 1, 30, 30),
+      paceVersion: 3,
       fillMissing: on('sc-fill'),
     };
     next.sync = { ...next.sync, auto: on('sync-auto'), everyHours: clamp(n('sync-every'), 1, 24, 24), scheduleVersion: 1 };

@@ -55,7 +55,7 @@ export async function openVintedPackage({ ids = null, bookSource = false, initia
         <input id="pkg-count" type="number" min="1" max="${Number.MAX_SAFE_INTEGER}" step="1" required value="${initialCount || chosen?.length || 50}">
       </label>
       <label class="check"${auto ? ' hidden' : ''}><input type="checkbox" id="pkg-zip"> Scarica anche un file ZIP con foto e testi</label>
-      <p class="tiny muted">Escludo annunci già presenti su Vinted, possibili duplicati e articoli già in coda o pubblicati. Leggo eBay una pagina alla volta e mi fermo alla quantità che hai scelto. Foto, testi e prezzo arrivano da eBay.</p>
+      <p class="tiny muted">Escludo annunci già presenti su Vinted, possibili duplicati e articoli già in coda o pubblicati. Apro gli annunci eBay anche molti insieme e mi fermo alla quantità che hai scelto. Foto, testi e prezzo arrivano da eBay.</p>
       <div id="pkg-progress"></div>
     </div>
     <div class="modal-foot"><button class="btn" data-close>Annulla</button><button class="btn primary" id="pkg-go">${ICONS.send}Prepara</button></div>`,
