@@ -4,8 +4,8 @@
 // («Avanti» non va bene: eBay cambia l'elenco solo quando il browser ridisegna
 // la pagina, e una finestra ridotta a icona può non farlo). Ogni annuncio si
 // apre in una scheda sua, anche molti insieme, che si chiude dopo la lettura.
-// Il ritmo lo decide pace.js. Una verifica anti-robot non viene toccata: la
-// lettura si ferma e lo dice.
+// Il ritmo lo decide pace.js. Senza l'accesso a eBay non si legge: lo dice e si
+// ferma. Una verifica anti-robot non viene toccata: la lettura si ferma e lo dice.
 import { challengeOf, isDenied } from '../../app/js/services/listing-status.js';
 
 const ROOM = 'ebayRoom';
@@ -15,6 +15,7 @@ const CHECKPOINT_MS = 25000;
 const IDLE_MS = 120000;
 const INTERSTITIAL = /\/splashui\/(challenge|captcha)/i;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const SIGNED_OUT = { status: 0, html: '', signedOut: true, error: 'non sei collegato: apri eBay in questo Chrome, fai l’accesso con il tuo account e riprova' };
 
 /** @param {{chrome: object, pace: object, navigate: Function, snapshot: Function}} p */
 export function createEbayReader({ chrome, pace, navigate, snapshot }) {
@@ -94,6 +95,7 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
     await navigate(r.tabId, url, LOAD_MS).catch(() => {});
     const s = await settled(r.tabId, { user, domain, page, old });
     if (!s) return { status: 0, html: '', finalUrl: url, error: 'impossibile leggere la pagina aperta' };
+    if (s.signedIn === false && !(s.status >= 400)) return SIGNED_OUT;
     const ok = s.list.items.length && s.page === page && !INTERSTITIAL.test(s.url);
     if (!ok && !s.empty) return { status: s.status || 200, html: s.html || '', finalUrl: s.url };
     if (photos && s.list.items.length) {
@@ -124,6 +126,7 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
       }
       if (s) { await sleep(500); s = (await snapshot(r.tabId, readIsbn)) || s; } // la pagina di un annuncio chiuso cambia ancora
       if (!s) return { status: 0, html: '', finalUrl: url, error: 'impossibile leggere la pagina aperta' };
+      if (s.signedIn === false && !(s.status >= 400)) return SIGNED_OUT;
       const out = { status: s.status || 200, html: s.html || '', finalUrl: s.url || url, isbn: s.isbn || '', bookSpecs: s.bookSpecs || null };
       if (after) await after(out);
       return out;

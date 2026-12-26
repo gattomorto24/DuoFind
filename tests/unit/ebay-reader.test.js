@@ -80,7 +80,7 @@ describe('eBay: il passo delle letture', (it) => {
 });
 
 // Un Chrome finto: una scheda che mostra un negozio di pagine numerate.
-function browser({ pages, signedIn = false, refuseAt = 0 }) {
+function browser({ pages, signedIn = true, refuseAt = 0 }) {
   const b = { log: [], windows: 0, closed: 0, opened: [], session: {}, at: 0, url: '' };
   const listing = (n) => ({ items: pages[n - 1].map((k) => ({ externalId: id(k), title: `Oggetto ${k}` })), total: pages.flat().length, hasNext: n < pages.length, otherSellers: 0 });
   const go = (n) => { b.at = n; b.born = (b.born || 0) + 1; b.status = refuseAt && n >= refuseAt ? 429 : 200; };
@@ -135,9 +135,15 @@ describe('eBay: la finestra di DuoFind', (it) => {
     assert.ok(both.every((r) => r.status === 200 && !r.account), JSON.stringify(both));
     assert.equal(b.windows, 1); assert.equal(b.tabs, 2); assert.equal(b.tabsClosed, 2);
   });
+  it('senza accesso non legge né elenco né annunci, e lo dice senza mettersi in pausa', async () => {
+    const b = browser({ pages: [[1]], signedIn: false });
+    const list = await b.read(1); const item = await b.reader.page('https://www.ebay.it/itm/1');
+    for (const r of [list, item]) assert.ok(r.signedOut && !r.resting && /fai l’accesso/.test(r.error), JSON.stringify(r));
+  });
   it('riconosce chi non ha fatto l’accesso dall’intestazione', () => {
     const at = (h) => globalThis.DuoFindEbayList.signedIn(new DOMParser().parseFromString(h, 'text/html'));
-    assert.equal(at('<header id="gh"><span class="gh-identity">Ciao! <a href="https://signin.ebay.it/ws/eBayISAPI.dll?SignIn&ru=x">Accedi</a></span></header>'), false);
+    assert.equal(at('<header id="gh"><span class="gh-identity">Ciao! <a href="https://signin.ebay.it/ws/eBayISAPI.dll?SignIn&ru=x">Accedi</a> o <a href="https://signup.ebay.it/pa/crte">registrati</a></span></header>'), false);
+    assert.equal(at('<header id="gh"><span class="gh-identity">Ciao Nome! <a href="https://signin.ebay.it/signin/security">Sicurezza</a></span></header>'), true);
     assert.equal(at('<header id="gh"><span class="gh-identity"><button>Ciao Nome!</button><a href="https://signin.ebay.it/ws/eBayISAPI.dll?SignIn&lgout=1">Esci</a></span></header>'), true);
     assert.equal(at('<p>pagina senza intestazione</p>'), null);
   });

@@ -245,6 +245,46 @@ describe('Lotti Vinted per categoria: inventario e ripresa', (it) => {
     assert.deepEqual(r.keys.sort(), [`duofind:${E(61).id}`, `duofind:${E(62).id}`]);
     assert.ok(/1 annuncio rimandato/.test(r.warning) && /HTTP 403/.test(r.warning), r.warning);
   });
+  it('eBay rifiuta le pagine: la descrizione dal suo indirizzo, le foto dall’elenco', async () => {
+    await fresh();
+    const photo = (k) => ({ url: `https://i.ebayimg.com/images/g/Q${k}/s-l500.jpg` });
+    const list = [
+      E(71, { category: 'Libri e riviste', description: null, photos: [photo(1), photo(2)], photosCheckedAt: 'x' }),
+      E(72, { description: null, photos: [1, 2, 3, 4].map((k) => photo(10 + k)), photosFromList: true }), // forse ce ne sono altre
+      E(73, { description: null, photos: [photo(21)] }), // una sola, mai controllata
+    ];
+    await repo.upsertListings(list);
+    const opened = []; const added = [];
+    const request = async (type, p) => {
+      if (type === 'cbQueue') return { keys: {}, failedKeys: [] };
+      if (type === 'cbQueueAdd') { added.push(...p.items); return { added: p.items.length, keys: {} }; }
+      if (type === 'ebayDescription') return { description: `Volume ${p.externalId} in buono stato.` };
+      if (type !== 'checkListing') return {};
+      opened.push(p.externalId);
+      return { state: 'ratelimited', resting: true, retryAfterMs: 30 * 60e3, httpStatus: 429, evidence: [] };
+    };
+    const r = await prepareVintedBatch({ settings: mergeSettings(settings()), request, sleep: noSleep, match: noMatch, ids: list.map((l) => l.id), limit: 50 });
+    assert.ok(opened.length >= 1);
+    assert.deepEqual(added.map((x) => x.duofindId).sort(), [list[0].id, list[1].id]);
+    assert.ok(added.every((x) => /in buono stato/.test(x.description)), JSON.stringify(added.map((x) => x.description)));
+    assert.equal(added.find((x) => x.duofindId === list[1].id).imageUrls.length, 4);
+    assert.ok(/1 annuncio rimandato/.test(r.warning) && /1 annuncio parte con le foto/.test(r.warning), r.warning);
+  });
+  it('senza accesso a eBay non prepara niente e chiede di accedere', async () => {
+    await fresh();
+    const list = [81, 82].map((i) => E(i, { description: null }));
+    await repo.upsertListings(list);
+    const added = [];
+    const request = async (type, p) => {
+      if (type === 'cbQueue') return { keys: {}, failedKeys: [] };
+      if (type === 'cbQueueAdd') { added.push(...p.items); return { added: p.items.length, keys: {} }; }
+      if (type === 'ebayDescription') return { description: 'Testo.' };
+      if (type !== 'checkListing') return {};
+      return { state: 'blocked', signedOut: true, detail: 'eBay: non sei collegato', evidence: [] };
+    };
+    await assert.rejects(prepareVintedBatch({ settings: mergeSettings(settings()), request, sleep: noSleep, match: noMatch, ids: list.map((l) => l.id), limit: 50 }), /non sei collegato/);
+    assert.equal(added.length, 0);
+  });
   it('il pilota lavora solo le chiavi del lotto e rispetta esclusioni e storico', () => {
     const core = globalThis.CronoBridgeAutopilotCore;
     const queue = ['vecchio', 'a', 'b', 'c'].map((key) => ({ key, status: 'pending' }));

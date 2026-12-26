@@ -26,7 +26,7 @@ export async function startEbay({ pages }) {
   if (!tls) return null;
   const s = { pages, log: [], active: 0, peak: 0, mode: 'ok', missing: new Set() };
   const id = (n) => String(300000000000 + n);
-  const header = (signed) => `<header id="gh" class="gh-header"><span class="gh-identity">${signed ? '<button>Ciao Nome!</button>' : '<span class="gh-identity-signed-out-unrecognized">Ciao! <a href="https://signin.ebay.it/ws/eBayISAPI.dll?SignIn&ru=x">Accedi</a></span>'}</span></header>`;
+  const header = (signed) => `<header id="gh" class="gh-header"><span class="gh-identity">${signed ? '<button>Ciao Nome!</button>' : '<span class="gh-identity-signed-out-unrecognized">Ciao! <a href="https://signin.ebay.it/ws/eBayISAPI.dll?SignIn&ru=x">Accedi</a> o <a href="https://signup.ebay.it/pa/crte">registrati</a></span>'}</span></header>`;
   const server = createServer(tls, (req, res) => {
     const url = new URL(req.url, `https://${req.headers.host}`);
     const host = url.hostname; let body = '';
@@ -40,6 +40,7 @@ export async function startEbay({ pages }) {
       const signed = /acct=1/.test(req.headers.cookie || '');
       const what = url.pathname.startsWith('/itm/') ? `annuncio ${url.pathname.split('/')[2]}` : url.pathname === '/sch/i.html' ? `elenco ${url.searchParams.get('_pgn') || 1}` : url.pathname.startsWith('/str/') ? 'negozio' : url.pathname.includes('multiple_images') ? 'foto' : null;
       if (url.pathname === '/accedi') return send(200, 'text/html', 'ok', { 'set-cookie': 'acct=1; Path=/; Max-Age=9999; Secure' });
+      if (url.pathname === '/esci') return send(200, 'text/html', 'ok', { 'set-cookie': 'acct=0; Path=/; Max-Age=0; Secure' });
       if (!what) return send(404, 'text/plain', '');
       const row = { what, at: Date.now(), signed, mode: s.mode }; s.log.push(row);
       if (what === 'foto') {

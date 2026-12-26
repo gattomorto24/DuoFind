@@ -210,7 +210,8 @@ Gli annunci chiusi restano nell'archivio per il controllo delle vendite.
   pagina stessa quando scorri.
 - eBay: le pagine si aprono in una finestra ridotta a icona, che si chiude
   da sola. Puoi ignorarla.
-  DuoFind apre eBay con il tuo Chrome: se sei collegato, con il tuo account.
+  DuoFind apre eBay con il tuo Chrome e con il tuo account: se non hai fatto
+  l'accesso si ferma e te lo chiede.
   Gli annunci da leggere si aprono anche molti insieme.
 Se eBay o Vinted chiedono una verifica anti-robot o rispondono "troppe
 richieste", DuoFind si ferma e te lo dice: non aggira mai questi controlli.

@@ -35,6 +35,10 @@ try {
   const pages = () => ebay.log.filter((x) => x.what !== 'foto');
   const db = (code) => app.eval(`import('/app/js/db/repo.js').then(async (repo) => { ${code} })`);
 
+  // Entra o esce dall'account del finto eBay.
+  const visit = async (path) => { const { targetId } = await chrome.send('Target.createTarget', { url: `https://www.ebay.it/${path}` }); await sleep(1500); await chrome.send('Target.closeTarget', { targetId }); };
+  await visit('accedi');
+
   await step('elenco: una pagina dopo l’altra, nella stessa scheda', async () => {
     const a = await list(1); assert.equal(a.status, 200, JSON.stringify(a).slice(0, 400)); assert.equal(a.list.items.length, 40); assert.equal(a.list.total, 99); assert.ok(!a.html, 'solo i dati, non la pagina');
     const b = await list(2); assert.equal(b.list.items[1].externalId, ebay.id(42)); assert.ok(b.list.hasNext);
@@ -61,7 +65,7 @@ try {
     await until('seconda pagina in archivio', async () => (await db('return repo.countListings("ebay")')) >= 79, 30000);
     await chrome.kill();
     const seen = pages().map((x) => x.what); assert.ok(!seen.includes('elenco 1', 1), seen.join());
-    chrome = await openChrome(profile, { copy, hosts: ebay.hosts, args: ['--ignore-certificate-errors'] }); app = await chrome.page('app/index.html');
+    chrome = await openChrome(profile, { copy, hosts: ebay.hosts, args: ['--ignore-certificate-errors'] }); app = await chrome.page('app/index.html'); await visit('accedi');
     assert.ok((await db('return repo.countListings("ebay")')) >= 79, 'gli annunci letti ci sono ancora');
     assert.ok((await db('return (await repo.getMeta("lastUpdate")).unfinished')), 'DuoFind sa che il giro non è finito');
     ebay.log.length = 0;
@@ -103,7 +107,7 @@ try {
     const n = pages().length; assert.ok(n <= 1, `pagine chieste: ${n}`);
     ebay.mode = 'ok';
     assert.ok((await list(1)).resting); assert.equal(pages().length, n, 'nessuna altra richiesta');
-    await chrome.close(); chrome = await openChrome(profile, { copy, hosts: ebay.hosts, args: ['--ignore-certificate-errors'] }); app = await chrome.page('app/index.html'); await sleep(500);
+    await chrome.close(); chrome = await openChrome(profile, { copy, hosts: ebay.hosts, args: ['--ignore-certificate-errors'] }); app = await chrome.page('app/index.html'); await visit('accedi');
     assert.ok((await list(1)).resting); assert.equal(pages().length, n);
     await app.eval('chrome.storage.local.remove("duofindPace")');
   });
@@ -111,8 +115,12 @@ try {
     ebay.mode = 'challenge'; ebay.log.length = 0;
     const r = await list(1); assert.match(r.html, /Pardon Our Interruption/); assert.ok(!r.list && !r.resting); assert.equal(pages().length, 1); ebay.mode = 'ok';
   });
-  await step('con l’account aperto legge con l’account, e apre più annunci insieme', async () => {
-    const { targetId } = await chrome.send('Target.createTarget', { url: 'https://www.ebay.it/accedi' }); await sleep(1500); await chrome.send('Target.closeTarget', { targetId });
+  await step('senza accesso si ferma e lo chiede; con l’accesso riprende e apre più annunci insieme', async () => {
+    await visit('esci'); await reply({ type: 'closeChecker' });
+    assert.match((await reply({ type: 'sellerPage', user: 'venditore_finto', domain: 'ebay.it', page: 1 })).error, /non sei collegato/);
+    const no = await reply({ type: 'checkListing', platform: 'ebay', externalId: ebay.id(7), wantDescription: true });
+    assert.ok(no.signedOut && !no.resting && !no.data, JSON.stringify(no).slice(0, 300));
+    await visit('accedi');
     await reply({ type: 'closeChecker' }); ebay.log.length = 0; ebay.peak = 0;
     const r = await list(1); assert.equal(r.list?.items.length, 40, JSON.stringify(r).slice(0, 300));
     const all = await Promise.all([7, 8, 9, 10, 11, 12].map((n) => reply({ type: 'checkListing', platform: 'ebay', externalId: ebay.id(n), wantDescription: true })));

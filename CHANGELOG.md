@@ -2,6 +2,14 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.8.3
+
+**Senza l’accesso a eBay, DuoFind si ferma e te lo chiede.**
+
+- Se non sei collegato a eBay in questo Chrome, DuoFind non legge né l’elenco né gli annunci: ti dice di fare l’accesso. Prima leggeva lo stesso, da visitatore.
+- Le descrizioni si scaricano subito dalla pagina della sola descrizione, senza aprire l’annuncio per questo.
+- Se eBay ferma le pagine a metà, gli annunci che hanno già le foto partono lo stesso; DuoFind avvisa che su eBay potrebbero essercene altre. Gli altri restano al prossimo lotto.
+
 ## 2.8.2
 
 **eBay torna a leggersi come prima: con il tuo account e più annunci insieme.**

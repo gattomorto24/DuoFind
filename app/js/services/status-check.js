@@ -244,6 +244,11 @@ export function startStatusCheck({
         await giveRoom({ ...r, id: l.id }, seen);
         return false;
       }
+      if (r.signedOut) {
+        sum.signedOut = true;
+        sum.stops[platform] = `${r.detail}.`;
+        return true;
+      }
       if (r.state === 'blocked') {
         sum.stops[platform] = `${r.detail}. DuoFind non la aggira: apri ${name} nel browser, completa l'eventuale verifica e riavvia il controllo.`;
         await save(l, r);

@@ -9,7 +9,7 @@
 //    aperto e, su sua richiesta, le pagine pubbliche dei SUOI annunci già in
 //    archivio (verifica dello stato) o l'elenco pubblico delle sue inserzioni
 //    eBay: una alla volta, con una pausa vera fra l'una e l'altra (reader/pace.js);
-//  - eBay si legge da fuori, mai con l'account dell'utente (reader/ebay.js);
+//  - eBay si legge nel Chrome dell'utente, con il suo account collegato (reader/ebay.js);
 //  - davanti a una verifica anti-robot o a un "rallenta" (HTTP 429) ci si ferma
 //    e lo si dice all'utente, senza tentare di aggirarli;
 //  - le altre richieste di rete sono i download delle foto degli annunci che
@@ -482,6 +482,8 @@ async function checkListing(msg) {
   const page = onEbay
     ? await ebayItemPage(t, { description: !!msg.wantDescription, readIsbn: msg.readIsbn !== false })
     : await fetchPage(t.url, t.host);
+  // Non collegato a eBay: non è lo stato dell'annuncio, si ferma tutta la lettura.
+  if (page.signedOut) return { state: 'blocked', signedOut: true, detail: `eBay: ${page.error}`, evidence: [], data: null, url: t.url, checkedAt: new Date().toISOString() };
   const r = page.listing || (page.error
     ? { state: 'error', detail: `${onEbay ? 'eBay' : 'Vinted'}: ${page.error}`, evidence: [], data: null }
     : classifyListingPage({ platform: t.platform, externalId: t.externalId, status: page.status, html: page.html, finalUrl: page.finalUrl }));
@@ -587,13 +589,13 @@ async function openApp(hash = '') {
 // ---------------------------------------------------------------- Messaggi
 
 // Chi può chiedere cosa.
-const FROM_EXTENSION = new Set(['status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
+const FROM_EXTENSION = new Set(['ebayDescription', 'status', 'captureTab', 'lookup', 'openApp', 'prefs', 'setPrefs', 'exportListings', 'fetchImage', 'ping', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions', 'bgRunNow', 'bgDone', 'bgState', 'readingProgress', 'readingEnd',
   'updateState', 'checkUpdate', 'setUpdateRepo', 'reloadExtension', 'restartAfterMove', 'cbSyncWardrobe', 'updateSeen', 'folderChanged']);
 const PILOT_ACTIONS = new Set(['cbAutoPause', 'cbAutoResume', 'cbAutoStop', 'cbAutoAdvance']);
 for (const type of [...PILOT_ACTIONS, 'cbAutoVerify', ...REMOTE_MESSAGES]) FROM_EXTENSION.add(type);
 const FROM_PLATFORM_PAGE = new Set(['prefs', 'lookup', 'captureRecord', 'openApp']);
-const FROM_BRIDGE = new Set(['ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
+const FROM_BRIDGE = new Set(['ebayDescription', 'ping', 'fetchImage', 'exportListings', 'checkListing', 'sellerPage', 'vintedProfilePage', 'closeChecker',
   'extInfo', 'importRecords', 'importDone', 'openApp', 'cbQueue', 'cbQueueAdd', 'openTool', 'cbAutoState', 'cbAutoStart', 'cbAutoStop', 'cbAutoRetry', 'cbAutoOptions']);
 for (const type of [...PILOT_ACTIONS, 'cbAutoVerify']) FROM_BRIDGE.add(type);
 // Tutte le richieste di DuoFind; le altre (per esempio quelle di CronoBridge,
@@ -648,6 +650,8 @@ async function handle(msg, sender) {
     case 'exportListings': return exportListings(Number(msg.offset) || 0, Number(msg.limit) || 40);
     case 'fetchImage': return fetchImage(msg.url);
     case 'checkListing': return checkListing(msg);
+    // Solo la descrizione, senza aprire la pagina dell'annuncio.
+    case 'ebayDescription': return { description: await ebayDescription(String(msg.externalId || ''), 1, String(msg.title || '')) };
     case 'sellerPage': return sellerPage(msg);
     case 'vintedProfilePage': return vintedProfilePage(msg);
     case 'closeChecker': return closeChecker();

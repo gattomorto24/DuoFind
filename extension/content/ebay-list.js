@@ -61,7 +61,12 @@
   function signedIn(doc) {
     const head = doc.querySelector('.gh-identity') || doc.querySelector('#gh, .gh-header');
     if (!head) return null;
-    return ![...head.querySelectorAll('a[href*="signin.ebay."]')].some((a) => !/lgout/i.test(a.getAttribute('href')));
+    // Non collegato: l'intestazione offre di accedere E di registrarsi. Si chiedono
+    // tutti e due per non fermare chi l'accesso l'ha fatto.
+    const links = [...head.querySelectorAll('a[href]')];
+    const signIn = links.some((a) => /signin\.ebay\./i.test(a.getAttribute('href')) && !/lgout|logout|signout/i.test(a.getAttribute('href')));
+    const register = links.some((a) => /(reg|signup)\.ebay\./i.test(a.getAttribute('href')) || /registrati|register|registrieren|inscri|regístr|registreren/i.test(a.textContent));
+    return !(signIn && register);
   }
 
   const pageOf = (href) => Math.max(1, Number(new URL(href).searchParams.get('_pgn')) || 1);

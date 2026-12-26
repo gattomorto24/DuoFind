@@ -9,6 +9,7 @@ import { startStatusCheck } from './status-check.js';
 import { ownMatches } from './accounts.js';
 import { request as extensionRequest } from './extension-client.js';
 import { pageDelay } from '../engine/defaults.js';
+import { repairStoredDescription } from '../import/ebay-page.js';
 import '../../../cronobridge/autopilot-core.js';
 
 const core = globalThis.CronoBridgeAutopilotCore;
@@ -128,6 +129,28 @@ export async function collectVintedBatch({
   return { picked, scanned: scanned.size, ...(warning ? { warning } : {}) };
 }
 
+/** Foto sufficienti per preparare l'annuncio anche senza aprire la sua pagina. */
+const hasUsablePhotos = (l) => {
+  const photos = packagePhotos(l).length;
+  return photos >= 2 || (photos === 1 && Boolean(l.photosCheckedAt));
+};
+
+/**
+ * Le descrizioni che mancano si scaricano prima dalla pagina della sola
+ * descrizione (itm.ebaydesc.com): restano anche se eBay ferma le pagine.
+ */
+async function readDescriptions(listings, { request, onProgress, ctl }) {
+  const todo = listings.filter((l) => l.platform === 'ebay' && l.externalId && !repairStoredDescription(l.description));
+  for (const [i, l] of todo.entries()) {
+    checkStopped(ctl);
+    onProgress({ phase: `Scarico le descrizioni: ${i + 1}/${todo.length}` });
+    const r = await request('ebayDescription', { externalId: l.externalId, title: core.listingTitle(l.title) || l.title }, 30000).catch(() => null);
+    if (!r?.description) continue; // la si leggerà dalla pagina, o compilando il modulo
+    l.description = r.description;
+    await repo.patchListings([[l.id, { description: r.description }]]);
+  }
+}
+
 /** Completa e accoda soltanto i candidati scelti, ricontrollando i duplicati. */
 export async function enqueueVintedBatch(picked, {
   settings, request = extensionRequest, sleep, onProgress = () => {}, ctl = {}, match, setCheck = () => {}, reusePending = false, readIsbn = true,
@@ -136,6 +159,7 @@ export async function enqueueVintedBatch(picked, {
   const initialQueue = reusePending ? await request('cbQueue', {}, 8000) : null;
   const waiting = (l) => initialQueue?.keys?.[`${KEY_PREFIX}${l.id}`] === 'pending';
   const morePhotos = new Set(picked.filter((l) => waiting(l) && maybeCutPhotos(l)).map((l) => l.id));
+  await readDescriptions(picked.filter((l) => !waiting(l)), { request, onProgress, ctl });
   const need = picked.filter((l) => (waiting(l) ? morePhotos.has(l.id) : needsEnrichment(l, { readIsbn })));
   const unread = new Set(); let warning = '';
   if (need.length) {
@@ -150,11 +174,17 @@ export async function enqueueVintedBatch(picked, {
     if (report.interrupted) {
       const why = Object.values(report.stops || {}).join(' · ');
       const read = new Set(report.read);
-      for (const l of need) if (!read.has(l.id)) unread.add(l.id);
-      // Fermato da eBay a metà: gli annunci già completi si preparano lo stesso.
-      if (report.cancelled || !why || unread.size >= picked.length) throw new Error(why || 'Lettura dei dettagli interrotta: nessun lotto aggiunto.');
-      warning = `${unread.size} ${unread.size === 1 ? 'annuncio rimandato' : 'annunci rimandati'} al prossimo lotto. ${why}`;
-      onProgress({ phase: `Preparo i ${picked.length - unread.size} annunci già letti` });
+      const stopped = need.filter((l) => !read.has(l.id));
+      // Fermato da eBay: chi ha già le sue foto parte lo stesso, gli altri alla prossima.
+      for (const l of stopped) if (!hasUsablePhotos(l)) unread.add(l.id);
+      if (report.cancelled || report.signedOut || !why || unread.size >= picked.length) throw new Error(why || 'Lettura dei dettagli interrotta: nessun lotto aggiunto.');
+      const short = stopped.length - unread.size;
+      warning = [
+        unread.size ? `${unread.size} ${unread.size === 1 ? 'annuncio rimandato' : 'annunci rimandati'} al prossimo lotto.` : '',
+        short ? `${short} ${short === 1 ? 'annuncio parte' : 'annunci partono'} con le foto già salvate (su eBay potrebbero essercene altre).` : '',
+        why,
+      ].filter(Boolean).join(' ');
+      onProgress({ phase: `Preparo ${picked.length - unread.size} annunci` });
     }
   }
   checkStopped(ctl);
