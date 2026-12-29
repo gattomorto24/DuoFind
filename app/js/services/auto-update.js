@@ -69,13 +69,14 @@ export function pageChecksFor({ listings: all, missing = [], settings, auto, now
   if (noProfile.length && (settings?.statusCheck?.auto !== false || !auto)) {
     for (const l of dueForCheck(listings.filter((x) => noProfile.includes(x.platform)), hours, now)) out.set(l.id, l);
   }
-  // Foto mancanti (solo nei giri automatici, a gruppi).
+  // Foto mancanti (solo nei giri automatici, a gruppi). Non quelle di eBay:
+  // l'aggiornamento non apre le sue pagine, si leggono quando si prepara l'annuncio.
   if (auto && settings?.photos?.collect !== false) {
     const batch = Math.max(10, Number(settings?.photos?.batch) || 120);
     let n = 0;
     for (const l of listings) {
       if (n >= batch) break;
-      if (!out.has(l.id) && needsPhotoVisit(l, now)) { out.set(l.id, l); n++; }
+      if (!out.has(l.id) && l.platform !== 'ebay' && needsPhotoVisit(l, now)) { out.set(l.id, l); n++; }
     }
   }
   return [...out.values()];

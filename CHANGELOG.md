@@ -2,6 +2,34 @@
 
 Ogni versione ha una sezione `## <versione>`: `tools/publish-release.ps1` la usa come testo della release su GitHub (lo stesso che DuoFind mostra in «Novità»).
 
+## 2.8.7
+
+**Cartelle ordinate a parte e ISBN.**
+
+- Le cartelle sistemate secondo le categorie del negozio restano dove sono: la sincronizzazione non le rimette per categoria di eBay.
+- In `descrizione.txt` c'è anche l'ISBN, quando l'annuncio lo ha; DuoFind lo riprende dalla cartella.
+
+## 2.8.6
+
+**Nelle cartelle: la nota del venditore.**
+
+- Gli annunci eBay che hanno come descrizione solo il titolo, in `descrizione.txt` hanno sotto anche la tua nota sulle condizioni.
+
+## 2.8.5
+
+**Nelle cartelle: descrizione di Vinted, condizione e prezzo.**
+
+- Le descrizioni degli annunci Vinted si leggono anche quando hai fatto l’accesso: prima `descrizione.txt` restava vuoto. Gli annunci salvati senza testo si rileggono alla prossima «Sincronizzazione completa».
+- In fondo a `descrizione.txt` c’è il prezzo; per eBay anche la condizione.
+
+## 2.8.4
+
+**L’aggiornamento guarda solo l’elenco.**
+
+- Le altre foto si chiedono a eBay solo per gli annunci nuovi: per quelli già salvati non parte nessuna richiesta.
+- I giri automatici non aprono più le pagine degli annunci eBay per cercare foto: si leggono quando prepari l’annuncio per Vinted.
+- Per gli annunci spariti dall’elenco la pagina si controlla ancora, per sapere se sono venduti.
+
 ## 2.8.3
 
 **Senza l’accesso a eBay, DuoFind si ferma e te lo chiede.**

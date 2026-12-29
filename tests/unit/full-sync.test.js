@@ -7,7 +7,7 @@ import * as repo from '../../app/js/db/repo.js';
 import { mergeSettings } from '../../app/js/engine/defaults.js';
 import { classifyListingPage } from '../../app/js/services/listing-status.js';
 import { categoryPath } from '../../app/js/import/ebay-page.js';
-import { categoryFolders, folderName, openFolders, photoKey, sheetOf, wantedPath } from '../../app/js/services/listing-folders.js';
+import { categoryFolders, folderName, folderText, needsReading, openFolders, photoKey, sheetOf, wantedPath } from '../../app/js/services/listing-folders.js';
 import { fullSyncEstimate, startFullSync } from '../../app/js/services/full-sync.js';
 import { startStatusCheck, SLOW_READS } from '../../app/js/services/status-check.js';
 import { kindOf, listFiles, readBytes, removePath, writeBytes } from '../../app/js/services/self-update.js';
@@ -73,6 +73,19 @@ describe('Cartelle degli annunci', (it) => {
     assert.equal(photoKey({ url: r.data.images[0] }), photoKey({ url: r.data.fullImages[0] }), 'stessa foto, indirizzo diverso');
   });
 
+  it('Vinted con l’accesso fatto: senza JSON-LD la descrizione si legge dai dati della pagina o dal riquadro', () => {
+    const id = '7000002';
+    const read = (body) => classifyListingPage({ platform: 'vinted', externalId: id, status: 200, html: `<html><body>${body}</body></html>`, finalUrl: `https://www.vinted.it/items/${id}-libro` }).data?.description;
+    const push = (s) => `<script>self.__next_f.push([1,${JSON.stringify(s)}])</script>`;
+    const plugin = (value, item = id) => `{"name":"description","data":{"section_title":"Descrizione","description":${JSON.stringify(value)},"item_id":${item}}}`;
+    const full = 'Prima riga "tra virgolette"\nSeconda, trovata su eBay.';
+    const data = plugin('di un altro', '99') + plugin(full);
+    assert.equal(read(push(data.slice(0, 90)) + push(data.slice(90))), 'Prima riga "tra virgolette"\nSeconda, trovata.', 'dati spezzati in due, via «eBay»');
+    const long = 'Testo lungo però già pronto. '.repeat(50).trim();
+    assert.equal(read(push(`2f:T${new TextEncoder().encode(long).length.toString(16)},${long}30:${plugin('$2f')}`)), long, 'testo lungo in una riga a parte');
+    assert.equal(read('<div class="u-text-wrap" itemprop="description"><div><span><span>Solo nel riquadro &amp; basta</span></span></div></div><div>altro</div>'), 'Solo nel riquadro & basta');
+  });
+
   it('una cartella per annuncio con tutte le foto e descrizione.txt; la seconda volta non riscarica', async () => {
     await fresh();
     const root = await tempDir(); const got = [];
@@ -80,7 +93,7 @@ describe('Cartelle degli annunci', (it) => {
     const f = await openFolders({ root, fetchBlob });
     await f.write(L(1, { sheet: { ...L(1).sheet, description: 'Riga uno\nRiga due' } })); await f.write(L(2)); await f.finish();
     assert.deepEqual(await tree(root), ['Annunci/elenco.csv', `${V}/Vaso finto 1/01.jpg`, `${V}/Vaso finto 1/02.jpg`, `${V}/Vaso finto 1/descrizione.txt`, `${V}/Vaso finto 2/01.jpg`, `${V}/Vaso finto 2/02.png`, `${V}/Vaso finto 2/descrizione.txt`, 'Annunci/indice.json'].sort());
-    assert.equal(await text(root, `${V}/Vaso finto 1/descrizione.txt`), 'Riga uno\r\nRiga due');
+    assert.equal(await text(root, `${V}/Vaso finto 1/descrizione.txt`), 'Riga uno\r\nRiga due\r\n\r\n\r\nPrezzo: 12,00 €');
     assert.deepEqual([...(await readBytes(root, `${V}/Vaso finto 1/02.jpg`)).slice(0, 2)], [0xff, 0xd8], 'il WebP diventa un vero JPEG');
     assert.includes(await text(root, 'Annunci/elenco.csv'), '"eBay";"300000000001";"Vaso finto 1";"12,00";"Online";"2"');
     assert.equal(got.length, 4);
@@ -117,7 +130,7 @@ describe('Cartelle degli annunci', (it) => {
     assert.equal(f.stats.kept, 1);
     assert.equal((await readBytes(root, `${V}/Vaso finto 1/01.jpg`)).length, 3, 'foto ritoccata a mano: resta');
     await f.write(s(2, 'Nuova online', [url('F2a'), url('F2c')]));
-    assert.equal(await text(root, `${V}/Vaso finto 2/descrizione.txt`), 'Nuova online');
+    assert.equal(await text(root, `${V}/Vaso finto 2/descrizione.txt`), 'Nuova online\r\n\r\n\r\nPrezzo: 12,00 €');
     assert.equal(await kindOf(root, `${V}/Vaso finto 2/01.jpg`), 'file');
     assert.deepEqual(f.index[L(2).id].photos.map((p) => `${p.k} ${p.n}`), ['F2a 01.jpg', 'F2c 02.jpg']);
     // Tolta dall'annuncio: via anche la copia; la modificata no.
@@ -149,6 +162,21 @@ describe('Cartelle degli annunci', (it) => {
     assert.equal(got, 2);
   });
 
+  it('ordinata a parte (pin): resta al suo posto, tiene l\'ISBN, venduta va via e torna', async () => {
+    await fresh();
+    const root = await tempDir();
+    const f = await openFolders({ root, fetchBlob: () => image() });
+    const home = (await f.write(L(1))).path;
+    Object.assign(f.index[L(1).id], { pin: true, isbn: '9788804000001' });
+    const changed = L(1, { title: 'Altro titolo', sheet: { ...L(1).sheet, category: ['Casa'] } });
+    assert.equal((await f.write(changed)).path, home);
+    assert.includes(await text(root, `Annunci/${home}/descrizione.txt`), 'ISBN: 9788804000001');
+    assert.ok(await f.retire(changed.id, changed));
+    assert.equal(await kindOf(root, `Annunci/Non pi\u00f9 in vendita/${home}`), 'directory');
+    assert.equal((await f.write(changed)).path, home);
+    assert.ok(f.index[L(1).id].pin);
+  });
+
   it('fermata a metà senza indice: la volta dopo riconosce le cartelle e non fa doppioni', async () => {
     await fresh();
     const root = await tempDir();
@@ -162,6 +190,25 @@ describe('Cartelle degli annunci', (it) => {
     await writeBytes(root, 'Annunci/indice.json', new TextEncoder().encode('{rotto'));
     const h = await openFolders({ root, fetchBlob: () => image() });
     assert.equal((await h.write(L(1))).path, r.path, 'indice rovinato: vale la copia nel browser');
+  });
+
+  it('in fondo al testo: condizione (solo eBay, solo se lo è davvero) e prezzo', () => {
+    assert.equal(folderText(L(1, { condition: 'Di seconda mano · Privato', price: 35050 })), 'Descrizione 1\n\n\nCondizione: Di seconda mano\nPrezzo: 350,50 €');
+    assert.equal(folderText(L(1, { condition: 'Venditore professionale' })), 'Descrizione 1\n\n\nPrezzo: 12,00 €');
+    assert.equal(folderText(L(1, { platform: 'vinted', condition: 'Buone' }), 'Testo'), 'Testo\n\n\nPrezzo: 12,00 €');
+    assert.equal(folderText(L(1, { price: null }), 'Testo'), 'Testo');
+    assert.equal(folderText(L(1), ''), 'Prezzo: 12,00 €');
+    const solo = L(1, { sellerNote: 'usato in buone condizioni', sheet: { at: 'x', description: 'Vaso finto 1' } });
+    assert.equal(folderText(solo), 'Vaso finto 1\nUsato in buone condizioni.\n\n\nPrezzo: 12,00 €', 'solo il titolo: sotto la nota del venditore');
+    assert.equal(folderText(L(1, { isbn: '978-88-04-00000-1' }), 'Libro'), 'Libro\n\n\nISBN: 9788804000001\nPrezzo: 12,00 €');
+    assert.equal(folderText(L(1, { isbn: 'Non applicabile' }), 'Libro'), 'Libro\n\n\nPrezzo: 12,00 €');
+  });
+
+  it('un annuncio Vinted salvato senza descrizione si rilegge', () => {
+    const v = (description) => ({ id: 'vinted:7000001', platform: 'vinted', externalId: '7000001', url: 'https://www.vinted.it/items/7000001', sheet: { at: 'x', description } });
+    assert.ok(needsReading(v('')));
+    assert.ok(!needsReading(v('Testo')));
+    assert.ok(!needsReading(L(1, { sheet: { at: 'x', description: '' } })), 'eBay senza descrizione: no');
   });
 
   it('attesa puntuale: scade da sola e si interrompe subito', async () => {
@@ -212,8 +259,8 @@ describe('Sincronizzazione completa', (it) => {
     const eb = 'Annunci/eBay/Casa/Lampade';
     const files = await tree(root);
     for (const f of [`${eb}/Lampada finta 11/03.jpg`, `${eb}/Lampada finta 12/descrizione.txt`, 'Annunci/Vinted/Libri e media/Narrativa/Libro finto 11/02.jpg']) assert.includes(files, f);
-    assert.equal(await text(root, `${eb}/Lampada finta 11/descrizione.txt`), 'Descrizione del venditore');
-    assert.equal(await text(root, 'Annunci/Vinted/Libri e media/Narrativa/Libro finto 11/descrizione.txt'), 'Descrizione Vinted');
+    assert.ok(/^Descrizione del venditore\r\n\r\n\r\n(Condizione: [^\r]+\r\n)?Prezzo: \d+,\d\d €$/.test(await text(root, `${eb}/Lampada finta 11/descrizione.txt`)), 'eBay: descrizione, poi condizione e prezzo');
+    assert.equal(await text(root, 'Annunci/Vinted/Libri e media/Narrativa/Libro finto 11/descrizione.txt'), 'Descrizione Vinted\r\n\r\n\r\nPrezzo: 5,00 €');
     assert.equal(photos, 8);
     assert.equal(fullSyncEstimate(await repo.getAllListings(), settings()).read.ebay, 0);
     assert.equal(fullSyncEstimate(await repo.getAllListings(), settings(), { again: true }).read.ebay, 2);

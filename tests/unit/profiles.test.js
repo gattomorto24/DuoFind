@@ -437,7 +437,7 @@ describe('Aggiornamento automatico dell\'archivio', async (it) => {
     const listings = [missingProfile, missingRecent, vintedNever, csv];
     const ids = (auto) => pageChecksFor({ listings, missing: [missingProfile, missingRecent], settings, auto, now: NOW }).map((l) => l.id).sort();
     assert.deepEqual(ids(false), ['ebay:100000000001', 'vinted:5000001']);
-    assert.deepEqual(ids(true), ['ebay:100000000001', 'ebay:100000000003', 'vinted:5000001'], 'nei giri automatici anche le foto mancanti');
+    assert.deepEqual(ids(true), ['ebay:100000000001', 'vinted:5000001'], 'i giri automatici non aprono annunci eBay per le foto');
     assert.equal(autoWork({ listings, settings: SET({ sync: { auto: false } }), now: NOW }), null, 'aggiornamento automatico disattivato');
     assert.equal(autoWork({ listings, settings, lastUpdate: { at: hoursAgo(0.2), interrupted: true }, now: NOW }), null, 'dopo un blocco aspetta');
     const w = autoWork({ listings, settings, lastSync: null, now: NOW });

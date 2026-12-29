@@ -519,6 +519,13 @@ async function ebayDescription(itemId, tries = 8, title = '') {
   return descriptionFromPage(page.html, title);
 }
 
+// Le altre foto dell'elenco si chiedono solo per gli annunci che non le hanno
+// già: in un aggiornamento sono pochi, i nuovi.
+async function lackPhotos(ids) {
+  const saved = await Promise.all(ids.map((id) => repo.getListing(`ebay:${id}`)));
+  return ids.filter((_, i) => !saved[i] || ((saved[i].photos || []).length < 2 && !saved[i].photosCheckedAt));
+}
+
 // Elenco pubblico delle inserzioni di un venditore eBay (una pagina dei
 // risultati di ricerca "_ssn"): i dati delle schede, già interpretati.
 async function sellerPage(msg) {
@@ -529,7 +536,7 @@ async function sellerPage(msg) {
   if (!url) throw new Error(msg.store ? 'Nome del negozio eBay non valido' : 'Nome utente eBay non valido');
   const r = await keepAlive(() => (msg.store || msg.asHtml
     ? ebay.page(url)
-    : ebay.listPage({ url, page, user: msg.user, domain: new URL(url).hostname.replace(/^www\./, ''), photos: msg.photos !== false })));
+    : ebay.listPage({ url, page, user: msg.user, domain: new URL(url).hostname.replace(/^www\./, ''), photos: msg.photos !== false, needPhotos: lackPhotos })));
   if (r.error) throw new Error(`eBay: ${r.error}`);
   return { url, retryAfterMs: 0, ...r };
 }

@@ -20,6 +20,7 @@
 // availability OutOfStock con listingStatus ACTIVE).
 
 import { EBAY_PHOTO_LIMIT, categoryPath, galleryPhotos } from '../import/ebay-page.js';
+import { withoutEbay } from './ebay-description.js';
 
 export const STATES = {
   active: { label: 'Attivo', tone: 'good', live: true, final: false, hint: 'In vendita' },
@@ -243,6 +244,59 @@ function vintedPhotoList(text, id) {
   return best.urls.slice(0, 20);
 }
 
+// ---------------------------------------------------------------- Descrizione Vinted
+
+// Chi ha fatto l'accesso riceve la pagina senza il JSON-LD: la descrizione sta
+// nei dati Next.js e nel riquadro itemprop="description" (verificato a dicembre 2026).
+const JSON_STRING = '"[^"\\\\]*(?:\\\\.[^"\\\\]*)*"';
+
+/** I dati Next.js della pagina: self.__next_f.push([1,"…"]), pezzi di un testo unico. */
+function nextData(html) {
+  let out = '';
+  for (const m of html.matchAll(new RegExp(`self\\.__next_f\\.push\\(\\[1,(${JSON_STRING})\\]\\)`, 'g'))) {
+    try { out += JSON.parse(m[1]); } catch { /* pezzo illeggibile */ }
+  }
+  return out;
+}
+
+/** Un testo lungo sta in una riga a parte, «id:T<byte in esadecimale>,testo». */
+function textRow(data, ref) {
+  const m = data.match(new RegExp(`(?<![0-9a-f])${ref}:T([0-9a-f]+),`)) || data.match(new RegExp(`${ref}:T([0-9a-f]+),`));
+  if (!m) return '';
+  const length = parseInt(m[1], 16);
+  const start = m.index + m[0].length;
+  const bytes = new TextEncoder().encode(data.slice(start, start + length));
+  return new TextDecoder().decode(bytes.subarray(0, length));
+}
+
+function descriptionFromData(data, id) {
+  const m = data.match(new RegExp(`"description":(${JSON_STRING}),"item_id":${id}(?![0-9])`));
+  if (!m) return '';
+  const value = JSON.parse(m[1]);
+  if (value.startsWith('$$')) return value.slice(1);
+  return /^\$[0-9a-f]+$/.test(value) ? textRow(data, value.slice(1)) : value;
+}
+
+/** Il testo dentro l'elemento itemprop="description". */
+function descriptionFromElement(html) {
+  const open = html.match(/<(div|span|p|section)\b[^<>]*\sitemprop\s*=\s*["']description["'][^<>]*>/i);
+  if (!open) return '';
+  const start = open.index + open[0].length;
+  const tags = new RegExp(`<(/?)${open[1]}\\b[^<>]*>`, 'gi');
+  tags.lastIndex = start;
+  let depth = 1; let m;
+  while (depth && (m = tags.exec(html))) depth += m[1] ? -1 : 1;
+  if (depth) return '';
+  return decodeEntities(html.slice(start, m.index).replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^<>]*>/g, ''));
+}
+
+/** La descrizione scritta dal venditore nella pagina di un annuncio Vinted. */
+export function vintedDescription(html, id, fromJsonLd = '') {
+  const page = String(html || '');
+  const text = descriptionFromData(nextData(page), String(id)) || decodeEntities(fromJsonLd || '') || descriptionFromElement(page);
+  return withoutEbay(text).replace(/\r\n?/g, '\n').trim();
+}
+
 // Un 403 senza altra spiegazione: il sito rifiuta altre pagine per un po'.
 const DENIED = 'accesso negato dal sito (HTTP 403)';
 /** Il problema è solo un limite temporaneo (non un captcha né un accesso da fare)? */
@@ -306,7 +360,9 @@ export function classifyListingPage({ platform, externalId, status = 0, html = '
       data = { title: null, price: null, currency: null, brand: null, ...(data || {}), images: photos.map((p) => p.url), fullImages: photos.map((p) => p.full) };
       evidence.push(`foto=${photos.length}`);
     }
-    if (data) Object.assign(data, { category, description: decodeEntities(product?.description || '').trim() });
+    const description = vintedDescription(html, id, product?.description);
+    if (!data && description) data = { title: null, images: [], price: null, currency: null, brand: null };
+    if (data) Object.assign(data, { category, description });
     if (finalUrl && !new RegExp(`/items/${id}(?:[-/?#]|$)`).test(finalUrl)) {
       evidence.push(`reindirizzato a ${finalUrl}`);
       return result('unknown', 'Vinted ha aperto un\'altra pagina al posto dell\'annuncio');

@@ -86,6 +86,9 @@ export function cleanSellerText(value) {
   return tidy(lines);
 }
 
+/** Solo la parola «eBay» e i suoi indirizzi: per i testi scritti su altri siti. */
+export const withoutEbay = (value) => String(value || '').replace(EBAY_LINK, '').replace(EBAY_WORD, '').replace(/[ \t]+([,.!?;:])/g, '$1').replace(/[ \t]{2,}/g, ' ');
+
 /** Descrizione già salvata, ripulita; "" se è testo di eBay e va riletta. */
 export function sellerDescription(value) {
   const text = String(value || '');

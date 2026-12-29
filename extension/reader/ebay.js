@@ -89,7 +89,7 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
    * @param {{url: string, page: number, user: string, domain: string, delayMs?: number, photos?: boolean}} p
    * @returns {Promise<{status: number, finalUrl: string, list?: object, html?: string}>}
    */
-  const listPage = ({ url, page, user, domain, delayMs, photos = true }) => visit(delayMs, async (r) => {
+  const listPage = ({ url, page, user, domain, delayMs, photos = true, needPhotos = null }) => visit(delayMs, async (r) => {
     // Conta l'elenco, non che la pagina abbia finito di caricare ogni riquadro.
     const old = (await ask(r.tabId, { type: 'ebayListRead', user, domain }))?.born;
     await navigate(r.tabId, url, LOAD_MS).catch(() => {});
@@ -100,7 +100,9 @@ export function createEbayReader({ chrome, pace, navigate, snapshot }) {
     if (!ok && !s.empty) return { status: s.status || 200, html: s.html || '', finalUrl: s.url };
     if (photos && s.list.items.length) {
       // Se le altre foto non arrivano l'elenco vale lo stesso.
-      const more = await ask(r.tabId, { type: 'ebayListPhotos', ids: s.list.items.map((it) => it.externalId) });
+      const all = s.list.items.map((it) => it.externalId);
+      const ids = needPhotos ? await needPhotos(all).catch(() => all) : all;
+      const more = ids.length ? await ask(r.tabId, { type: 'ebayListPhotos', ids }) : null;
       for (const it of s.list.items) if (more?.photos?.[it.externalId]) it.more = more.photos[it.externalId];
     }
     return { status: 200, finalUrl: s.url, list: s.list };

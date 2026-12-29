@@ -2,8 +2,28 @@
 // release di GitHub (in UTC). Non modificarlo a mano.
 export const RELEASE_NOTES = [
     {
-        "version":  "2.8.3",
+        "version":  "2.8.7",
         "publishedAt":  null,
+        "notes":  "**Cartelle ordinate a parte e ISBN.**\n\n- Le cartelle sistemate secondo le categorie del negozio restano dove sono: la sincronizzazione non le rimette per categoria di eBay.\n- In `descrizione.txt` c'è anche l'ISBN, quando l'annuncio lo ha; DuoFind lo riprende dalla cartella."
+    },
+    {
+        "version":  "2.8.6",
+        "publishedAt":  null,
+        "notes":  "**Nelle cartelle: la nota del venditore.**\n\n- Gli annunci eBay che hanno come descrizione solo il titolo, in `descrizione.txt` hanno sotto anche la tua nota sulle condizioni."
+    },
+    {
+        "version":  "2.8.5",
+        "publishedAt":  null,
+        "notes":  "**Nelle cartelle: descrizione di Vinted, condizione e prezzo.**\n\n- Le descrizioni degli annunci Vinted si leggono anche quando hai fatto l’accesso: prima `descrizione.txt` restava vuoto. Gli annunci salvati senza testo si rileggono alla prossima «Sincronizzazione completa».\n- In fondo a `descrizione.txt` c’è il prezzo; per eBay anche la condizione."
+    },
+    {
+        "version":  "2.8.4",
+        "publishedAt":  null,
+        "notes":  "**L’aggiornamento guarda solo l’elenco.**\n\n- Le altre foto si chiedono a eBay solo per gli annunci nuovi: per quelli già salvati non parte nessuna richiesta.\n- I giri automatici non aprono più le pagine degli annunci eBay per cercare foto: si leggono quando prepari l’annuncio per Vinted.\n- Per gli annunci spariti dall’elenco la pagina si controlla ancora, per sapere se sono venduti."
+    },
+    {
+        "version":  "2.8.3",
+        "publishedAt":  "2026-12-26T11:07:10Z",
         "notes":  "**Senza l’accesso a eBay, DuoFind si ferma e te lo chiede.**\n\n- Se non sei collegato a eBay in questo Chrome, DuoFind non legge né l’elenco né gli annunci: ti dice di fare l’accesso. Prima leggeva lo stesso, da visitatore.\n- Le descrizioni si scaricano subito dalla pagina della sola descrizione, senza aprire l’annuncio per questo.\n- Se eBay ferma le pagine a metà, gli annunci che hanno già le foto partono lo stesso; DuoFind avvisa che su eBay potrebbero essercene altre. Gli altri restano al prossimo lotto."
     },
     {

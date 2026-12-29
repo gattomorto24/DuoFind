@@ -98,6 +98,7 @@ try {
     await reply({ type: 'bgRunNow', manual: true });
     await until('finito', async () => (await db('return (await repo.getMeta("lastUpdate")).at')) !== before, 40000);
     assert.deepEqual(pages().map((x) => x.what), ['elenco 1']);
+    assert.equal(ebay.log.filter((x) => x.what === 'foto').length, 1, 'le foto si chiedono solo se c’è un annuncio nuovo');
     assert.equal(await db('return repo.countListings("ebay")'), 101);
   });
   await step('rifiuto: si ferma, non insiste e lo ricorda anche dopo il riavvio', async () => {

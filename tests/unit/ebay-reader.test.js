@@ -140,6 +140,16 @@ describe('eBay: la finestra di DuoFind', (it) => {
     const list = await b.read(1); const item = await b.reader.page('https://www.ebay.it/itm/1');
     for (const r of [list, item]) assert.ok(r.signedOut && !r.resting && /fai l’accesso/.test(r.error), JSON.stringify(r));
   });
+  it('le altre foto si chiedono solo per gli annunci che non le hanno già', async () => {
+    const b = browser({ pages: [[1, 2]] });
+    const at = (needPhotos) => b.reader.listPage({ url: 'https://www.ebay.it/sch/i.html?_ssn=venditore_finto&_pgn=1', page: 1, needPhotos, ...WHO });
+    const asked = []; const send = b.chrome.tabs.sendMessage;
+    b.chrome.tabs.sendMessage = (t, m) => { if (m.type === 'ebayListPhotos') asked.push(m.ids); return send(t, m); };
+    assert.equal((await at(async () => [])).list.items.length, 2);
+    assert.equal(asked.length, 0, 'li ha già: nessuna richiesta');
+    const r = await at(async (ids) => ids.slice(1));
+    assert.deepEqual(asked, [[id(2)]]); assert.ok(!r.list.items[0].more && r.list.items[1].more.length === 1);
+  });
   it('riconosce chi non ha fatto l’accesso dall’intestazione', () => {
     const at = (h) => globalThis.DuoFindEbayList.signedIn(new DOMParser().parseFromString(h, 'text/html'));
     assert.equal(at('<header id="gh"><span class="gh-identity">Ciao! <a href="https://signin.ebay.it/ws/eBayISAPI.dll?SignIn&ru=x">Accedi</a> o <a href="https://signup.ebay.it/pa/crte">registrati</a></span></header>'), false);

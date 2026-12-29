@@ -10,13 +10,14 @@
 // Regole: una cartella per annuncio, col suo titolo; si scarica solo quello che
 // manca; un file modificato a mano non viene sovrascritto; nessuna cartella
 // viene cancellata. «Annunci» non fa parte del pacchetto: gli aggiornamenti di
-// DuoFind non la toccano.
+// DuoFind non la toccano. Le voci con «pin» in indice.json sono state ordinate a
+// parte (categorie del negozio) e restano dove sono; «isbn» vi è conservato.
 
 import * as repo from '../db/repo.js';
 import { kindOf, listFiles, readBytes, removePath, writeBytes } from './self-update.js';
 import { downloadUrl, shrinkImage } from './photo-archive.js';
 import { checkTarget } from './listing-status.js';
-import { repairStoredDescription } from '../import/ebay-page.js';
+import { descriptionWithNote, repairStoredDescription } from '../import/ebay-page.js';
 
 export const ROOT = 'Annunci';
 export const GONE = 'Non più in vendita';
@@ -60,13 +61,46 @@ export function wantedPath(l, { gone = false } = {}) {
 export function sheetOf(l) {
   const stored = l.platform === 'ebay' ? repairStoredDescription(l.description) : String(l.description || '');
   const urls = l.sheet?.photos?.length ? l.sheet.photos.map((url) => ({ url })) : (l.photos || []).filter((p) => p.url || p.fileId);
-  return { description: (l.sheet?.description || stored || '').trim(), photos: urls };
+  let description = (l.sheet?.description || stored || '').trim();
+  // Senza una descrizione sua (c'è solo il titolo): sotto va la nota del venditore.
+  if (l.platform === 'ebay') description = descriptionWithNote(description, l.title, l.sellerNote);
+  return { description, photos: urls };
+}
+
+// La condizione letta dall'elenco eBay a volte è un'altra cosa (il tipo di
+// venditore, la marca): si scrive solo se è davvero una condizione.
+const CONDITION = /^(nuovo|usato|di seconda mano|come nuovo|ricondizionato|ottim|buon|discret|accettabil|per parti|per ricambi|non funzionante|new\b|brand new|used|pre-owned|refurbished|for parts)/i;
+function conditionOf(l) {
+  const c = String(l.condition || '').split(/[|·•]/)[0].trim();
+  return CONDITION.test(c) ? c : '';
+}
+
+function priceOf(l) {
+  if (!Number.isInteger(l.price) || l.price <= 0) return '';
+  const unit = !l.currency || l.currency === 'EUR' ? '€' : l.currency;
+  return `${(l.price / 100).toFixed(2).replace('.', ',')} ${unit}`;
+}
+
+/** Il codice ISBN, se è davvero un ISBN (13 cifre, anche da edicola, o 10), altrimenti ''. */
+export function isbnOf(value) {
+  const code = String(value || '').replace(/[\s-]/g, '').toUpperCase();
+  return /^(?:\d{13}|\d{9}[\dX])$/.test(code) ? code : '';
+}
+
+/** Il testo di descrizione.txt: la descrizione e, in fondo, ISBN, condizione (eBay) e prezzo. */
+export function folderText(l, description = sheetOf(l).description) {
+  const condition = l.platform === 'ebay' ? conditionOf(l) : '';
+  const price = priceOf(l);
+  const isbn = isbnOf(l.isbn);
+  const footer = [isbn && `ISBN: ${isbn}`, condition && `Condizione: ${condition}`, price && `Prezzo: ${price}`].filter(Boolean).join('\n');
+  return [description, footer].filter(Boolean).join('\n\n\n');
 }
 
 /** La pagina dell'annuncio va aperta (descrizione, tutte le foto, categoria)? */
 export function needsReading(l, { again = false } = {}) {
   if (!checkTarget(l)) return false;
-  if (l.sheet?.at) return again;
+  // Su Vinted la descrizione è obbligatoria: una scheda senza testo è stata letta male.
+  if (l.sheet?.at) return again || (l.platform === 'vinted' && !l.sheet.description);
   if (again || l.platform !== 'ebay') return true;
   return !(repairStoredDescription(l.description) && l.galleryReadAt && l.photos?.length && l.category);
 }
@@ -177,7 +211,8 @@ export async function openFolders({ root, fetchBlob, ctl = {} }) {
 
   /** Cartella dell'annuncio: quella che c'è, spostata se titolo o categoria sono cambiati, o nuova. */
   async function locate(l, entry, gone) {
-    const want = wantedPath(l, { gone });
+    // Ordinata a parte: il suo posto resta quello (se era fra le vendute, ci torna).
+    const want = entry?.pin && !gone ? entry.want.replace(`${GONE}/`, '') : wantedPath(l, { gone });
     const here = entry && await kindOf(dir, entry.path) === 'directory';
     if (here && entry.want === want) return { path: entry.path, want };
     if (entry && !here) taken.delete(entry.path.toLowerCase());
@@ -262,15 +297,21 @@ export async function openFolders({ root, fetchBlob, ctl = {} }) {
    */
   async function write(l) {
     const entry = index[l.id];
+    // L'ISBN scritto nella cartella torna anche nell'archivio di DuoFind, che lo usa per pubblicare.
+    if (!isbnOf(l.isbn) && isbnOf(entry?.isbn)) {
+      l = { ...l, isbn: entry.isbn };
+      await repo.patchListings([[l.id, { isbn: entry.isbn }]]);
+    }
     const { description, photos } = sheetOf(l);
     const at = await locate(l, entry, false);
-    const base = { ...(at.fresh ? {} : entry), path: at.path, want: at.want, title: l.title || '', price: l.price ?? null, url: l.url || '', gone: false };
+    const kept = { ...(entry?.pin ? { pin: true } : {}), ...(entry?.isbn ? { isbn: entry.isbn } : {}) };
+    const base = { ...(at.fresh ? kept : entry), path: at.path, want: at.want, title: l.title || '', price: l.price ?? null, url: l.url || '', gone: false };
     // Annotata prima dei file: se il lavoro si ferma a metà, la prossima volta si riconosce.
     if (at.fresh || at.moved) await record(l.id, base);
     const folder = await makeDir(at.path);
     const disk = await filesIn(folder);
     const known = at.fresh ? null : entry;
-    const text = await writeText(at.path, description, known, disk);
+    const text = await writeText(at.path, folderText(l, description), known, disk);
     const pics = await writePhotos(at.path, photos, known, disk, (done) => jot(l.id, { ...base, text: text.hash, photos: done }));
     if (at.fresh) stats.created++; else if (text.wrote || pics.wrote) stats.updated++; else if (!at.moved) stats.same++;
     const next = { ...base, text: text.hash, photos: pics.saved, at: new Date().toISOString() };

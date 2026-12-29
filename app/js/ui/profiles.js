@@ -158,9 +158,6 @@ export function profilesPanelHtml() {
   const s = state.settings;
   const last = state.lastProfileSync;
   const a = archiveStats(state.listings, s);
-  // Stima: ogni pagina richiede la pausa più ~5 s di caricamento.
-  const hoursLeft = a.toVisit ? (a.toVisit * (Number(s.statusCheck.delaySec.ebay) + 4)) / 3600 : 0;
-  const eta = hoursLeft < 1 ? 'meno di un\'ora' : `circa ${plural(Math.round(hoursLeft), 'ora', 'ore')}`;
   const deleted = state.deletedLog.length;
   return `<section class="panel" id="profiles-panel">
     <div class="panel-head"><div><h2>I tuoi profili e l'archivio</h2>
@@ -168,7 +165,7 @@ export function profilesPanelHtml() {
       <div class="row-actions"><button class="btn" data-profiles>${ICONS.edit}Profili</button><button class="btn" data-sync ${busy() || !state.extension.available ? 'disabled' : ''}>${ICONS.play}Aggiorna ora</button></div></div>
     <table class="data"><tbody>${syncRow('ebay')}${syncRow('vinted')}</tbody></table>
     <h3 style="margin:14px 0 6px">Foto</h3>
-    <p class="small" style="margin:0">${fmtNum(a.complete)} annunci su ${fmtNum(a.eligible)} hanno l'elenco completo delle foto${a.toVisit ? ` · <b>${fmtNum(a.toVisit)}</b> da leggere dalle pagine (${eta} di aggiornamenti automatici, a gruppi di ${fmtNum(s.photos.batch)})` : ''}.<br>
+    <p class="small" style="margin:0">${fmtNum(a.complete)} annunci su ${fmtNum(a.eligible)} hanno l'elenco completo delle foto${a.toVisit ? ` · <b>${fmtNum(a.toVisit)}</b> senza tutte le foto (quelle di eBay si leggono quando prepari l'annuncio)` : ''}.<br>
       ${fmtNum(a.saved)} foto salvate sul computer (${fmtMb(a.bytes)})${a.pending ? ` · ${fmtNum(a.pending)} da scaricare` : ''}${a.failed ? ` · <span style="color:var(--critical-text)">${fmtNum(a.failed)} non scaricabili</span>` : ''}.</p>
     ${!s.photos.collect || !s.photos.archive ? `<p class="tiny muted">${!s.photos.collect ? 'Lettura delle foto dalle pagine disattivata. ' : ''}${!s.photos.archive ? 'Copia delle foto sul computer disattivata.' : ''} (Impostazioni)</p>` : ''}
     ${deleted ? `<p class="small"><a href="#" data-deleted-log>Storico delle rimozioni dall’archivio delle versioni precedenti</a></p>` : ''}
